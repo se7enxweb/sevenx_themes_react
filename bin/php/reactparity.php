@@ -23,17 +23,17 @@ $script = eZScript::instance( array( 'description' => "Compare pages of the PHP 
                                                       "./console exp:react:parity --url=https://www.example.com/react/\n" .
                                                       "./console exp:react:parity --url=https://www.example.com/react/ --ssr=http://127.0.0.1:7390 --json\n" .
                                                       "\n" .
-                                                      "P0 skeleton: the DOM diff of the pages named. To come (P1/P2): the page set of the\n" .
-                                                      "variations harness, the screenshot diff (1440 and 960 at 200 %, light and dark,\n" .
-                                                      "0.1 % of pixels), speed and accessibility budgets.",
+                                                      "--screens=<dir> adds the screenshot diff (1440 and 960 at 200 %, light and dark). To come: the page\n" .
+                                                      "set of the variations harness, speed and accessibility budgets.",
                                      'use-session' => false, 'use-modules' => false, 'use-extensions' => true ) );
 $script->startup();
-$options = $script->getOptions( '[url:*][ssr:][min:][json][show:]', '',
+$options = $script->getOptions( '[url:*][ssr:][min:][json][show:][screens:]', '',
                                 array( 'url' => 'a page of the react siteaccess (repeat for several)',
                                        'ssr' => 'the origin of the SSR service (http://127.0.0.1:<port>), to fetch the react page from it directly',
                                        'min' => 'the lowest body similarity that passes, in percent (default 100)',
                                        'json' => 'print the report as JSON',
-                                       'show' => 'how many differing tokens to list per page (default 10)' ) );
+                                       'show' => 'how many differing tokens to list per page (default 10)',
+                                       'screens' => 'also compare screenshots (1440 and 960 at 200 %, light and dark) into this folder; needs Playwright in ssr/' ) );
 $script->initialize();
 
 $urls = (array)$options['url'];
@@ -80,6 +80,15 @@ foreach ( $urls as $url )
         if ( $part === 'body' )
             $row['onlyMedia'] = array_slice( array_values( array_diff( $a, $b ) ), 0, $show );
     }
+    if ( $options['screens'] )
+    {
+        $dir = rtrim( $options['screens'], '/' ) . '/' . preg_replace( '#[^a-z0-9]+#i', '-', trim( (string)parse_url( $url, PHP_URL_PATH ), '/' ) ?: 'front' );
+        $cmd = 'node ' . escapeshellarg( __DIR__ . '/../../ssr/scripts/screens.mjs' ) . ' ' . escapeshellarg( $url ) . ' ' . escapeshellarg( $dir )
+             . ( $options['ssr'] ? ' --ssr=' . escapeshellarg( rtrim( $options['ssr'], '/' ) ) : '' );
+        $lines = array();
+        exec( $cmd . ' 2>&1', $lines, $code );
+        $row['screens'] = array( 'dir' => $dir, 'exit' => $code, 'cases' => array_values( array_filter( array_map( function ( $l ) { return json_decode( $l, true ); }, $lines ) ) ) );
+    }
     $row['pass'] = $phpStatus === $reactStatus && $row['body']['similarity'] >= $min;
     if ( !$row['pass'] )
         $failed++;
@@ -96,6 +105,8 @@ else
                                $row['url'], $row['statusMedia'], $row['statusReact'], $row['renderedBy'], $row['body']['similarity'],
                                $row['body']['matching'], max( $row['body']['a'], $row['body']['b'] ), $row['head']['similarity'],
                                $row['pass'] ? 'PASS' : 'FAIL' ) );
+        foreach ( isset( $row['screens'] ) ? $row['screens']['cases'] : array() as $c )
+            $cli->output( sprintf( '    screens %-12s %.3f %% of pixels, first screen %.3f %%', $c['case'], $c['percent'], $c['firstScreenPercent'] ) );
         foreach ( $row['onlyMedia'] as $token )
             $cli->output( '    only in media: ' . mb_substr( $token, 0, 140 ) );
     }

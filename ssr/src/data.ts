@@ -2,7 +2,7 @@
 
 import { createClient, type ExponentialClient } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
-import siteConfig from '../site.config.json';
+import { getSiteConfig } from './siteconfig.js';
 import { aliasHref, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
@@ -183,6 +183,7 @@ function categoryChildren(node: Raw, config: ServiceConfig): Pick<FullData, 'chi
 
 /** The breadcrumb from the site root (home) to the page: one small query for the ancestors' names and aliases. */
 async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, pathArray: number[], node: Raw): Promise<Person[]> {
+  const siteConfig = getSiteConfig();
   const root = pathArray.indexOf(siteConfig.homeNodeId);
   if (root < 0 || root >= pathArray.length - 1) return [];
   const ids = pathArray.slice(root, -1);
@@ -198,6 +199,7 @@ async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, 
 
 /** The whole page: the node, its layout (header and footer come from the shared layout's linked zones), menus. */
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
+  const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
   // Both queries start together; a page react_media does not render is declined as soon as the node is known,
   // without waiting for its layout (the PHP page then answers with no extra delay).

@@ -26,8 +26,7 @@ function Breadcrumb({ page }: { page: PageData }): ReactElement | null {
             i === 0 ? (
               <li key={i} className="breadcrumb-item">
                 <a href={c.href}>
-                  <i className="icon-home" aria-hidden="true"></i>
-                  <span>{c.name}</span>
+                  <i className="icon-home" aria-hidden="true"></i> <span>{c.name}</span>
                 </a>
               </li>
             ) : i === last ? (
