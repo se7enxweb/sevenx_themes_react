@@ -14,10 +14,10 @@ const IMAGE = (alias: string, name: string) =>
 const IMAGE_FIELDS = `alt ${IMAGE('i480', 'u480')} ${IMAGE('i400', 'u400')} ${IMAGE('i320', 'u320')} ${IMAGE('i160', 'u160')}`;
 export const ITEM_SELECTION = [
   'classIdentifier name urlAlias location { id }',
-  `... on ng_article { authors { name urlAlias } image { ${IMAGE_FIELDS} } teaser_intro { html } full_intro { html } }`,
-  `... on ng_blog_post { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } }`,
-  `... on ng_news { publish_date image { ${IMAGE_FIELDS} } }`,
-  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories image { ${IMAGE_FIELDS} } }`,
+  `... on ng_article { authors { name urlAlias } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } teaser_intro { html } full_intro { html } }`,
+  `... on ng_blog_post { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
+  `... on ng_news { publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
+  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   '... on ng_video { video_type video_identifier }',
   `... on ng_banner { link { url } image { ${IMAGE_FIELDS} } }`,
   '... on ng_htmlbox { html_code }',
@@ -79,9 +79,10 @@ export function toItem(raw: Raw, config: ServiceConfig): Item {
     href: aliasHref(config.prefix, str(raw['urlAlias']) ?? ''),
     authors,
     date: formatDate(str(raw['publish_date'])),
-    image: image(raw['image'], origin, '480', name),
-    imageMini: image(raw['image'], origin, '160', name),
-    imageLine: image(raw['image'], origin, '320', name),
+    // content/parts/item_image.tpl: the teaser image when there is one, else the image
+    image: image(raw['teaser_image'], origin, '480', name) ?? image(raw['image'], origin, '480', name),
+    imageMini: image(raw['teaser_image'], origin, '160', name) ?? image(raw['image'], origin, '160', name),
+    imageLine: image(raw['teaser_image'], origin, '320', name) ?? image(raw['image'], origin, '320', name),
     preparationTime: num(raw['preparation_time']),
     servingCalories: num(raw['serving_calories']),
     introHtml: intro ? str(intro['html']) : null,
