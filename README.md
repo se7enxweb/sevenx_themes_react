@@ -1,0 +1,46 @@
+# 7x Themes : React (`sevenx_themes_react`)
+
+The design **`react_media`** for Exponential 6: the `media` design of
+[sevenx_themes_media](https://github.com/se7enxweb/sevenx_themes_media), rendered by React.
+
+- **The same site.** Markup, stylesheets, behavior, pages, layouts and blocks match `media`; the stylesheets are
+  `media`'s, unchanged.
+- **React on the server and in the browser.** A small Node.js service renders each page (server-side rendering),
+  and the browser hydrates it. Pages work without JavaScript.
+- **Data from the API contract only**, through [`@exponentialcms/client`](https://github.com/se7enxweb/exponentialcms-client)
+  and [`@exponentialcms/react`](https://github.com/se7enxweb/exponentialcms-react). The kernel's view-resolve
+  operation tells the service which template `media` would use for a page, so React picks the matching component.
+- **Completely optional.** A site switches between `media` and `react_media` at any time. When the Node.js service
+  is down, the site renders with the PHP `media` design automatically.
+
+Status: **0.0.1.0, early development.** Only the page layout and the front page are rendered by React so far; every
+other page comes from `media` through the design chain.
+
+## Requirements
+
+- Exponential 6 with the extension `sevenx_themes_media` (design `media`).
+- Node.js 22 LTS or 24 for the SSR service.
+
+## Install
+
+```bash
+composer require se7enxweb/sevenx-themes-react
+```
+
+Activate the extension (`ActiveExtensions[]=sevenx_themes_react`) and give a siteaccess the design list
+`react_media, media, ezwebin, standard, base`. [doc/siteaccess/react/](doc/siteaccess/react/README.md) sets up a
+test siteaccess next to the media site, on the same content.
+
+## The SSR service
+
+The sources are in [ssr/](ssr/). It listens on 127.0.0.1 only and runs as the site's own user, in one of three ways:
+
+- as a node engine of vcc;
+- as the Velocity (`vc`) node module, enabled Debian style from `mods-available`;
+- as a systemd service from the unit template in [ssr/systemd/](ssr/systemd/).
+
+## License
+
+Available under the MIT License, the GNU Lesser General Public License v2.1 (or any later version) or the GNU
+General Public License v2.0 (or any later version), at your choice: `MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later`.
+See [LICENSING.md](LICENSING.md).
