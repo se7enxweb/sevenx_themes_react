@@ -21,6 +21,7 @@
     "@exponentialcms/query": "github:se7enxweb/exponentialcms-query",
     "@exponentialcms/react": "github:se7enxweb/exponentialcms-react",
     "@exponentialcms/richtext": "github:se7enxweb/exponentialcms-richtext",
+    "@exponentialcms/write": "github:se7enxweb/exponentialcms-write",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

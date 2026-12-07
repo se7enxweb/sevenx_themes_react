@@ -47,8 +47,6 @@ function declineReason(req: IncomingMessage, url: URL): string | null {
   if (req.method !== 'GET' && req.method !== 'HEAD') return 'method';
   if ((req.headers['x-exp-ssr'] ?? '') === 'off') return 'off';
   if (url.search !== '') return 'query';
-  const cookie = req.headers.cookie ?? '';
-  if (/(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(cookie)) return 'session';
   return null;
 }
 
@@ -111,7 +109,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       'X-Exp-Render': 'react-ssr',
       'X-Request-Id': rid,
       'X-Exponential-Cache-Tags': cacheTags.join(' '),
-      'Cache-Control': 'public, max-age=300',
+      // a signed-in visitor's page is never shared by a cache
+      'Cache-Control': /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(req.headers.cookie ?? '') ? 'private, no-store' : 'public, max-age=300',
       'Content-Language': page.language,
     });
     res.end(req.method === 'HEAD' ? undefined : html);

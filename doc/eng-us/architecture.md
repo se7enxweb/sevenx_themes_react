@@ -1,0 +1,48 @@
+# Architecture and development
+
+## The parts
+
+- **The design `react_media`** (`design/react_media`): empty on purpose. A siteaccess lists it before `media`, so
+  every template, stylesheet, image and font comes from media, and media is the fallback for every page.
+- **The SSR service** (`ssr/`): TypeScript (strict), React 19, built with Vite into one file per entry
+  (`dist/server.js`, `dist/lib.js`) plus the browser bundle (`dist/client/assets/`). Data comes only from the
+  Exponential GraphQL API through `@exponentialcms/client` and `@exponentialcms/layouts`.
+- **The command** `exp:react:parity` (`bin/php/reactparity.php`, `classes/expreactparitydom.php`).
+
+## A request
+
+1. `parseRequestPath()` splits the address into the URL alias inside the siteaccess and its view parameters.
+2. `loadPage()` reads the node, the menus and the site info in one query, and the page's layout (zones, blocks and
+   their items; the shared layout's header and footer through zone linking) in another. A page whose class has no
+   component is declined as soon as the node is known.
+3. `Document` renders the whole HTML document: media's head (the stylesheets media links, read from media's own
+   page head), the layout's zones and blocks with media's markup, the cookie control and the data for hydration.
+4. In the browser, `client.tsx` hydrates the document; interactive parts (main menu, color mode, search, user menu,
+   the sushi bar, the cookie control) work through React. Without JavaScript the page is complete.
+
+## Mapping media's templates
+
+One component per media template, with media's class names and markup:
+
+| media | react_media |
+|---|---|
+| `pagelayout.tpl`, `pagelayout/header*.tpl`, `footer.tpl`, `cookie_control.tpl` | `src/Document.tsx`, `src/pagelayout/*` |
+| `explayouts/layout.tpl`, `zone.tpl`, `block/*.tpl` | `src/explayouts/Layout.tsx` |
+| `content/views/<view>/<class>.tpl` (item views) | `src/content/views.tsx` |
+| `node/view/full/full_<class>.tpl` | `src/content/full.tsx` (`FULL_VIEWS`) |
+
+To port a page type: add its fields to the query in `src/data.ts`, its component to `FULL_VIEWS`, run
+`npm run build`, compare with `exp:react:parity`, then deploy.
+
+## Develop
+
+```bash
+cd ssr
+npm run deps
+npm run typecheck && npm test && npm run build
+EXP_SSR_LISTEN=127.0.0.1:7399 EXP_SSR_SITE_URL=https://www.example.com EXP_SSR_PATH_PREFIX=/react node dist/server.js
+curl -s http://127.0.0.1:7399/react/ | head
+```
+
+The extension's CI lints the PHP on every version composer.json admits, checks the version and license metadata,
+and type-checks, tests and builds the service on Node.js 22 and 24.
