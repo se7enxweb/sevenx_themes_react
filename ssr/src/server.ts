@@ -76,7 +76,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (url.pathname === '/_ssr/health' || url.pathname === `${config.prefix}/_ssr/health`) {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ status: 'ok', version: VERSION, siteaccess: config.siteaccess, prefix: config.prefix, client: CLIENT !== null, ...stats }));
+    res.end(JSON.stringify({ status: 'ok', version: VERSION, siteaccess: config.siteaccess, prefix: config.prefix, client: CLIENT !== null, cached: pageCache.size, ...stats }));
+    return;
+  }
+  if (url.pathname === '/_ssr/purge' && req.method === 'POST') {
+    let body = '';
+    for await (const chunk of req) body += String(chunk);
+    let tags: string[] = [];
+    try {
+      const parsedBody = JSON.parse(body || '{}') as { tags?: unknown };
+      tags = Array.isArray(parsedBody.tags) ? parsedBody.tags.filter((t): t is string => typeof t === 'string') : [];
+    } catch {
+      /* no body: everything */
+    }
+    const n = purge(tags);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ purged: n }));
     return;
   }
   if (url.pathname.startsWith(ASSET_PREFIX)) {
@@ -90,39 +105,119 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (Object.keys(parsed.viewParameters).length > 0) return pass(res, rid, 'view parameters', url.pathname);
   // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine).
   const t0 = performance.now();
+  const signedIn = /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(req.headers.cookie ?? '');
   try {
-    const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, parsed.alias), themeAssets(config.siteUrl, config.prefix, null)]);
-    const doc: DocumentData = {
-      title: parsed.alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
-      description: 'An Exponential multisite installation',
-      // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix
-      canonical: `${config.siteUrl}/${parsed.alias}`,
-      siteUrl: config.siteUrl,
-      stylesheets: theme.stylesheets,
-      headScripts: theme.headScripts,
-      clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
-    };
-    const html = `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
+    // A signed-in visitor's page is rendered fresh and never shared; everyone else's comes from the page cache.
+    const entry = signedIn ? await produce(parsed.alias) : await cached(parsed.alias);
+    if (entry.pass !== undefined) return pass(res, rid, entry.pass, url.pathname);
     stats.rendered++;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'X-Exp-Render': 'react-ssr',
+      'X-Exp-SSR-Cache': entry.state ?? 'MISS',
       'X-Request-Id': rid,
-      'X-Exponential-Cache-Tags': cacheTags.join(' '),
-      // a signed-in visitor's page is never shared by a cache
-      'Cache-Control': /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(req.headers.cookie ?? '') ? 'private, no-store' : 'public, max-age=300',
-      'Content-Language': page.language,
+      'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '),
+      'Cache-Control': signedIn ? 'private, no-store' : 'public, max-age=60',
+      'Content-Language': entry.language ?? 'en-US',
     });
-    res.end(req.method === 'HEAD' ? undefined : html);
-    line({ rid, path: url.pathname, status: 200, ms: Math.round(performance.now() - t0), bytes: html.length });
+    res.end(req.method === 'HEAD' ? undefined : entry.html);
+    line({ rid, path: url.pathname, status: 200, ms: Math.round(performance.now() - t0), cache: entry.state ?? 'MISS' });
   } catch (e) {
-    if (e instanceof NotMine) return pass(res, rid, e.message, url.pathname);
     stats.errors++;
     line({ rid, path: url.pathname, status: 503, error: e instanceof Error ? e.message : String(e) });
     // Any failure: the front serves media's PHP page instead.
     res.writeHead(503, { 'Content-Type': 'text/plain', 'X-Exp-SSR': 'pass', 'X-Accel-Redirect': '@exp_ssr_php', 'X-Exp-SSR-Reason': 'error', 'X-Request-Id': rid, 'Cache-Control': 'no-store' });
     res.end('error\n');
   }
+}
+
+/** A rendered page, or the decision to leave it to PHP, with the cache tags of what it showed. */
+interface Entry {
+  at: number;
+  html?: string;
+  tags?: string[];
+  language?: string;
+  pass?: string;
+  state?: 'HIT' | 'STALE' | 'MISS';
+  pending?: Promise<void>;
+}
+
+/** Fresh for EXP_SSR_CACHE_TTL seconds (60), then served stale while one render refreshes it, for up to 10 minutes. */
+const FRESH_MS = Number(process.env['EXP_SSR_CACHE_TTL'] ?? 60) * 1000;
+const STALE_MS = Number(process.env['EXP_SSR_CACHE_STALE'] ?? 600) * 1000;
+const MAX_ENTRIES = 2000;
+const pageCache = new Map<string, Entry>();
+const inflight = new Map<string, Promise<Entry>>();
+
+async function produce(alias: string): Promise<Entry> {
+  try {
+    const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null)]);
+    const doc: DocumentData = {
+      title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
+      description: 'An Exponential multisite installation',
+      // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix
+      canonical: `${config.siteUrl}/${alias}`,
+      siteUrl: config.siteUrl,
+      stylesheets: theme.stylesheets,
+      headScripts: theme.headScripts,
+      clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
+    };
+    const html = `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
+    return { at: Date.now(), html, tags: cacheTags, language: page.language };
+  } catch (e) {
+    if (e instanceof NotMine) return { at: Date.now(), pass: e.message };
+    throw e;
+  }
+}
+
+/** One render per address at a time; concurrent requests wait for it. */
+function render(alias: string): Promise<Entry> {
+  let p = inflight.get(alias);
+  if (!p) {
+    p = produce(alias).then((entry) => {
+      pageCache.delete(alias);
+      pageCache.set(alias, entry);
+      if (pageCache.size > MAX_ENTRIES) pageCache.delete(pageCache.keys().next().value as string);
+      return entry;
+    }).finally(() => inflight.delete(alias));
+    inflight.set(alias, p);
+  }
+  return p;
+}
+
+async function cached(alias: string): Promise<Entry> {
+  const entry = pageCache.get(alias);
+  const age = entry ? Date.now() - entry.at : Infinity;
+  if (entry && age < FRESH_MS) return { ...entry, state: 'HIT' };
+  if (entry && age < STALE_MS) {
+    render(alias).catch(() => undefined);
+    return { ...entry, state: 'STALE' };
+  }
+  return { ...(await render(alias)), state: 'MISS' };
+}
+
+/** Drops the pages that showed any of these cache tags (all pages without tags). Loopback only: the front never sends POST here. */
+function purge(tags: string[]): number {
+  let n = 0;
+  for (const [alias, entry] of pageCache) {
+    if (tags.length === 0 || (entry.tags ?? []).some((t) => tags.includes(t))) {
+      pageCache.delete(alias);
+      n++;
+    }
+  }
+  return n;
+}
+
+/** After a start: the front page, then the pages of its main menu, so the first visitors get cached pages. */
+async function warmUp(): Promise<void> {
+  const t0 = performance.now();
+  const front = await render('').catch(() => null);
+  const hrefs = front?.html ? Array.from(front.html.matchAll(/id="menu-item-main_menu[^"]*"[^>]*><a href="([^"]+)"/g), (m) => m[1] ?? '') : [];
+  for (const href of hrefs) {
+    const p = parseRequestPath(href, config.prefix);
+    if (p) await render(p.alias).catch(() => undefined);
+  }
+  line({ event: 'warm', pages: 1 + hrefs.length, ms: Math.round(performance.now() - t0) });
 }
 
 const server = createServer((req, res) => {
@@ -135,6 +230,7 @@ const server = createServer((req, res) => {
 });
 server.keepAliveTimeout = 65_000;
 server.listen(config.port, config.host, () => {
+  warmUp().catch(() => undefined);
   line({ event: 'listening', version: VERSION, host: config.host, port: config.port, siteaccess: config.siteaccess, prefix: config.prefix, site: config.siteUrl, client: CLIENT });
 });
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
