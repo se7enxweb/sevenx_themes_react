@@ -14,7 +14,7 @@
     "homepage": "https://github.com/se7enxweb/sevenx_themes_react",
     "license": "MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later",
     "require": {
-        "php": "^8.0"
+        "php": "^7.4 || ^8.0"
     },
     "suggest": {
         "se7enxweb/sevenx-themes-media": "Provides the media design that react_media copies and falls back to (its stylesheets, images and templates)"
