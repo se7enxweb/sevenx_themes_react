@@ -18,17 +18,21 @@ export const ITEM_SELECTION = [
   `... on ng_article { authors { name urlAlias } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } teaser_intro { html } full_intro { html } }`,
   `... on ng_blog_post { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   `... on ng_news { publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
-  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
+  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } full_intro { html } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   '... on ng_video { video_type video_identifier }',
   `... on ng_banner { link { url } image { ${IMAGE_FIELDS} } }`,
   '... on ng_htmlbox { html_code }',
 ].join(' ');
 
+/** Children per page of a category, as media's ng_query('subtree') pages them. */
+export const CATEGORY_PAGE_SIZE = 12;
+
 function pageQuery(menuIds: number[]): string {
   const menu = menuIds.map((id) => `m${id}: node(id: ${Math.trunc(id)}) { id name urlAlias }`).join(' ');
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
   node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
-    ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } } }
+    ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
+    ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns } }
   siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
   footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
   ${menu}
@@ -61,7 +65,8 @@ function image(raw: unknown, origin: string, alias: '480' | '160' | '320', alt: 
   const parts = (['320', '400', '480'] as const).filter((w) => str(img[`u${w}`])).map((w) => `${rel(img[`u${w}`])} ${w}w`);
   return {
     src: rel(src),
-    alt: str(img['alt']) ?? alt,
+    // media's item views write the content's name (item_image.tpl), not the image's own alternative text
+    alt,
     width: num(img[`u${alias}W`]),
     height: num(img[`u${alias}H`]),
     srcset: parts.length === 3 ? parts.join(', ') : '',
@@ -141,6 +146,31 @@ function toFull(node: Raw, config: ServiceConfig): FullData | null {
     introHtml: html(obj(node['full_intro'])?.['html'], config),
     bodyHtml: html(obj(node['body'])?.['html'], config),
     tags: tags(node['tags']),
+    ...categoryChildren(node, config),
+  };
+}
+
+/** The fields a category's children show (standard and listitem views), lean for the API's complexity limit. */
+const LEAN_IMAGE = `alt ${IMAGE('i480', 'u480')} u400: url(alias: "i400") u320: url(alias: "i320")`;
+const CHILD_SELECTION = [
+  'classIdentifier name urlAlias location { id }',
+  `... on ng_article { authors { name urlAlias } image { ${LEAN_IMAGE} } teaser_intro { html } }`,
+  `... on ng_blog_post { authors { name urlAlias } publish_date teaser_image { ${LEAN_IMAGE} } }`,
+  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } image { ${LEAN_IMAGE} } }`,
+].join(' ');
+const CHILDREN_QUERY = `query ReactMediaChildren($alias: String!) { node(urlAlias: $alias) {
+  children(limit: ${CATEGORY_PAGE_SIZE}) { totalCount edges { node { id ${CHILD_SELECTION} } } } } }`;
+
+function categoryChildren(node: Raw, config: ServiceConfig): Pick<FullData, 'children' | 'childrenTotal' | 'pageSize' | 'childView' | 'columns'> {
+  const conn = node['show_children'] === true ? obj(node['children']) : null;
+  const edges = conn && Array.isArray(conn['edges']) ? (conn['edges'] as unknown[]) : [];
+  const first = (v: unknown, d: string) => (Array.isArray(v) && typeof v[0] === 'string' && v[0] !== '' ? (v[0] as string) : d);
+  return {
+    children: edges.map((e) => obj(obj(e)?.['node'])).filter((n): n is Raw => n !== null).map((n) => toItem(n, config)),
+    childrenTotal: num(conn?.['totalCount']) ?? 0,
+    pageSize: CATEGORY_PAGE_SIZE,
+    childView: first(node['view_type'], 'standard_with_intro'),
+    columns: first(node['grid_columns'], '3'),
   };
 }
 
@@ -171,6 +201,11 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const node = obj(data['node']);
   if (!node) throw new NotMine('no content at the address');
   if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? '']) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
+  // A category's children: a query of their own (the API's complexity limit), only when the category shows them.
+  if (node['classIdentifier'] === 'ng_category' && node['show_children'] === true) {
+    const kids = await client.execute<Raw>(CHILDREN_QUERY, { alias });
+    node['children'] = obj(obj(kids.data?.['node'])?.['children']);
+  }
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
   const full = toFull(node, config);
@@ -205,6 +240,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   return {
     page: {
       prefix: config.prefix,
+      href: aliasHref(config.prefix, alias),
       siteName: siteConfig.siteName,
       language: siteConfig.language,
       node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray },

@@ -14,7 +14,8 @@ interface Ctx {
 
 /** pagelayout/breadcrumbs.tpl: nothing on the site root. */
 function Breadcrumb({ page }: { page: PageData }): ReactElement | null {
-  if (page.breadcrumb.length < 2) return null;
+  // media shows it from the second level below the site root on (home, section, page)
+  if (page.breadcrumb.length < 3) return null;
   const last = page.breadcrumb.length - 1;
   // The block's own container (set_container) wraps it, as in media.
   return (
@@ -222,7 +223,7 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'two_columns':
       return <TwoColumns block={block} ctx={ctx} />;
     case 'full_view':
-      return <FullView full={ctx.page.full} />;
+      return <FullView full={ctx.page.full} href={ctx.page.href} />;
     default:
       return null;
   }

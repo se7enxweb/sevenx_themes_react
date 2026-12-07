@@ -1,6 +1,7 @@
 /** The full views media renders in a layout's full_view block (node/view/full/full_<class>.tpl). */
 
 import type { ReactElement } from 'react';
+import { ItemView } from './views.js';
 import type { FullData } from '../types.js';
 
 function Html({ html, className }: { html: string; className?: string }): ReactElement {
@@ -70,13 +71,97 @@ function Article({ full }: { full: FullData }): ReactElement {
   );
 }
 
+const COLUMN_CLASS: Record<string, string> = { '1': 'col-12', '2': 'col-sm-6', '3': 'col-md-4 col-sm-6', '4': 'col-lg-3 col-md-4 col-sm-6' };
+
+/** pagerfanta's ngsite view, page 1 (later pages are media's until view parameters are rendered here). */
+function Pager({ full, href }: { full: FullData; href: string }): ReactElement | null {
+  const pages = Math.ceil(full.childrenTotal / full.pageSize);
+  if (pages < 2) return null;
+  return (
+    <nav className="page-navigation" role="navigation" aria-label="Pagination navigation">
+      <ul>
+        <li className="page-item current">
+          <span className="page-link">
+            1<span className="d-inline d-sm-none">{` of ${pages}`}</span>
+          </span>
+        </li>
+        {Array.from({ length: pages - 1 }, (_, i) => i + 2).map((p) => (
+          <li key={p} className="page-item d-none d-sm-block">
+            <a className="page-link" href={`${href}/(page)/${p}`} aria-label={`Go to page ${p}`}>
+              {p}
+            </a>
+          </li>
+        ))}
+        <li className="page-item">
+          <a className="page-link" href={`${href}/(page)/2`} rel="next" aria-label="Go to next page">
+            Next
+          </a>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+function Category({ full, href }: { full: FullData; href: string }): ReactElement {
+  return (
+    <div className="view-type view-type-full ng-category">
+      <header className="full-page-header no-breadcrumbs text-center">
+        <div className="container">
+          <h1 className="full-page-title">
+            <span className="exp_string-field">{full.title}</span>
+          </h1>
+          {full.introHtml && (
+            <div className="full-page-header-text">
+              <div className="row">
+                <div className="container container-narrow">
+                  <Html html={full.introHtml} />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
+      <div className="container">
+        {full.bodyHtml && (
+          <div className="full-page-body">
+            <Html html={full.bodyHtml} />
+          </div>
+        )}
+        {full.children.length > 0 && (
+          <div className="category-children">
+            {full.childView === 'listitem' ? (
+              <ul className="listitem-list">
+                {full.children.map((item) => (
+                  <li key={item.locationId}>
+                    <ItemView item={item} view="listitem" />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="row">
+                {full.children.map((item) => (
+                  <div key={item.locationId} className={COLUMN_CLASS[full.columns] ?? COLUMN_CLASS['3']}>
+                    <ItemView item={item} view={full.childView} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <Pager full={full} href={href} />
+      </div>
+    </div>
+  );
+}
+
 /** The classes whose full view react_media renders; every other page is declined to PHP. */
-export const FULL_VIEWS: Record<string, (props: { full: FullData }) => ReactElement> = {
+export const FULL_VIEWS: Record<string, (props: { full: FullData; href: string }) => ReactElement> = {
   ng_article: Article,
+  ng_category: Category,
 };
 
-export function FullView({ full }: { full: FullData | null }): ReactElement | null {
+export function FullView({ full, href }: { full: FullData | null; href: string }): ReactElement | null {
   if (!full) return null;
   const View = FULL_VIEWS[full.classIdentifier];
-  return View ? <View full={full} /> : null;
+  return View ? <View full={full} href={href} /> : null;
 }

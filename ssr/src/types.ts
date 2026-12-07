@@ -69,11 +69,19 @@ export interface FullData {
   introHtml: string | null;
   bodyHtml: string | null;
   tags: { name: string; href: string }[];
+  /** ng_category: its children (first page), as the category shows them. */
+  children: Item[];
+  childrenTotal: number;
+  pageSize: number;
+  childView: string;
+  columns: string;
 }
 
 export interface PageData {
   /** The siteaccess's path prefix, `/react`; every internal link starts with it. */
   prefix: string;
+  /** The page's own address in the siteaccess. */
+  href: string;
   siteName: string;
   language: string;
   node: { locationId: number; contentId: number; name: string; classIdentifier: string; pathArray: number[] };
