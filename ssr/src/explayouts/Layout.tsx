@@ -57,17 +57,23 @@ function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement 
   return null;
 }
 
+/** block/title/*.tpl: the heading level of the tag parameter (h2 by default), the optional icon, an optional link. */
 function Title({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
   const title = param(block.parameters, 'title');
   const link = param(block.parameters, 'link');
-  if (param(block.parameters, 'use_link') === '1' && link !== '') {
-    return (
-      <h2 className="title">
-        <a href={siteHref(ctx.page.prefix, link)}>{title}</a>
-      </h2>
-    );
-  }
-  return <h2 className="title">{title}</h2>;
+  const Tag = (/^h[1-6]$/.test(param(block.parameters, 'tag')) ? param(block.parameters, 'tag') : 'h2') as 'h1';
+  const icon = truthy(param(block.parameters, 'title_icon:enabled')) && param(block.parameters, 'title_icon:css_class') !== '' ? (
+    <div className="title-icon">
+      <i className={param(block.parameters, 'title_icon:css_class')}></i>
+    </div>
+  ) : null;
+  const text = param(block.parameters, 'use_link') === '1' && link !== '' ? <a href={siteHref(ctx.page.prefix, link)}>{title}</a> : title;
+  return (
+    <Tag className="title">
+      {icon}
+      {text}
+    </Tag>
+  );
 }
 
 function ListItems({ block, view }: { block: BlockData; view: string }): ReactElement {
@@ -222,6 +228,8 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
       return <Children block={block} placeholder="main" ctx={ctx} />;
     case 'two_columns':
       return <TwoColumns block={block} ctx={ctx} />;
+    case 'rich_text':
+      return <div dangerouslySetInnerHTML={{ __html: param(block.parameters, 'content') }} />;
     case 'full_view':
       return <FullView full={ctx.page.full} href={ctx.page.href} />;
     default:
@@ -234,6 +242,10 @@ export function Block({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElem
   const p = block.parameters;
   const cssId = param(p, 'css_id');
   const size = param(p, 'set_container:size');
+  if (block.definition === 'rich_text' && !truthy(param(p, 'set_container'))) {
+    // block/rich_text.tpl: the editor's HTML straight inside the block
+    return <div className={blockClassName(block.definition, block.viewType, p)} {...(cssId ? { id: cssId } : {})} dangerouslySetInnerHTML={{ __html: param(p, 'content') }} />;
+  }
   const body = <BlockBody block={block} ctx={ctx} />;
   return (
     <div className={blockClassName(block.definition, block.viewType, p)} {...(cssId ? { id: cssId } : {})}>

@@ -121,6 +121,10 @@ function toBlock(block: LayoutBlock, config: ServiceConfig): BlockData {
 
 export class NotMine extends Error {}
 
+/** Classes whose page is their layout alone (no full view of their own in the layout). */
+// ng_landing_page joins once dynamic layout collections come through the API (kernel PR #466): its pages are mostly dynamic blocks.
+export const LAYOUT_PAGES = new Set(['ng_frontpage']);
+
 /** A tag's address in the siteaccess (the API gives the main siteaccess's absolute address). */
 function tagHref(url: unknown, config: ServiceConfig): string {
   const u = typeof url === 'string' ? url : '';
@@ -203,7 +207,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const data = base.data ?? {};
   const node = obj(data['node']);
   if (!node) throw new NotMine('no content at the address');
-  if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? '']) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
+  if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? ''] && !LAYOUT_PAGES.has(str(node['classIdentifier']) ?? '')) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
   // A category's children: a query of their own (the API's complexity limit), only when the category shows them.
   if (node['classIdentifier'] === 'ng_category' && node['show_children'] === true) {
     const kids = await client.execute<Raw>(CHILDREN_QUERY, { alias });
