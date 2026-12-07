@@ -107,8 +107,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const t0 = performance.now();
   const signedIn = /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(req.headers.cookie ?? '');
   try {
-    // A signed-in visitor's page is rendered fresh and never shared; everyone else's comes from the page cache.
-    const entry = signedIn ? await produce(parsed.alias) : await cached(parsed.alias);
+    // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
+    // too, marked private; the editor then works in the browser with the visitor's own session.
+    const entry = await cached(parsed.alias);
     if (entry.pass !== undefined) return pass(res, rid, entry.pass, url.pathname);
     stats.rendered++;
     res.writeHead(200, {
