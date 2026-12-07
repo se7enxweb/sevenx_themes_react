@@ -1,0 +1,59 @@
+{
+  "comment": "What menu.ini [SiteInfo] of the react siteaccess says (the media site's values). P1 replaces this file with the navigation API.",
+  "siteName": "Fit & Healthy",
+  "siteDescription": "An Exponential multisite installation",
+  "language": "en-US",
+  "mainMenu": [
+    {
+      "nodeId": 92,
+      "displayId": 167
+    },
+    {
+      "nodeId": 130,
+      "displayId": 168
+    },
+    {
+      "nodeId": 144,
+      "displayId": 190
+    },
+    {
+      "nodeId": 163,
+      "displayId": 195
+    },
+    {
+      "nodeId": 164,
+      "displayId": 198
+    },
+    {
+      "nodeId": 26210,
+      "displayId": 26210
+    }
+  ],
+  "footerMenu": [
+    {
+      "nodeId": 163,
+      "displayId": 195
+    },
+    {
+      "nodeId": 275,
+      "displayId": 210
+    },
+    {
+      "nodeId": 185,
+      "displayId": 224
+    },
+    {
+      "nodeId": 192,
+      "displayId": 357
+    },
+    {
+      "nodeId": 90,
+      "displayId": 506
+    }
+  ],
+  "siteInfoRemoteId": "media-o-site-info",
+  "footerLinksRemoteId": "media-o-footer-links",
+  "homeNodeId": 89,
+  "cookiePolicyNodeId": 91,
+  "privacyPolicyNodeId": 90
+}

@@ -1,0 +1,73 @@
+/** pagelayout.tpl of media as a React document: rendered on the server, hydrated whole in the browser. */
+
+import type { ReactElement } from 'react';
+import { Layout } from './explayouts/Layout.js';
+import { aliasHref, jsonForScript } from './lib.js';
+import { CookieControl } from './pagelayout/CookieControl.js';
+import type { DocumentData, PageData } from './types.js';
+
+const ICONS = '/extension/sevenx_themes_media/design/media/images/favicon';
+const LICENSE = 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html';
+
+function breadcrumbJson(doc: DocumentData, page: PageData): string {
+  return jsonForScript({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', name: page.siteName, item: doc.canonical, position: 1 }] },
+      { '@type': 'WebPage', url: doc.siteUrl, license: LICENSE },
+    ],
+  });
+}
+
+export function Document({ doc, page }: { doc: DocumentData; page: PageData }): ReactElement {
+  const home = aliasHref(page.prefix, '');
+  return (
+    <html lang={page.language}>
+      <head>
+        <meta charSet="utf-8" />
+        <title>{doc.title}</title>
+        <meta name="generator" content="Exponential powered by 7x" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2" />
+        <meta name="theme-color" content="#ffffff" />
+        <meta name="description" content={doc.description} />
+        <link rel="license" href={LICENSE} />
+        <link rel="schema.dcterms" href="http://purl.org/dc/terms/" />
+        <meta name="dcterms.license" content={LICENSE} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbJson(doc, page) }} />
+        <link rel="canonical" href={doc.canonical} />
+        <link rel="home" href={home} title={`${page.siteName} front page`} />
+        <link rel="index" href={home} />
+        <link rel="search" href={aliasHref(page.prefix, 'content/search')} title={`Search ${page.siteName}`} />
+        <link rel="icon" href={`${ICONS}/favicon-32x32.png`} sizes="32x32" />
+        <link rel="icon" href={`${ICONS}/favicon-128x128.png`} sizes="128x128" />
+        <link rel="icon" href={`${ICONS}/favicon-192x192.png`} sizes="192x192" />
+        <link rel="shortcut icon" href={`${ICONS}/favicon-192x192.png`} sizes="192x192" />
+        <link rel="apple-touch-icon" href={`${ICONS}/favicon-180x180.png`} sizes="180x180" />
+        {doc.headScripts.map((src) => (
+          <script key={src} src={src}></script>
+        ))}
+        {doc.stylesheets.map((href) => (
+          <link key={href} rel="stylesheet" href={href} />
+        ))}
+        <meta property="og:title" content={page.node.name} />
+        <meta property="og:description" content={page.node.name} />
+        <meta property="og:image" content={`${doc.siteUrl}${ICONS}/favicon-banner.jpg`} />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={doc.canonical} />
+      </head>
+      <body>
+        <div className="skips">
+          <a id="skip-to-main-content" href="#main" data-target-class="main-content-block" title="Skip to main content" tabIndex={0}>
+            Skip to main content
+          </a>
+        </div>
+        <div id="page" role="main" data-path={JSON.stringify(page.node.pathArray.map(String))}>
+          <Layout page={page} />
+        </div>
+        <CookieControl policyHref={page.cookiePolicyHref} />
+        <script type="application/json" id="exp-react-data" dangerouslySetInnerHTML={{ __html: jsonForScript({ doc, page }) }} />
+        {doc.clientScript && <script type="module" src={doc.clientScript}></script>}
+      </body>
+    </html>
+  );
+}

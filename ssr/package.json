@@ -1,0 +1,34 @@
+{
+  "name": "@sevenx/themes-react-ssr",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The Node.js server-side rendering service of the design react_media (extension sevenx_themes_react) for Exponential 6.",
+  "license": "MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "deps": "npm install --no-audit --no-fund",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "vite build --config vite.client.config.ts && vite build --config vite.server.config.ts",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client",
+    "@exponentialcms/layouts": "github:se7enxweb/exponentialcms-layouts",
+    "@exponentialcms/query": "github:se7enxweb/exponentialcms-query",
+    "@exponentialcms/react": "github:se7enxweb/exponentialcms-react",
+    "@exponentialcms/richtext": "github:se7enxweb/exponentialcms-richtext",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.2.0"
+  }
+}

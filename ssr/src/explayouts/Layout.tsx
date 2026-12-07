@@ -1,0 +1,242 @@
+/** design/media/templates/explayouts: layout.tpl, zone.tpl, block/block.tpl and the block templates the front page uses. */
+
+import { useEffect, useState, type ReactElement } from 'react';
+import { ItemView } from '../content/views.js';
+import { blockClassName, layoutTypeClass, param, siteHref, truthy } from '../lib.js';
+import { Footer } from '../pagelayout/Footer.js';
+import { Header } from '../pagelayout/Header.js';
+import type { BlockData, PageData, ZoneData } from '../types.js';
+
+interface Ctx {
+  page: PageData;
+}
+
+/** tpl_block: the template a block names (block_name), as tpl_block_template() resolves it. */
+function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | null {
+  const name = param(block.parameters, 'block_name');
+  if (name === 'header') return <Header page={ctx.page} />;
+  if (name === 'footer') return <Footer page={ctx.page} />;
+  // breadcrumb: pagelayout/breadcrumbs.tpl prints nothing on the site's root page, the only page P0 renders.
+  return null;
+}
+
+function Title({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
+  const title = param(block.parameters, 'title');
+  const link = param(block.parameters, 'link');
+  if (param(block.parameters, 'use_link') === '1' && link !== '') {
+    return (
+      <h2 className="title">
+        <a href={siteHref(ctx.page.prefix, link)}>{title}</a>
+      </h2>
+    );
+  }
+  return <h2 className="title">{title}</h2>;
+}
+
+function ListItems({ block, view }: { block: BlockData; view: string }): ReactElement {
+  let items = block.items;
+  const limit = Number(param(block.parameters, 'limit'));
+  if (view !== 'listitem' && limit > 0) items = items.slice(0, limit);
+  return (
+    <div className="list-row">
+      {items.map((item) => (
+        <div className="list-item" key={item.locationId}>
+          <ItemView item={item} view={view} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function GridFeatured({ block }: { block: BlockData }): ReactElement | null {
+  if (block.items.length === 0) return null;
+  const view = block.itemViewType || 'overlay';
+  return (
+    <div className="grid-featured">
+      {block.items.map((item, i) => (
+        <div className={i === 0 ? 'item primary-item' : 'item secondary-item'} key={item.locationId}>
+          <ItemView item={item} view={view} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const GRID_COLUMNS: Record<string, string> = {
+  '2': 'col-sm-6 col-md-6 col-lg-6',
+  '3': 'col-sm-6 col-md-6 col-lg-4',
+  '4': 'col-sm-6 col-md-4 col-lg-3',
+  '6': 'col-sm-4 col-md-3 col-lg-2',
+};
+
+function Grid({ block }: { block: BlockData }): ReactElement {
+  const cols = GRID_COLUMNS[param(block.parameters, 'number_of_columns') || '2'] ?? GRID_COLUMNS['2'];
+  const view = block.itemViewType || 'overlay';
+  return (
+    <div className="row">
+      {block.items.map((item) => (
+        <div className={cols} key={item.locationId}>
+          <ItemView item={item} view={view} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function List({ block }: { block: BlockData }): ReactElement | null {
+  const vt = block.viewType || 'list';
+  if (vt === 'grid_featured') return <GridFeatured block={block} />;
+  if (vt === 'grid') return <Grid block={block} />;
+  if (vt === 'mini') return <ListItems block={{ ...block, items: block.items.filter((i) => i.classIdentifier === 'ng_recipe').slice(0, 6) }} view="mini" />;
+  return <ListItems block={block} view={block.itemViewType || 'standard'} />;
+}
+
+/** Swiper's layout of media's sushi bar (index-noncritical.js: spaceBetween 30, 1.2 / 2.2 from 767 px / 3 from 1199 px). */
+const SUSHI_GAP = 30;
+function sushiPerView(width: number): number {
+  return width >= 1199 ? 3 : width >= 767 ? 2.2 : 1.2;
+}
+
+function SushiBar({ block }: { block: BlockData }): ReactElement | null {
+  // The server renders the desktop layout (3 per view); the browser corrects it to its width once hydrated.
+  const [perView, setPerView] = useState(3);
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    const update = () => setPerView(sushiPerView(window.innerWidth));
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  if (block.items.length === 0) return null;
+  const p = block.parameters;
+  const view = block.itemViewType || 'overlay';
+  const data: Record<string, string> = { 'data-effect': 'slide' };
+  if (truthy(param(p, 'infinite_loop'))) data['data-loop'] = 'true';
+  if (truthy(param(p, 'autoplay'))) data['data-autoplay'] = param(p, 'autoplay_time');
+  if (truthy(param(p, 'number_of_thumbnails'))) data['data-slides-per-view'] = param(p, 'number_of_thumbnails');
+  if (truthy(param(p, 'thumbnails_to_move'))) data['data-slides-per-group'] = param(p, 'thumbnails_to_move');
+  const step = Math.max(1, Number(param(p, 'thumbnails_to_move')) || 1);
+  const last = Math.max(0, block.items.length - Math.floor(perView));
+  const width = `calc((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView})`;
+  const offset = `calc(${-index} * ((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView} + ${SUSHI_GAP}px))`;
+  return (
+    <div className="sushi-swiper swiper swiper-initialized swiper-horizontal" {...data}>
+      <div className="swiper-wrapper" style={{ transform: `translateX(${offset})`, transitionDuration: '300ms' }}>
+        {block.items.map((item) => (
+          <div className="swiper-slide" key={item.locationId} style={{ width, marginRight: `${SUSHI_GAP}px` }}>
+            <ItemView item={item} view={view} />
+          </div>
+        ))}
+      </div>
+      {truthy(param(p, 'show_pagination')) && <div className="swiper-pagination"></div>}
+      {truthy(param(p, 'next_and_previous')) && (
+        <>
+          <div className={index === 0 ? 'swiper-button-prev swiper-button-disabled' : 'swiper-button-prev'} onClick={() => setIndex(Math.max(0, index - step))}></div>
+          <div className={index >= last ? 'swiper-button-next swiper-button-disabled' : 'swiper-button-next'} onClick={() => setIndex(Math.min(last, index + step))}></div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const TWO_COLUMNS: Record<string, [string, string]> = {
+  two_columns_33_66: ['col-md-4', 'col-md-8'],
+  two_columns_50_50: ['col-md-6', 'col-md-6'],
+  two_columns_50_50_1: ['col-md-6', 'col-md-6'],
+};
+
+function Children({ block, placeholder, ctx }: { block: BlockData; placeholder: string; ctx: Ctx }): ReactElement {
+  return (
+    <>
+      {block.children
+        .filter((c) => c.placeholder === placeholder && c.definition !== '')
+        .map((c) => (
+          <Block key={c.id} block={c} ctx={ctx} />
+        ))}
+    </>
+  );
+}
+
+function TwoColumns({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
+  const [left, right] = TWO_COLUMNS[block.viewType] ?? ['col-md-8', 'col-md-4'];
+  return (
+    <div className="row">
+      <div className={left}>
+        <Children block={block} placeholder="left" ctx={ctx} />
+      </div>
+      <div className={right}>
+        <Children block={block} placeholder="right" ctx={ctx} />
+      </div>
+    </div>
+  );
+}
+
+function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | null {
+  switch (block.definition) {
+    case 'tpl_block':
+      return <TplBlock block={block} ctx={ctx} />;
+    case 'title':
+      return <Title block={block} ctx={ctx} />;
+    case 'list':
+      return <List block={block} />;
+    case 'gallery':
+      return <SushiBar block={block} />;
+    case 'column':
+      return <Children block={block} placeholder="main" ctx={ctx} />;
+    case 'two_columns':
+      return <TwoColumns block={block} ctx={ctx} />;
+    default:
+      return null;
+  }
+}
+
+/** block/block.tpl: the wrapper div with media's classes, and the container when the block asks for one. */
+export function Block({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
+  const p = block.parameters;
+  const cssId = param(p, 'css_id');
+  const size = param(p, 'set_container:size');
+  const body = <BlockBody block={block} ctx={ctx} />;
+  return (
+    <div className={blockClassName(block.definition, block.viewType, p)} {...(cssId ? { id: cssId } : {})}>
+      {truthy(param(p, 'set_container')) ? <div className={size ? `container container-${size}` : 'container'}>{body}</div> : body}
+    </div>
+  );
+}
+
+function Zone({ zone, ctx }: { zone: ZoneData; ctx: Ctx }): ReactElement {
+  return (
+    <section className={`zone zone-${zone.identifier}`}>
+      {zone.blocks
+        .filter((b) => b.definition !== '')
+        .map((b) => (
+          <Block key={b.id} block={b} ctx={ctx} />
+        ))}
+    </section>
+  );
+}
+
+/** layout.tpl: header zones, <main> with the content zones, footer zones. */
+export function Layout({ page }: { page: PageData }): ReactElement {
+  const ctx: Ctx = { page };
+  const pre = page.zones.filter((z) => z.identifier === 'header');
+  const post = page.zones.filter((z) => z.identifier === 'footer');
+  const mid = page.zones.filter((z) => z.identifier !== 'header' && z.identifier !== 'footer');
+  return (
+    <div className={`zone-layout-${layoutTypeClass(page.layoutType)}`}>
+      {pre.map((z) => (
+        <Zone key={z.identifier} zone={z} ctx={ctx} />
+      ))}
+      <main className="main-content-block" itemScope itemType="http://schema.org/WebPage">
+        <header className="visually-hidden">
+          <h1 itemProp="name">{page.node.name}</h1>
+        </header>
+        {mid.map((z) => (
+          <Zone key={z.identifier} zone={z} ctx={ctx} />
+        ))}
+      </main>
+      {post.map((z) => (
+        <Zone key={z.identifier} zone={z} ctx={ctx} />
+      ))}
+    </div>
+  );
+}

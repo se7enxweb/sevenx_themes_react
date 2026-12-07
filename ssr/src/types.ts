@@ -1,0 +1,85 @@
+/** The data of one page: everything the components render, serializable, sent to the browser for hydration. */
+
+export interface ImageData {
+  src: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+  /** `i320 320w, i400 400w, i480 480w`, as media's content/parts/item_image.tpl writes it; empty without. */
+  srcset: string;
+}
+
+export interface Person {
+  name: string;
+  href: string;
+}
+
+/** One content item of a block's collection, with the fields media's item views read. */
+export interface Item {
+  contentId: number;
+  locationId: number;
+  classIdentifier: string;
+  name: string;
+  href: string;
+  authors: Person[];
+  /** `2018-08-22` and `22 Aug 2018`, from publish_date. */
+  date: { iso: string; text: string } | null;
+  image: ImageData | null;
+  imageMini: ImageData | null;
+  imageLine: ImageData | null;
+  preparationTime: number | null;
+  servingCalories: number | null;
+  introHtml: string | null;
+  htmlCode: string | null;
+  link: string | null;
+  video: { type: string; identifier: string } | null;
+}
+
+export interface BlockData {
+  id: number;
+  definition: string;
+  viewType: string;
+  itemViewType: string;
+  placeholder: string | null;
+  parameters: Record<string, string>;
+  items: Item[];
+  children: BlockData[];
+}
+
+export interface ZoneData {
+  identifier: string;
+  blocks: BlockData[];
+}
+
+export interface MenuItem {
+  id: number;
+  name: string;
+  href: string;
+  active: boolean;
+}
+
+export interface PageData {
+  /** The siteaccess's path prefix, `/react`; every internal link starts with it. */
+  prefix: string;
+  siteName: string;
+  language: string;
+  node: { locationId: number; contentId: number; name: string; classIdentifier: string; pathArray: number[] };
+  layoutType: string;
+  zones: ZoneData[];
+  mainMenu: MenuItem[];
+  footerMenu: MenuItem[];
+  footerLinks: MenuItem[];
+  social: { facebook: string | null; twitter: string | null; instagram: string | null; linkedin: string | null };
+  cookiePolicyHref: string;
+}
+
+/** What only the server renders (the head and the end of the body); never hydrated. */
+export interface DocumentData {
+  title: string;
+  description: string;
+  canonical: string;
+  siteUrl: string;
+  stylesheets: string[];
+  headScripts: string[];
+  clientScript: string | null;
+}

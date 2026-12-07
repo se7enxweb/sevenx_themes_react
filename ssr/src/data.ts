@@ -1,0 +1,165 @@
+/** Loads the data of a page from the Exponential API contract (GraphQL through @exponentialcms/client). */
+
+import { createClient, type ExponentialClient } from '@exponentialcms/client';
+import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
+import siteConfig from '../site.config.json';
+import { aliasHref, formatDate, siteHref, stripOrigin, type ServiceConfig } from './lib.js';
+import type { BlockData, ImageData, Item, MenuItem, PageData, ZoneData } from './types.js';
+
+type Raw = Record<string, unknown>;
+
+/** The fields of a collection item that media's item views read (overlay, listitem, standard, line, mini). */
+const IMAGE = (alias: string, name: string) =>
+  `${name}: url(alias: "${alias}") ${name}W: width(alias: "${alias}") ${name}H: height(alias: "${alias}")`;
+const IMAGE_FIELDS = `alt ${IMAGE('i480', 'u480')} ${IMAGE('i400', 'u400')} ${IMAGE('i320', 'u320')} ${IMAGE('i160', 'u160')}`;
+export const ITEM_SELECTION = [
+  'classIdentifier name urlAlias location { id }',
+  `... on ng_article { authors { name urlAlias } image { ${IMAGE_FIELDS} } teaser_intro { html } full_intro { html } }`,
+  `... on ng_blog_post { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } }`,
+  `... on ng_news { publish_date image { ${IMAGE_FIELDS} } }`,
+  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories image { ${IMAGE_FIELDS} } }`,
+  '... on ng_video { video_type video_identifier }',
+  `... on ng_banner { link { url } image { ${IMAGE_FIELDS} } }`,
+  '... on ng_htmlbox { html_code }',
+].join(' ');
+
+function pageQuery(menuIds: number[]): string {
+  const menu = menuIds.map((id) => `m${id}: node(id: ${Math.trunc(id)}) { id name urlAlias }`).join(' ');
+  return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
+  node(urlAlias: $alias) { id name classIdentifier location { id pathString } }
+  siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
+  footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
+  ${menu}
+}`;
+}
+
+export function makeClient(config: ServiceConfig): ExponentialClient {
+  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 } });
+}
+
+function str(v: unknown): string | null {
+  return typeof v === 'string' && v !== '' ? v : null;
+}
+function num(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+function obj(v: unknown): Raw | null {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null;
+}
+
+function image(raw: unknown, origin: string, alias: '480' | '160' | '320', alt: string): ImageData | null {
+  const img = obj(raw);
+  const src = img ? str(img[`u${alias}`]) : null;
+  if (!img || !src) return null;
+  const rel = (u: unknown) => (typeof u === 'string' ? stripOrigin(u, origin) : '');
+  const parts = (['320', '400', '480'] as const).filter((w) => str(img[`u${w}`])).map((w) => `${rel(img[`u${w}`])} ${w}w`);
+  return {
+    src: rel(src),
+    alt: str(img['alt']) ?? alt,
+    width: num(img[`u${alias}W`]),
+    height: num(img[`u${alias}H`]),
+    srcset: parts.length === 3 ? parts.join(', ') : '',
+  };
+}
+
+export function toItem(raw: Raw, config: ServiceConfig): Item {
+  const origin = config.siteUrl;
+  const name = str(raw['name']) ?? '';
+  const authors = Array.isArray(raw['authors'])
+    ? (raw['authors'] as unknown[]).map(obj).filter((a): a is Raw => a !== null).map((a) => ({ name: str(a['name']) ?? '', href: aliasHref(config.prefix, str(a['urlAlias']) ?? '') }))
+    : [];
+  const intro = obj(raw['teaser_intro']) ?? obj(raw['full_intro']);
+  const link = obj(raw['link']);
+  const videoId = str(raw['video_identifier']);
+  return {
+    contentId: num(raw['id']) ?? 0,
+    locationId: num(obj(raw['location'])?.['id']) ?? 0,
+    classIdentifier: str(raw['classIdentifier']) ?? '',
+    name,
+    href: aliasHref(config.prefix, str(raw['urlAlias']) ?? ''),
+    authors,
+    date: formatDate(str(raw['publish_date'])),
+    image: image(raw['image'], origin, '480', name),
+    imageMini: image(raw['image'], origin, '160', name),
+    imageLine: image(raw['image'], origin, '320', name),
+    preparationTime: num(raw['preparation_time']),
+    servingCalories: num(raw['serving_calories']),
+    introHtml: intro ? str(intro['html']) : null,
+    htmlCode: str(raw['html_code']),
+    link: link ? str(link['url']) : null,
+    video: videoId ? { type: str(raw['video_type']) ?? 'youtube', identifier: videoId } : null,
+  };
+}
+
+function toBlock(block: LayoutBlock, config: ServiceConfig): BlockData {
+  const parameters: Record<string, string> = {};
+  for (const [k, v] of Object.entries(block.parameters)) parameters[k] = v ?? '';
+  return {
+    id: block.id,
+    definition: block.definition,
+    viewType: block.viewType ?? '',
+    itemViewType: block.itemViewType ?? '',
+    placeholder: block.placeholder,
+    parameters,
+    items: block.items.map((it) => toItem(it as unknown as Raw, config)),
+    children: block.children.map((c) => toBlock(c, config)),
+  };
+}
+
+export class NotMine extends Error {}
+
+/** The whole page: the node, its layout (header and footer come from the shared layout's linked zones), menus. */
+export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
+  const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
+  const [base, layout] = await Promise.all([
+    client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId }),
+    fetchLayout(client, { urlAlias: alias }, { items: ITEM_SELECTION, depth: 3 }),
+  ]);
+  const data = base.data ?? {};
+  const node = obj(data['node']);
+  if (!node || !layout.layout) throw new NotMine(node ? 'no layout for the page' : 'no content at the address');
+  const loc = obj(node['location']);
+  const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
+  const menuNodes = new Map<number, Raw>();
+  for (const id of menuIds) {
+    const o = obj(data[`m${id}`]);
+    if (o) menuNodes.set(id, o);
+  }
+  const menu = (entries: { nodeId: number; displayId: number }[]): MenuItem[] =>
+    entries.flatMap((e) => {
+      const n = menuNodes.get(e.nodeId);
+      if (!n) return [];
+      return [{ id: e.displayId, name: str(n['name']) ?? '', href: aliasHref(config.prefix, str(n['urlAlias']) ?? ''), active: pathArray.includes(e.nodeId) }];
+    });
+  const siteInfo = obj(data['siteInfo']) ?? {};
+  const edges = obj(obj(obj(data['footerLinks'])?.['mainLocation'])?.['children'])?.['edges'];
+  const homeId = siteConfig.homeNodeId;
+  const contentId = num(node['id']) ?? 0;
+  const footerLinks: MenuItem[] = (Array.isArray(edges) ? (edges as unknown[]) : []).flatMap((e) => {
+    const n = obj(obj(e)?.['node']);
+    if (!n) return [];
+    let url = (str(obj(n['item_url'])?.['url']) ?? '').trim();
+    if (url === '') return [];
+    if (url === '/content/edit') url = contentId ? `/content/edit/${contentId}` : '/user/login';
+    else if (url === '/content/view/sitemap' || url === '/content/view/tagcloud') url = `${url}/${homeId}`;
+    return [{ id: num(obj(n['location'])?.['id']) ?? 0, name: str(n['name']) ?? '', href: url.startsWith('http') ? url : siteHref(config.prefix, url), active: false }];
+  });
+  const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config)) }));
+  return {
+    page: {
+      prefix: config.prefix,
+      siteName: siteConfig.siteName,
+      language: siteConfig.language,
+      node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray },
+      layoutType: layout.layout.type ?? '',
+      zones,
+      mainMenu: menu(siteConfig.mainMenu),
+      footerMenu: menu(siteConfig.footerMenu),
+      footerLinks,
+      social: { facebook: str(obj(siteInfo['facebook'])?.['url']), twitter: str(obj(siteInfo['twitter'])?.['url']), instagram: str(obj(siteInfo['instagram'])?.['url']), linkedin: str(obj(siteInfo['linkedin'])?.['url']) },
+      // media links the cookie policy with ezroot (no siteaccess prefix)
+      cookiePolicyHref: '/cookie-policy#cookie-settings',
+    },
+    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags])],
+  };
+}
