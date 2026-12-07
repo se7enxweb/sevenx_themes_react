@@ -1,6 +1,7 @@
 /** design/media/templates/explayouts: layout.tpl, zone.tpl, block/block.tpl and the block templates the front page uses. */
 
 import { useEffect, useState, type ReactElement } from 'react';
+import { FullView } from '../content/full.js';
 import { ItemView } from '../content/views.js';
 import { blockClassName, layoutTypeClass, param, siteHref, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
@@ -11,12 +12,47 @@ interface Ctx {
   page: PageData;
 }
 
+/** pagelayout/breadcrumbs.tpl: nothing on the site root. */
+function Breadcrumb({ page }: { page: PageData }): ReactElement | null {
+  if (page.breadcrumb.length < 2) return null;
+  const last = page.breadcrumb.length - 1;
+  // The block's own container (set_container) wraps it, as in media.
+  return (
+    <>
+      <nav className="breadcrumb-wrapper" aria-label="Breadcrumbs">
+        <ol>
+          {page.breadcrumb.map((c, i) =>
+            i === 0 ? (
+              <li key={i} className="breadcrumb-item">
+                <a href={c.href}>
+                  <i className="icon-home" aria-hidden="true"></i>
+                  <span>{c.name}</span>
+                </a>
+              </li>
+            ) : i === last ? (
+              <li key={i} className="breadcrumb-item breadcrumb-item--no-link">
+                <span aria-current="location">{c.name}</span>
+              </li>
+            ) : (
+              <li key={i} className="breadcrumb-item breadcrumb-item--link">
+                <a href={c.href}>
+                  <span>{c.name}</span>
+                </a>
+              </li>
+            ),
+          )}
+        </ol>
+      </nav>
+    </>
+  );
+}
+
 /** tpl_block: the template a block names (block_name), as tpl_block_template() resolves it. */
 function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | null {
   const name = param(block.parameters, 'block_name');
   if (name === 'header') return <Header page={ctx.page} />;
   if (name === 'footer') return <Footer page={ctx.page} />;
-  // breadcrumb: pagelayout/breadcrumbs.tpl prints nothing on the site's root page, the only page P0 renders.
+  if (name === 'breadcrumb') return <Breadcrumb page={ctx.page} />;
   return null;
 }
 
@@ -185,6 +221,8 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
       return <Children block={block} placeholder="main" ctx={ctx} />;
     case 'two_columns':
       return <TwoColumns block={block} ctx={ctx} />;
+    case 'full_view':
+      return <FullView full={ctx.page.full} />;
     default:
       return null;
   }

@@ -81,6 +81,8 @@ class expReactParityDom
                     sort( $classes );
                     $value = implode( ' ', $classes );
                 }
+                elseif ( $name === 'hidden' )
+                    $value = '';
                 elseif ( in_array( $name, array( 'href', 'src', 'content' ), true ) )
                     $value = self::normalizeUrl( $value );
                 $attrs[$name] = $name . '=' . $value;

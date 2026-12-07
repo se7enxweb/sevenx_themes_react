@@ -58,6 +58,19 @@ export interface MenuItem {
   active: boolean;
 }
 
+export interface FullData {
+  classIdentifier: string;
+  classSlug: string;
+  title: string;
+  mainTopic: { name: string; href: string } | null;
+  authors: Person[];
+  date: { iso: string; text: string } | null;
+  image: { src: string; alt: string } | null;
+  introHtml: string | null;
+  bodyHtml: string | null;
+  tags: { name: string; href: string }[];
+}
+
 export interface PageData {
   /** The siteaccess's path prefix, `/react`; every internal link starts with it. */
   prefix: string;
@@ -65,6 +78,9 @@ export interface PageData {
   language: string;
   node: { locationId: number; contentId: number; name: string; classIdentifier: string; pathArray: number[] };
   layoutType: string;
+  /** Site root first, the page last (no link). Empty on the site root. */
+  breadcrumb: Person[];
+  full: FullData | null;
   zones: ZoneData[];
   mainMenu: MenuItem[];
   footerMenu: MenuItem[];

@@ -95,6 +95,19 @@ export function siteHref(prefix: string, path: string): string {
   return aliasHref(prefix, path);
 }
 
+/**
+ * Rich text from the API links the main siteaccess with absolute addresses; media in this siteaccess links them inside
+ * it (`/react/...`). Static files (/var, /extension, /design, /share) stay outside the prefix.
+ */
+export function localizeHtml(html: string, origin: string, prefix: string): string {
+  const o = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return html.replace(new RegExp(`(href|src)="(?:${o})?(/(?!/)[^"]*)"`, 'g'), (_m, attr: string, path: string) => {
+    if (/^\/(var|extension|design|share)\//.test(path)) return `${attr}="${path}"`;
+    if (prefix !== '' && (path === prefix || path.startsWith(`${prefix}/`))) return `${attr}="${path}"`;
+    return `${attr}="${prefix}${path === '/' && prefix !== '' ? '' : path}"`;
+  });
+}
+
 /** Makes an absolute address of the site relative (`https://host/var/...` -> `/var/...`). */
 export function stripOrigin(url: string, origin: string): string {
   return url.startsWith(`${origin}/`) ? url.slice(origin.length) : url;

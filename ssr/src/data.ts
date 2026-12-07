@@ -3,8 +3,9 @@
 import { createClient, type ExponentialClient } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import siteConfig from '../site.config.json';
-import { aliasHref, formatDate, siteHref, stripOrigin, type ServiceConfig } from './lib.js';
-import type { BlockData, ImageData, Item, MenuItem, PageData, ZoneData } from './types.js';
+import { aliasHref, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ServiceConfig } from './lib.js';
+import { FULL_VIEWS } from './content/full.js';
+import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -26,7 +27,8 @@ export const ITEM_SELECTION = [
 function pageQuery(menuIds: number[]): string {
   const menu = menuIds.map((id) => `m${id}: node(id: ${Math.trunc(id)}) { id name urlAlias }`).join(' ');
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
-  node(urlAlias: $alias) { id name classIdentifier location { id pathString } }
+  node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
+    ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } } }
   siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
   footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
   ${menu}
@@ -42,6 +44,10 @@ function str(v: unknown): string | null {
 }
 function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+function html(v: unknown, config: ServiceConfig): string | null {
+  const h = str(v);
+  return h === null ? null : localizeHtml(h, config.siteUrl, config.prefix);
 }
 function obj(v: unknown): Raw | null {
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null;
@@ -85,7 +91,7 @@ export function toItem(raw: Raw, config: ServiceConfig): Item {
     imageLine: image(raw['teaser_image'], origin, '320', name) ?? image(raw['image'], origin, '320', name),
     preparationTime: num(raw['preparation_time']),
     servingCalories: num(raw['serving_calories']),
-    introHtml: intro ? str(intro['html']) : null,
+    introHtml: intro ? html(intro['html'], config) : null,
     htmlCode: str(raw['html_code']),
     link: link ? str(link['url']) : null,
     video: videoId ? { type: str(raw['video_type']) ?? 'youtube', identifier: videoId } : null,
@@ -109,16 +115,65 @@ function toBlock(block: LayoutBlock, config: ServiceConfig): BlockData {
 
 export class NotMine extends Error {}
 
+/** A tag's address in the siteaccess (the API gives the main siteaccess's absolute address). */
+function tagHref(url: unknown, config: ServiceConfig): string {
+  const u = typeof url === 'string' ? url : '';
+  const path = u.replace(/^https?:\/\/[^/]+/, '');
+  return siteHref(config.prefix, path);
+}
+
+function toFull(node: Raw, config: ServiceConfig): FullData | null {
+  const cls = str(node['classIdentifier']) ?? '';
+  if (!FULL_VIEWS[cls]) return null;
+  const tags = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []).map(obj).filter((t): t is Raw => t !== null).map((t) => ({ name: str(t['keyword']) ?? '', href: tagHref(t['url'], config) }));
+  const authors: Person[] = (Array.isArray(node['authors']) ? (node['authors'] as unknown[]) : []).map(obj).filter((a): a is Raw => a !== null).map((a) => ({ name: str(a['name']) ?? '', href: aliasHref(config.prefix, str(a['urlAlias']) ?? '') }));
+  const img = obj(node['image']);
+  const imgUrl = img ? str(img['url']) : null;
+  return {
+    classIdentifier: cls,
+    classSlug: classSlug(cls),
+    title: str(node['title']) ?? str(node['name']) ?? '',
+    mainTopic: tags(node['main_topic'])[0] ?? null,
+    authors,
+    date: formatDate(str(node['published'])),
+    // media links the full image without the host but inside the siteaccess (ezurl on the signed address)
+    image: imgUrl ? { src: siteHref(config.prefix, stripOrigin(imgUrl, config.siteUrl)), alt: str(img?.['alt']) ?? '' } : null,
+    introHtml: html(obj(node['full_intro'])?.['html'], config),
+    bodyHtml: html(obj(node['body'])?.['html'], config),
+    tags: tags(node['tags']),
+  };
+}
+
+/** The breadcrumb from the site root (home) to the page: one small query for the ancestors' names and aliases. */
+async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, pathArray: number[], node: Raw): Promise<Person[]> {
+  const root = pathArray.indexOf(siteConfig.homeNodeId);
+  if (root < 0 || root >= pathArray.length - 1) return [];
+  const ids = pathArray.slice(root, -1);
+  const q = `{ ${ids.map((id) => `a${Math.trunc(id)}: node(id: ${Math.trunc(id)}) { name urlAlias }`).join(' ')} }`;
+  const data = (await client.execute<Raw>(q)).data ?? {};
+  const crumbs: Person[] = ids.map((id, i) => {
+    const n = obj(data[`a${id}`]) ?? {};
+    return { name: str(n['name']) ?? '', href: i === 0 ? aliasHref(config.prefix, '') : aliasHref(config.prefix, str(n['urlAlias']) ?? '') };
+  });
+  crumbs.push({ name: str(node['name']) ?? '', href: '' });
+  return crumbs;
+}
+
 /** The whole page: the node, its layout (header and footer come from the shared layout's linked zones), menus. */
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
-  const [base, layout] = await Promise.all([
-    client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId }),
-    fetchLayout(client, { urlAlias: alias }, { items: ITEM_SELECTION, depth: 3 }),
-  ]);
+  // Both queries start together; a page react_media does not render is declined as soon as the node is known,
+  // without waiting for its layout (the PHP page then answers with no extra delay).
+  const layoutPromise = fetchLayout(client, { urlAlias: alias }, { items: ITEM_SELECTION, depth: 3 });
+  layoutPromise.catch(() => undefined);
+  const base = await client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
   const data = base.data ?? {};
   const node = obj(data['node']);
-  if (!node || !layout.layout) throw new NotMine(node ? 'no layout for the page' : 'no content at the address');
+  if (!node) throw new NotMine('no content at the address');
+  if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? '']) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
+  const layout = await layoutPromise;
+  if (!layout.layout) throw new NotMine('no layout for the page');
+  const full = toFull(node, config);
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const menuNodes = new Map<number, Raw>();
@@ -145,6 +200,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     else if (url === '/content/view/sitemap' || url === '/content/view/tagcloud') url = `${url}/${homeId}`;
     return [{ id: num(obj(n['location'])?.['id']) ?? 0, name: str(n['name']) ?? '', href: url.startsWith('http') ? url : siteHref(config.prefix, url), active: false }];
   });
+  const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config)) }));
   return {
     page: {
@@ -153,6 +209,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       language: siteConfig.language,
       node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray },
       layoutType: layout.layout.type ?? '',
+      breadcrumb,
+      full,
       zones,
       mainMenu: menu(siteConfig.mainMenu),
       footerMenu: menu(siteConfig.footerMenu),

@@ -60,3 +60,18 @@ test('layoutTypeClass and jsonForScript', () => {
   assert.equal(layoutTypeClass('layout_2'), 'layout2');
   assert.equal(jsonForScript({ a: '</script><!--' }), '{"a":"\\u003c/script\\u003e\\u003c!--"}');
 });
+
+import { localizeHtml } from '../dist/lib.js';
+test('localizeHtml: rich text links move into the siteaccess, static files stay', () => {
+  const o = 'https://site.test';
+  assert.equal(localizeHtml('<a href="https://site.test/fitness">x</a>', o, '/react'), '<a href="/react/fitness">x</a>');
+  assert.equal(localizeHtml('<img src="https://site.test/content/image/abc/x.jpg">', o, '/react'), '<img src="/react/content/image/abc/x.jpg">');
+  assert.equal(localizeHtml('<img src="https://site.test/var/site/storage/x.jpg">', o, '/react'), '<img src="/var/site/storage/x.jpg">');
+  assert.equal(localizeHtml('<a href="https://other.test/x">x</a>', o, '/react'), '<a href="https://other.test/x">x</a>');
+});
+
+test('localizeHtml: relative addresses of the main siteaccess too, never twice', () => {
+  assert.equal(localizeHtml('<img src="/content/image/a/x.jpg">', 'https://site.test', '/react'), '<img src="/react/content/image/a/x.jpg">');
+  assert.equal(localizeHtml('<a href="/react/fitness">x</a>', 'https://site.test', '/react'), '<a href="/react/fitness">x</a>');
+  assert.equal(localizeHtml('<a href="//cdn.test/x">x</a>', 'https://site.test', '/react'), '<a href="//cdn.test/x">x</a>');
+});

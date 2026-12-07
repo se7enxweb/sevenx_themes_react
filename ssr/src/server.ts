@@ -90,13 +90,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
   if (Object.keys(parsed.viewParameters).length > 0) return pass(res, rid, 'view parameters', url.pathname);
-  // P0: the page layout and the front page. Every other page is media's until its components exist.
-  if (parsed.alias !== '') return pass(res, rid, 'not ported', url.pathname);
+  // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine).
   const t0 = performance.now();
   try {
     const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, parsed.alias), themeAssets(config.siteUrl, config.prefix, null)]);
     const doc: DocumentData = {
-      title: page.node.name,
+      title: parsed.alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
       description: 'An Exponential multisite installation',
       // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix
       canonical: `${config.siteUrl}/${parsed.alias}`,
