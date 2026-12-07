@@ -122,8 +122,7 @@ function toBlock(block: LayoutBlock, config: ServiceConfig): BlockData {
 export class NotMine extends Error {}
 
 /** Classes whose page is their layout alone (no full view of their own in the layout). */
-// ng_landing_page joins once dynamic layout collections come through the API (kernel PR #466): its pages are mostly dynamic blocks.
-export const LAYOUT_PAGES = new Set(['ng_frontpage']);
+export const LAYOUT_PAGES = new Set(['ng_frontpage', 'ng_landing_page']);
 
 /** A tag's address in the siteaccess (the API gives the main siteaccess's absolute address). */
 function tagHref(url: unknown, config: ServiceConfig): string {

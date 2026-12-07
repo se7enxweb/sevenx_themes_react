@@ -111,11 +111,11 @@ const GRID_COLUMNS: Record<string, string> = {
   '6': 'col-sm-4 col-md-3 col-lg-2',
 };
 
-function Grid({ block }: { block: BlockData }): ReactElement {
+function Grid({ block, rowClass }: { block: BlockData; rowClass?: string }): ReactElement {
   const cols = GRID_COLUMNS[param(block.parameters, 'number_of_columns') || '2'] ?? GRID_COLUMNS['2'];
   const view = block.itemViewType || 'overlay';
   return (
-    <div className="row">
+    <div className={rowClass ?? 'row'}>
       {block.items.map((item) => (
         <div className={cols} key={item.locationId}>
           <ItemView item={item} view={view} />
@@ -125,10 +125,23 @@ function Grid({ block }: { block: BlockData }): ReactElement {
   );
 }
 
+/** A paged collection (paged_collections:enabled): media's ajax-collection wrapper and its navigation. */
+function Paged({ block, rowClass, children }: { block: BlockData; rowClass: string | null; children: ReactElement }): ReactElement {
+  const inner = rowClass === null ? <div className="ajax-container">{children}</div> : children;
+  return (
+    <div className="ajax-collection">
+      {inner}
+      <nav className="ajax-navigation" data-page="1" data-total-pages="1" data-type={param(block.parameters, 'paged_collections:type')}></nav>
+    </div>
+  );
+}
+
 function List({ block }: { block: BlockData }): ReactElement | null {
   const vt = block.viewType || 'list';
+  const paged = truthy(param(block.parameters, 'paged_collections:enabled'));
   if (vt === 'grid_featured') return <GridFeatured block={block} />;
-  if (vt === 'grid') return <Grid block={block} />;
+  if (vt === 'grid') return paged ? <Paged block={block} rowClass="ajax-container row"><Grid block={block} rowClass="ajax-container row" /></Paged> : <Grid block={block} />;
+  if (paged && vt === 'list') return <Paged block={block} rowClass={null}><ListItems block={block} view={block.itemViewType || 'standard'} /></Paged>;
   if (vt === 'mini') return <ListItems block={{ ...block, items: block.items.filter((i) => i.classIdentifier === 'ng_recipe').slice(0, 6) }} view="mini" />;
   return <ListItems block={block} view={block.itemViewType || 'standard'} />;
 }
