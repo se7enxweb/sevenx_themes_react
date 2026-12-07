@@ -32,6 +32,7 @@ function pageQuery(menuIds: number[]): string {
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
   node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
+    ... on ng_blog_post { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns } }
   siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
   footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
@@ -127,7 +128,7 @@ function tagHref(url: unknown, config: ServiceConfig): string {
   return siteHref(config.prefix, path);
 }
 
-function toFull(node: Raw, config: ServiceConfig): FullData | null {
+function toFull(node: Raw, config: ServiceConfig, alias: string): FullData | null {
   const cls = str(node['classIdentifier']) ?? '';
   if (!FULL_VIEWS[cls]) return null;
   const tags = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []).map(obj).filter((t): t is Raw => t !== null).map((t) => ({ name: str(t['keyword']) ?? '', href: tagHref(t['url'], config) }));
@@ -140,12 +141,14 @@ function toFull(node: Raw, config: ServiceConfig): FullData | null {
     title: str(node['title']) ?? str(node['name']) ?? '',
     mainTopic: tags(node['main_topic'])[0] ?? null,
     authors,
-    date: formatDate(str(node['published'])),
+    date: formatDate(str(node['publish_date']) ?? str(node['published'])),
     // media links the full image without the host but inside the siteaccess (ezurl on the signed address)
     image: imgUrl ? { src: siteHref(config.prefix, stripOrigin(imgUrl, config.siteUrl)), alt: str(img?.['alt']) ?? '' } : null,
     introHtml: html(obj(node['full_intro'])?.['html'], config),
     bodyHtml: html(obj(node['body'])?.['html'], config),
-    tags: tags(node['tags']),
+    // media lists the main topic first, then the tags, each once
+    tags: [...tags(node['main_topic']), ...tags(node['tags'])].filter((t, i, all) => all.findIndex((u) => u.href === t.href) === i),
+    shareUrl: `${config.siteUrl}${aliasHref(config.prefix, alias)}`,
     ...categoryChildren(node, config),
   };
 }
@@ -208,7 +211,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   }
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
-  const full = toFull(node, config);
+  const full = toFull(node, config, alias);
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const menuNodes = new Map<number, Raw>();

@@ -1,6 +1,7 @@
 /** The full views media renders in a layout's full_view block (node/view/full/full_<class>.tpl). */
 
 import type { ReactElement } from 'react';
+import { phpUrlencode } from '../lib.js';
 import { ItemView } from './views.js';
 import type { FullData } from '../types.js';
 
@@ -8,9 +9,41 @@ function Html({ html, className }: { html: string; className?: string }): ReactE
   return <div className={className ?? 'exp_richtext-field'} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+/** The share buttons of a blog post (content/parts/social_share.tpl, static buttons). */
+function SocialShare({ full }: { full: FullData }): ReactElement {
+  const u = phpUrlencode(full.shareUrl);
+  const t = phpUrlencode(full.title);
+  const links: [string, string, string][] = [
+    ['Twitter', 'twitter', `https://twitter.com/intent/tweet?url=${u}`],
+    ['LinkedIn', 'linkedin', `https://www.linkedin.com/shareArticle?mini=true&url=${u}&title=${t}`],
+    ['Facebook', 'facebook', `https://www.facebook.com/sharer.php?u=${u}&t=${t}`],
+  ];
+  return (
+    <div className="sticky-sidebar-wrapper">
+      <div className="sticky-sidebar">
+        <div className="sticky-sidebar-inner">
+          <div className="social-share-wrapper">
+            <div className="social-share static-social-buttons">
+              <ul className="social">
+                {links.map(([label, icon, href]) => (
+                  <li key={icon}>
+                    <a className="static-social-button" aria-label={`Share on ${label}`} target="_blank" rel="nofollow" href={href}>
+                      <i className={`icon-${icon}`}></i>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Article({ full }: { full: FullData }): ReactElement {
   return (
-    <article className={`view-type view-type-full ${full.classSlug}`}>
+    <article className={`view-type view-type-full ${full.classSlug}${full.classIdentifier === 'ng_blog_post' ? ' vf1' : ''}`}>
       <header className="full-page-header">
         <div className="container">
           {full.mainTopic && (
@@ -65,6 +98,7 @@ function Article({ full }: { full: FullData }): ReactElement {
               ))}
             </div>
           )}
+          {full.classIdentifier === 'ng_blog_post' && <SocialShare full={full} />}
         </div>
       </div>
     </article>
@@ -157,6 +191,7 @@ function Category({ full, href }: { full: FullData; href: string }): ReactElemen
 /** The classes whose full view react_media renders; every other page is declined to PHP. */
 export const FULL_VIEWS: Record<string, (props: { full: FullData; href: string }) => ReactElement> = {
   ng_article: Article,
+  ng_blog_post: Article,
   ng_category: Category,
 };
 

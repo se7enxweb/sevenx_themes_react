@@ -69,6 +69,8 @@ export interface FullData {
   introHtml: string | null;
   bodyHtml: string | null;
   tags: { name: string; href: string }[];
+  /** The page's absolute address, for the share buttons. */
+  shareUrl: string;
   /** ng_category: its children (first page), as the category shows them. */
   children: Item[];
   childrenTotal: number;
