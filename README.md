@@ -39,6 +39,17 @@ The sources are in [ssr/](ssr/). It listens on 127.0.0.1 only and runs as the si
 - as the Velocity (`vc`) node module, enabled Debian style from `mods-available`;
 - as a systemd service from the unit template in [ssr/systemd/](ssr/systemd/).
 
+## Comparing with media
+
+```bash
+./console exp:react:parity --url=https://www.example.com/react/
+./console exp:react:parity --url=https://www.example.com/react/ --ssr=http://127.0.0.1:7390 --json
+```
+
+Each page is fetched as the PHP media design renders it (request header `X-Exp-SSR: off`) and as react_media
+renders it, and compared as a normalized DOM (elements, significant attributes and text; whitespace, attribute
+order and the address form of image aliases do not count). The screenshot diff and the full page set follow.
+
 ## License
 
 Available under the MIT License, the GNU Lesser General Public License v2.1 (or any later version) or the GNU
