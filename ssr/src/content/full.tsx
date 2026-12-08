@@ -10,7 +10,7 @@ function Html({ html, className }: { html: string; className?: string }): ReactE
 }
 
 /** The share buttons of a blog post (content/parts/social_share.tpl, static buttons). */
-function SocialShare({ full }: { full: FullData }): ReactElement {
+function SocialShare({ full, id }: { full: FullData; id?: string }): ReactElement {
   const u = phpUrlencode(full.shareUrl);
   const t = phpUrlencode(full.title);
   const links: [string, string, string][] = [
@@ -20,7 +20,7 @@ function SocialShare({ full }: { full: FullData }): ReactElement {
   ];
   return (
     <div className="sticky-sidebar-wrapper">
-      <div className="sticky-sidebar">
+      <div {...(id ? { id } : {})} className="sticky-sidebar">
         <div className="sticky-sidebar-inner">
           <div className="social-share-wrapper">
             <div className="social-share static-social-buttons">
@@ -71,7 +71,7 @@ function Article({ full }: { full: FullData }): ReactElement {
         </div>
       </header>
       {full.image && (
-        <div className="full-page-image">
+        <div className="full-page-image" {...(full.classIdentifier === 'ng_news' ? { itemProp: 'image' } : {})}>
           <div className="container container-wide">
             <div>
               <figure className="image-wrapper">
@@ -99,6 +99,7 @@ function Article({ full }: { full: FullData }): ReactElement {
             </div>
           )}
           {full.classIdentifier === 'ng_blog_post' && <SocialShare full={full} />}
+          {full.classIdentifier === 'ng_news' && <SocialShare full={full} id="sticky-sidebar" />}
         </div>
       </div>
     </article>
@@ -248,6 +249,109 @@ function Recipe({ full }: { full: FullData }): ReactElement {
   );
 }
 
+/** content/parts/youtube_player.tpl: the click-to-load player (exp-youtube-consent.js swaps in the iframe). */
+function YouTubePlayer({ id, title, thumb, privacyHref }: { id: string; title: string; thumb: string; privacyHref: string | null }): ReactElement {
+  const label = title !== '' ? `Play video: ${title}` : 'Play video';
+  return (
+    <div className="exp-yt js-exp-yt" data-exp-yt-id={id} data-exp-yt-title={title}>
+      <div className="exp-yt-frame video-youtube ratio ratio-16x9">
+        <a className="exp-yt-poster js-exp-yt-play" href={`https://www.youtube.com/watch?v=${id}`} aria-label={label} data-exp-yt-label={label}>
+          <img src={thumb} alt="" width="480" height="360" decoding="async" />
+          <span className="exp-yt-play" aria-hidden="true"></span>
+          {title !== '' && (
+            <span className="exp-yt-title" aria-hidden="true">
+              {title}
+            </span>
+          )}
+        </a>
+      </div>
+      <div className="exp-yt-consent">
+        <p className="exp-yt-notice">
+          Playing this video loads it from YouTube (Google). See our {privacyHref ? <a href={privacyHref}>Privacy policy</a> : 'Privacy policy'}.
+        </p>
+        <label className="exp-yt-always" hidden>
+          <input type="checkbox" className="js-exp-yt-always" /> Always allow YouTube videos on this site
+        </label>
+        <button type="button" className="exp-yt-stop js-exp-yt-stop" hidden>
+          Stop loading YouTube automatically
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** node/view/full/full_ng_video.tpl: the player, the centered header (name, date), the description. */
+function Video({ full }: { full: FullData }): ReactElement {
+  return (
+    <div className="view-type view-type-full ng-video vf3">
+      <div className="container">
+        <div className="full-video-player">
+          {full.video && <YouTubePlayer id={full.video.id} title={full.title} thumb={full.video.thumb} privacyHref={full.privacyHref} />}
+        </div>
+        <header className="full-video-header">
+          <h1 className="title">
+            <span className="exp_string-field">{full.title}</span>
+          </h1>
+          <time>{full.date?.text ?? ''}</time>
+        </header>
+        {full.bodyHtml && (
+          <div className="body">
+            <Html html={full.bodyHtml} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** node/view/full/full_ng_gallery.tpl: header (no author, no itemprop), the swiper of images, intro, description, tags. */
+function Gallery({ full }: { full: FullData }): ReactElement {
+  return (
+    <div className="view-type view-type-full ng-gallery">
+      <header className="full-page-header">
+        <div className="container">
+          {full.mainTopic && (
+            <div className="full-page-eyebrow">
+              <a className="main-topic" href={full.mainTopic.href}>
+                {full.mainTopic.name}
+              </a>
+            </div>
+          )}
+          <h1 className="full-page-title">
+            <span className="exp_string-field">{full.title}</span>
+          </h1>
+          <div className="full-page-info">{full.date && <time dateTime={full.date.iso}>{full.date.text}</time>}</div>
+        </div>
+      </header>
+      {full.gallery.length > 0 && (
+        <div className="full-page-image">
+          <div className="container container-wide">
+            <div className="related-multimedia swiper">
+              <div className="swiper-wrapper">
+                {full.gallery.map((img, i) => (
+                  <div key={i} className="swiper-slide">
+                    <figure className="image-wrapper">
+                      <img src={img.src} loading="lazy" alt={img.alt} />
+                    </figure>
+                  </div>
+                ))}
+              </div>
+              <div className="swiper-navigation">
+                <div className="swiper-pagination"></div>
+                <div className="swiper-button-prev"></div>
+                <div className="swiper-button-next"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      <div className="container container-narrow">
+        <FullBody full={full} />
+      </div>
+    </div>
+  );
+}
+
 const COLUMN_CLASS: Record<string, string> = { '1': 'col-12', '2': 'col-sm-6', '3': 'col-md-4 col-sm-6', '4': 'col-lg-3 col-md-4 col-sm-6' };
 
 /** pagerfanta's ngsite view, page 1 (later pages are media's until view parameters are rendered here). */
@@ -335,8 +439,11 @@ function Category({ full, href }: { full: FullData; href: string }): ReactElemen
 export const FULL_VIEWS: Record<string, (props: { full: FullData; href: string }) => ReactElement> = {
   ng_article: Article,
   ng_blog_post: Article,
+  ng_news: Article,
   ng_category: Category,
   ng_recipe: Recipe,
+  ng_video: Video,
+  ng_gallery: Gallery,
 };
 
 export function FullView({ full, href }: { full: FullData | null; href: string }): ReactElement | null {

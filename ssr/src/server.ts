@@ -16,7 +16,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadPage, makeClient, NotMine } from './data.js';
+import { loadPage, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
 import { parseRequestPath, readConfig } from './lib.js';
 import { themeAssets } from './theme.js';
@@ -129,6 +129,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // too, marked private; the editor then works in the browser with the visitor's own session.
     const entry = await cached(parsed.alias);
     if (entry.pass !== undefined) return pass(res, rid, entry.pass, url.pathname);
+    if (entry.redirect !== undefined) {
+      // as media's redirect_to_site_root() answers (a 302, cached by the front for five minutes)
+      res.writeHead(302, { Location: entry.redirect, 'X-Exp-Render': 'react-ssr', 'X-Request-Id': rid, 'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '), 'Cache-Control': signedIn ? 'private, no-store' : 'public, max-age=300' });
+      res.end();
+      line({ rid, path: url.pathname, status: 302, ms: Math.round(performance.now() - t0), cache: entry.state ?? 'MISS' });
+      return;
+    }
     stats.rendered++;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
@@ -157,6 +164,8 @@ interface Entry {
   tags?: string[];
   language?: string;
   pass?: string;
+  /** a redirect (Location), for a page media redirects */
+  redirect?: string;
   state?: 'HIT' | 'STALE' | 'MISS';
   pending?: Promise<void>;
 }
@@ -185,6 +194,7 @@ async function produce(alias: string): Promise<Entry> {
     return { at: Date.now(), html, tags: cacheTags, language: page.language };
   } catch (e) {
     if (e instanceof NotMine) return { at: Date.now(), pass: e.message };
+    if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
     throw e;
   }
 }
@@ -209,7 +219,7 @@ function restoreCache(): number {
       if (!f.endsWith('.json')) continue;
       try {
         const d = JSON.parse(readFileSync(join(CACHE_DIR, f), 'utf8')) as Entry & { alias: string };
-        if (typeof d.alias === 'string' && (d.html || d.pass !== undefined)) {
+        if (typeof d.alias === 'string' && (d.html || d.pass !== undefined || d.redirect !== undefined)) {
           const { alias, ...entry } = d;
           pageCache.set(alias, entry);
           n++;

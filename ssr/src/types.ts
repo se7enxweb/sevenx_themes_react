@@ -74,6 +74,12 @@ export interface FullData {
   shareUrl: string;
   /** ng_recipe: the nutrition box (content/parts/full_recipe_info.tpl); null fields are empty. */
   recipe: { calories: number | null; fat: number | null; carbs: number | null; protein: number | null; preparationTime: number | null } | null;
+  /** ng_video: the YouTube player (content/parts/youtube_player.tpl); null when the id is not a YouTube one. */
+  video: { id: string; thumb: string } | null;
+  /** The privacy policy's address (site_url, no siteaccess prefix), for the video consent line; null without. */
+  privacyHref: string | null;
+  /** ng_gallery: the slides of its swiper (image children, i1320). */
+  gallery: { src: string; alt: string }[];
   /** ng_category: its children (first page), as the category shows them. */
   children: Item[];
   childrenTotal: number;

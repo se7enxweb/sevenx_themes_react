@@ -5,7 +5,7 @@ import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
 import { aliasHref, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
-import { resolveVideoThumbs } from './videothumb.js';
+import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
@@ -36,6 +36,9 @@ function pageQuery(menuIds: number[]): string {
   node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
     ... on ng_article { pageIntro: teaser_intro { html } } ... on ng_blog_post { pageIntro: teaser_intro { html } } ... on ng_recipe { pageIntro: teaser_intro { html } }
     ... on ng_category { pageIntro: teaser_intro { html } } ... on ng_frontpage { pageIntro: teaser_intro { html } }
+    ... on ng_news { title publish_date main_topic { keyword url } tags { keyword url } image { alt url(alias: "i1320") } teaser_image { alt url(alias: "i1320") } full_intro { html } body { html } }
+    ... on ng_video { pageIntro: description { html } body: description { html } video_type video_identifier }
+    ... on ng_gallery { pageIntro: description { html } title main_topic { keyword url } tags { keyword url } full_intro: teaser_intro { html } body: description { html } }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_blog_post { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
@@ -136,6 +139,16 @@ function toBlock(block: LayoutBlock, config: ServiceConfig): BlockData {
 
 export class NotMine extends Error {}
 
+/** A page media answers with a redirect (redirect_to_site_root()); the service sends it as PHP does. */
+export class Redirect extends Error {
+  constructor(public readonly location: string) {
+    super(`redirect to ${location}`);
+  }
+}
+
+/** Classes without a public full view: media redirects them to the site root (node/view/full/full_ng_person.tpl). */
+export const REDIRECT_TO_ROOT = new Set(['ng_person']);
+
 /** Classes whose page is their layout alone (no full view of their own in the layout). */
 // ng_landing_page joins with the landing-page work (dynamic collections that follow the page need a kernel fix first)
 export const LAYOUT_PAGES = new Set(['ng_frontpage']);
@@ -147,18 +160,37 @@ function tagHref(url: unknown, config: ServiceConfig): string {
   return siteHref(config.prefix, path);
 }
 
-function toFull(node: Raw, config: ServiceConfig, alias: string): FullData | null {
+/**
+ * ngsite_topic_path(): the main topic links the topic page that carries the tag's keyword, else the tag's page.
+ * The topics are the ng_topic children of the site root, keyed by keyword.
+ */
+const TOPICS_QUERY = (home: number) => `{ topics: node(id: ${Math.trunc(home)}) { children(classes: ["ng_topic"], limit: 25) { edges { node { urlAlias ... on ng_topic { topic { keyword } } } } } } }`;
+
+function topicPaths(data: Raw, config: ServiceConfig): Map<string, string> {
+  const map = new Map<string, string>();
+  const edges = obj(obj(data['topics'])?.['children'])?.['edges'];
+  for (const e of Array.isArray(edges) ? (edges as unknown[]) : []) {
+    const n = obj(obj(e)?.['node']);
+    const keyword = n && Array.isArray(n['topic']) ? str(obj((n['topic'] as unknown[])[0])?.['keyword']) : null;
+    const alias = n ? str(n['urlAlias']) : null;
+    if (keyword && alias && !map.has(keyword)) map.set(keyword, aliasHref(config.prefix, alias));
+  }
+  return map;
+}
+
+function toFull(node: Raw, config: ServiceConfig, alias: string, privacyHref: string | null, topics: Map<string, string>): FullData | null {
   const cls = str(node['classIdentifier']) ?? '';
   if (!FULL_VIEWS[cls]) return null;
   const tags = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []).map(obj).filter((t): t is Raw => t !== null).map((t) => ({ name: str(t['keyword']) ?? '', href: tagHref(t['url'], config) }));
   const authors: Person[] = (Array.isArray(node['authors']) ? (node['authors'] as unknown[]) : []).map(obj).filter((a): a is Raw => a !== null).map((a) => ({ name: str(a['name']) ?? '', href: aliasHref(config.prefix, str(a['urlAlias']) ?? '') }));
-  const img = obj(node['image']);
+  // full_ng_news.tpl falls back to the teaser image
+  const img = [obj(node['image']), obj(node['teaser_image'])].find((i) => i !== null && str(i['url']) !== null) ?? null;
   const imgUrl = img ? str(img['url']) : null;
   return {
     classIdentifier: cls,
     classSlug: classSlug(cls),
     title: str(node['title']) ?? str(node['name']) ?? '',
-    mainTopic: tags(node['main_topic'])[0] ?? null,
+    mainTopic: ((t) => (t ? { name: t.name, href: topics.get(t.name) ?? t.href } : null))(tags(node['main_topic'])[0]),
     authors,
     date: formatDate(str(node['publish_date']) ?? str(node['published'])),
     // media links the full image without the host but inside the siteaccess (ezurl on the signed address)
@@ -171,8 +203,33 @@ function toFull(node: Raw, config: ServiceConfig, alias: string): FullData | nul
     recipe: cls === 'ng_recipe'
       ? { calories: num(node['serving_calories']), fat: num(node['serving_fat']), carbs: num(node['serving_carbohydrates']), protein: num(node['serving_protein']), preparationTime: num(node['preparation_time']) }
       : null,
+    video: cls === 'ng_video' ? fullVideo(node) : null,
+    privacyHref,
+    gallery: cls === 'ng_gallery' ? galleryImages(node, config) : [],
     ...categoryChildren(node, config),
   };
+}
+
+/** full_ng_gallery.tpl: the image children by priority, i1320, with their alternative text (a query of their own). */
+const GALLERY_QUERY = `query ReactMediaGallery($alias: String!) { node(urlAlias: $alias) { location {
+  children(classes: ["image"], limit: 50, sortField: PRIORITY, sortOrder: ASC) { edges { node { ... on image { image { alt url(alias: "i1320") } } } } } } } }`;
+
+function galleryImages(node: Raw, config: ServiceConfig): FullData['gallery'] {
+  const edges = obj(node['galleryImages'])?.['edges'];
+  return (Array.isArray(edges) ? (edges as unknown[]) : []).flatMap((e) => {
+    const img = obj(obj(obj(e)?.['node'])?.['image']);
+    const url = img ? str(img['url']) : null;
+    return img && url ? [{ src: siteHref(config.prefix, stripOrigin(url, config.siteUrl)), alt: str(img['alt']) ?? '' }] : [];
+  });
+}
+
+/** full_ng_video.tpl: a YouTube id gets media's consent player (an id that is not one gets an empty player). */
+function fullVideo(node: Raw): FullData['video'] {
+  const types = Array.isArray(node['video_type']) ? (node['video_type'] as unknown[]).map((t) => String(t).toLowerCase()) : [];
+  if (types.some((t) => t.includes('vimeo') || t.includes('dailymotion') || t.includes('upload'))) return null;
+  const id = youtubeId(str(node['video_identifier']) ?? '');
+  // the thumbnail is filled in by loadPage (videoThumb, hqdefault)
+  return id ? { id, thumb: '' } : null;
 }
 
 /** The fields a category's children show (standard and listitem views), lean for the API's complexity limit. */
@@ -220,23 +277,35 @@ async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, 
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
+  if (siteConfig.privacyPolicyNodeId) menuIds.push(siteConfig.privacyPolicyNodeId);
   // Both queries start together; a page react_media does not render is declined as soon as the node is known,
   // without waiting for its layout (the PHP page then answers with no extra delay).
   const layoutPromise = fetchLayout(client, { urlAlias: alias }, { items: ITEM_SELECTION, depth: 3 });
   layoutPromise.catch(() => undefined);
+  // the topic pages, for the main topic's link (a small query of its own, beside the API's complexity limit)
+  const topicsPromise = alias === '' ? Promise.resolve(null) : client.execute<Raw>(TOPICS_QUERY(siteConfig.homeNodeId));
+  topicsPromise.catch(() => undefined);
   const base = await client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
   const data = base.data ?? {};
   const node = obj(data['node']);
   if (!node) throw new NotMine('no content at the address');
+  if (alias !== '' && REDIRECT_TO_ROOT.has(str(node['classIdentifier']) ?? '')) throw new Redirect(`${config.siteUrl}${config.prefix}`);
   if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? ''] && !LAYOUT_PAGES.has(str(node['classIdentifier']) ?? '')) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
   // A category's children: a query of their own (the API's complexity limit), only when the category shows them.
   if (node['classIdentifier'] === 'ng_category' && node['show_children'] === true) {
     const kids = await client.execute<Raw>(CHILDREN_QUERY, { alias });
     node['children'] = obj(obj(kids.data?.['node'])?.['children']);
   }
+  const extraTags: string[] = [];
+  if (node['classIdentifier'] === 'ng_gallery') {
+    const g = await client.execute<Raw>(GALLERY_QUERY, { alias });
+    extraTags.push(...g.cacheTags);
+    node['galleryImages'] = obj(obj(obj(g.data?.['node'])?.['location'])?.['children']);
+  }
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
-  const full = toFull(node, config, alias);
+  const topics = await topicsPromise;
+  if (topics) extraTags.push(...topics.cacheTags);
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const menuNodes = new Map<number, Raw>();
@@ -244,6 +313,11 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     const o = obj(data[`m${id}`]);
     if (o) menuNodes.set(id, o);
   }
+  // youtube_player.tpl links the privacy policy with site_url: the main siteaccess's address, no prefix
+  const privacy = siteConfig.privacyPolicyNodeId ? menuNodes.get(siteConfig.privacyPolicyNodeId) : undefined;
+  const privacyHref = privacy ? `/${(str(privacy['urlAlias']) ?? '').replace(/^\/+/, '')}` : null;
+  const full = toFull(node, config, alias, privacyHref, topicPaths(topics?.data ?? {}, config));
+  if (full?.video) full.video.thumb = await videoThumb(full.video.id, config.siteUrl, Date.now(), 'hqdefault');
   const menu = (entries: { nodeId: number; displayId: number }[]): MenuItem[] =>
     entries.flatMap((e) => {
       const n = menuNodes.get(e.nodeId);
@@ -286,6 +360,6 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       cookiePolicyHref: '/cookie-policy#cookie-settings',
       footerNotice: siteConfig.footerNotice ?? 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.',
     },
-    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags])],
+    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags, ...extraTags])],
   };
 }
