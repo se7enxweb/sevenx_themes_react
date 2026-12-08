@@ -18,7 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, type PageChrome } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
 import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
@@ -484,6 +484,7 @@ function purge(tags: string[]): number {
 async function purgeEverywhere(tags: string[]): Promise<{ purged: number; answers: number }> {
   let failure: unknown = null;
   const answers = apiStore ? await apiStore.purge(tags).catch((e: unknown) => ((failure = e), 0)) : 0;
+  forgetChrome(tags);
   const purged = purge(tags);
   warmUp().catch(() => undefined);
   line({ event: 'purge', tags: tags.slice(0, 50), pages: purged, answers, ...(failure ? { error: String(failure) } : {}) });
