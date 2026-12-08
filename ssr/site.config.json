@@ -101,6 +101,8 @@
     "content/view/sitemap",
     "user/forgotpassword",
     "shop/cart",
+    "shop/basket",
+    "shop/wishlist",
     "content/search"
   ],
   "basketViewName": "cart"

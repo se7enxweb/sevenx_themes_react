@@ -56,5 +56,5 @@ test('enabledModules: each module page and node view is switched on by name, off
 test('site.config.json switches on the site map, the forgotten password page, the basket and the search', async () => {
   const { readFile } = await import('node:fs/promises');
   const config = JSON.parse(await readFile(new URL('../site.config.json', import.meta.url), 'utf8'));
-  assert.deepEqual(config.enabledModules, ['content/view/sitemap', 'user/forgotpassword', 'shop/cart', 'content/search']);
+  assert.deepEqual(config.enabledModules, ['content/view/sitemap', 'user/forgotpassword', 'shop/cart', 'shop/basket', 'shop/wishlist', 'content/search']);
 });
