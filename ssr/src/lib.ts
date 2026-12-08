@@ -450,15 +450,16 @@ export interface ModuleRoute {
 
 /**
  * The pages of modules the service renders, by their address in the siteaccess (no view parameters, no query string).
- * user/login and user/edit are drawn for one session (SESSION_KINDS): what they show comes from the session end point
- * (accountForms) with the visitor's own cookie, and is never cached. user/register (the draft account of the session
- * and its attribute ids), content/search (class ids and order, sort orders) and the information collection forms (content attribute ids)
+ * user/login, user/edit and user/register are drawn for one session (SESSION_KINDS): what they show comes from the
+ * session end point (accountForms) with the visitor's own cookie (the passkey challenge, the form token, the draft
+ * account of the session), and is never cached. content/search (class ids and order, sort orders) and the information collection forms (content attribute ids)
  * stay with the PHP design.
  */
 const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
   'user/login': { kind: 'login', title: 'Login' },
   'user/edit': { kind: 'profile', title: 'User profile' },
+  'user/register': { kind: 'register', title: 'Register' },
 };
 
 /** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
@@ -525,7 +526,7 @@ export function moduleSwitchedOff(alias: string, enabled: readonly string[] | un
 }
 
 /** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
-export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile'];
+export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register'];
 
 /** The kernel's is_logged_in cookie: a signed-in visitor. */
 export function isSignedIn(cookie: string): boolean {

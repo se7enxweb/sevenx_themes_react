@@ -34,6 +34,7 @@ One component per media template, with media's class names and markup:
 | `node/view/sitemap.tpl`, `node/view/tagcloud.tpl` | `src/module/Sitemap.tsx`, `src/module/TagCloud.tsx` (`nodeViewRoute()` in `src/lib.ts`) |
 | `user/login.tpl` (the empty form, with `user/parts/passkey_login.tpl`) | `src/module/Login.tsx` (drawn for one session) |
 | `user/edit.tpl` (the profile) | `src/module/Profile.tsx` (drawn for one session) |
+| `user/register.tpl` (with media's `ezstring`, `ezuser` edit templates and `mailpreferences/parts/signup.tpl`) | `src/module/Register.tsx` (drawn for one session) |
 | `pagelayout/header/user_menu.tpl` (signed in) | `src/pagelayout/Header.tsx` (`page.account`) |
 
 ## Pages of modules
@@ -52,7 +53,7 @@ cache still has a copy of it.
 
 ### Pages drawn for one session
 
-`user/login` and `user/edit` depend on the visitor's session, so they are drawn on every request and never kept
+`user/login`, `user/edit` and `user/register` depend on the visitor's session, so they are drawn on every request and never kept
 (`SESSION_KINDS` in `src/lib.ts`, `renderSession()` in `src/server.ts`). `loadSessionForms()` posts the kernel's
 `accountForms` query to the session end point (`<prefix>/graphql/query`) **with the visitor's own cookie**, so the
 kernel session stays the only truth:
@@ -63,10 +64,14 @@ kernel session stays the only truth:
 - `user/edit` (a signed-in visitor): the account facts, the links the profile offers, the header's signed-in user
   menu (`page.account`), and the session's form token in every POST form and in the head, as ezformtoken writes
   them. A visitor who is not signed in gets the PHP page, which sends to the sign-in page.
+- `user/register` (a visitor with the kernel's session cookie who is not signed in): the attributes of the draft
+  account the session keeps (`RegisterUserID`, made by the kernel as its view does), the optional e-mail and the
+  buttons; the form posts to `user/register`, whose view finds its own draft. A first visit without the session
+  cookie gets PHP's cookie check (the redirect to `user/register/2`).
 - The answers are `Cache-Control: private, no-store`; a refusal of the session end point leaves the page to PHP.
 - Every form posts to the kernel. A second sign-in step (two-factor) and every answer after a post stay on PHP pages.
 - Social sign-in buttons are not drawn: with `[SocialLogin]` providers enabled, compare the page before using it.
-- Switched on by name like the others (`user/login`, `user/edit` in `enabledModules`). It needs Exponential with
+- Switched on by name like the others (`user/login`, `user/edit`, `user/register` in `enabledModules`). It needs Exponential with
   `accountForms` (GraphQL "Account forms") and, for the sign-in page, the policy
   `graphql/query` for the Anonymous role in the siteaccess.
 
@@ -76,7 +81,6 @@ Only forms that need nothing from a session or data the API does not give are dr
 
 | Page | Why |
 |---|---|
-| `user/register` | the fields are the attributes of the session's draft account (`ContentObjectAttribute_*_<id>`), which the session end point does not give yet |
 | `content/search` | the search is view parameters; the type filter needs class ids, class groups and their order, and the sort orders, none of which the API gives; the API's results are best match first, media's newest first |
 | contact forms (`ng_contact_form`) | the inputs are named after content attribute ids (`ContentObjectAttribute_ezstring_data_text_<id>`), which the API does not give (the `forms` feature set names fields by identifier) |
 

@@ -132,6 +132,8 @@ export interface PageData {
   login?: LoginForm | null;
   /** The profile of user/edit (accountForms.profile). */
   profile?: ProfileData | null;
+  /** The registration form of user/register (accountForms.register). */
+  register?: RegisterForm | null;
 }
 
 /** node/view/sitemap.tpl of media: the sections under a node, each with its first pages. */
@@ -166,7 +168,7 @@ export interface DocumentData {
   clientScript: string | null;
 }
 
-export type ModuleKind = 'forgotpassword' | 'login' | 'profile';
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register';
 
 /** accountForms.profile.menu with the user's name and the session's form token. */
 export interface AccountChrome {
@@ -212,4 +214,13 @@ export interface ProfileData {
     shop: boolean;
     basketCount: number;
   };
+}
+
+/** accountForms.register: the registration form of the session, as user/register first draws it. */
+export interface RegisterForm {
+  attributes: { id: number; classAttributeId: number; identifier: string; name: string; dataType: string; classIdentifier: string }[];
+  errorMessage: string | null;
+  mailCategories: { identifier: string; name: string; description: string; doubleOptIn: boolean }[];
+  requireConfirmEmail: boolean;
+  socialLogin: boolean;
 }
