@@ -3,12 +3,12 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
+import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
-import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData } from './types.js';
+import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -339,6 +339,74 @@ function categoryChildren(node: Raw, config: ServiceConfig): Pick<FullData, 'chi
   };
 }
 
+/** ng_contact_form: what its full view and payload form print (the fields' ids come from Content.formFields). */
+const CONTACT_FORM_QUERY = `query ReactMediaContactForm($alias: String!) { node(urlAlias: $alias) { id location { id }
+  ... on ng_contact_form { title full_intro { xml } body { xml } honeypot_field_name honeypot_field_label gdpr_consent_label { xml } newsletter_1_label { xml } }
+  formFields(all: true) { identifier attributeId name datatype required collector rows value checked } } }`;
+
+const SENDERS = ['sender_first_name', 'sender_last_name', 'sender_email', 'sender_message'];
+
+/** The stored text of a rich text field without its tags, as media prints it; null when the field is empty. */
+function richText(v: unknown): string | null {
+  const xml = str(obj(v)?.['xml']);
+  return xml === null ? null : stripTags(xml);
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+}
+
+export function toContactForm(node: Raw | null, config: ServiceConfig, alias: string): ContactFormData | null {
+  if (!node) return null;
+  const fields = new Map<string, FormInput & { collector: boolean }>();
+  for (const raw of Array.isArray(node['formFields']) ? (node['formFields'] as unknown[]) : []) {
+    const f = obj(raw);
+    const identifier = f ? str(f['identifier']) : null;
+    if (!f || !identifier) continue;
+    fields.set(identifier, {
+      identifier,
+      attributeId: num(f['attributeId']) ?? 0,
+      name: typeof f['name'] === 'string' ? f['name'] : '',
+      datatype: str(f['datatype']) ?? '',
+      required: f['required'] === true,
+      collector: f['collector'] === true,
+      rows: num(f['rows']),
+      value: typeof f['value'] === 'string' ? f['value'] : '',
+      checked: f['checked'] === true,
+    });
+  }
+  if (fields.size === 0) return null;
+  // the payload template: a consent box when its field collects; its label text, else the field's name
+  const consent = (identifier: string, labelField: string, link: boolean) => {
+    const input = fields.get(identifier);
+    if (!input?.collector) return null;
+    const text = richText(node[labelField]);
+    let labelHtml = text !== null && text.trim() !== '' ? text : escapeHtml(input.name);
+    if (link && text !== null && text.trim() !== '') labelHtml = labelHtml.replace(/Privacy Policy/gi, '<a href="/Privacy-Policy">Privacy Policy</a>');
+    return { input, labelHtml };
+  };
+  const honeypotName = str(node['honeypot_field_name']);
+  const honeypotField = fields.get('honeypot_field_name');
+  const referer = fields.get('referer');
+  const loc = obj(node['location']);
+  return {
+    title: str(node['title']),
+    action: aliasHref(config.prefix, 'content/action'),
+    nodeId: num(loc?.['id']) ?? 0,
+    objectId: num(node['id']) ?? 0,
+    introText: richText(node['full_intro']),
+    bodyText: richText(node['body']),
+    senders: SENDERS.map((id) => fields.get(id)).filter((f): f is FormInput & { collector: boolean } => f !== undefined),
+    honeypot: honeypotName && honeypotField && typeof node['honeypot_field_label'] === 'string'
+      ? { name: honeypotName, label: node['honeypot_field_label'], attributeId: honeypotField.attributeId }
+      : null,
+    gdpr: consent('gdpr_consent', 'gdpr_consent_label', true),
+    newsletter: consent('newsletter_1_consent', 'newsletter_1_label', false),
+    // `{$node.url|ezurl}` keeps its quotes, and |wash leaves them in the value
+    referer: referer?.collector ? { attributeId: referer.attributeId, value: `"${aliasHref(config.prefix, alias)}"` } : null,
+  };
+}
+
 /** The breadcrumb from the site root (home) to the page: one small query for the ancestors' names and aliases. */
 async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, pathArray: number[], node: Raw): Promise<Person[]> {
   const siteConfig = getSiteConfig();
@@ -590,12 +658,28 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     extraTags.push(...g.cacheTags);
     node['galleryImages'] = obj(obj(obj(g.data?.['node'])?.['location'])?.['children']);
   }
+  // A contact form's fields: a query of its own, so a kernel without Content.formFields declines only this page.
+  let form: ContactFormData | null = null;
+  if (cls === 'ng_contact_form') {
+    try {
+      const answer = await client.execute<Raw>(CONTACT_FORM_QUERY, { alias });
+      extraTags.push(...answer.cacheTags);
+      form = toContactForm(obj(answer.data?.['node']), config, alias);
+    } catch (e) {
+      throw new NotMine(`contact form: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (!form) throw new NotMine('contact form: no fields');
+  }
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
   const topics = await topicsPromise.catch(() => null);
   if (topics) extraTags.push(...topics.cacheTags);
   const extras = await pageExtras(client, config, alias, str(node['classIdentifier']) ?? '');
   const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix));
+  if (full && form) {
+    full.form = form;
+    full.title = str(node['title']) ?? form.title ?? full.title;
+  }
   if (full) full.sponsored = extras.sponsored;
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config, totals)) }));
   // the showcase tour: a landing page with a full view of its own (content/tour.tsx)

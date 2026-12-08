@@ -443,6 +443,27 @@ export function tocAnchors(h: string): string {
   return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
 }
 
+/**
+ * PHP's strip_tags() on a field's stored text (`$attribute.data_text|strip_tags`, as media prints rich text in a form):
+ * the tags, processing instructions and comments go, the text stays as it is stored (entities included: it is HTML).
+ */
+export function stripTags(stored: string): string {
+  return stored.replace(/<\?[\s\S]*?\?>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '');
+}
+
+/** The answer of the embed form's fetch(): what the script does with it (media's utilities/form/submit.js). */
+export type EmbedAnswer = 'challenge' | 'page' | 'fragment' | 'failed';
+
+/**
+ * The request shield's browser check (429 with X-RS: challenge ...) is passed by a normal form post; a whole page (the
+ * result page content/collectedinfo the kernel redirects to) is opened; a fragment (the form with its messages) takes
+ * the form's place.
+ */
+export function embedAnswer(status: number, shieldHeader: string | null, ok: boolean, text: string | null): EmbedAnswer {
+  if (status === 429 && /challenge/i.test(shieldHeader ?? '')) return 'challenge';
+  if (!ok) return 'failed';
+  return /^\s*(<!doctype|<html)/i.test(text ?? '') ? 'page' : 'fragment';
+}
 
 
 /** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
@@ -455,8 +476,8 @@ export interface ModuleRoute {
  * The pages of modules the service renders, by their address in the siteaccess (no view parameters, no query string).
  * user/login, user/edit and user/register are drawn for one session (SESSION_KINDS): what they show comes from the
  * session end point (accountForms) with the visitor's own cookie (the passkey challenge, the form token, the draft
- * account of the session), and is never cached. content/search (class ids and order, sort orders) and the information collection forms (content attribute ids)
- * stay with the PHP design.
+ * account of the session), and is never cached. content/search (class ids and order, sort orders)
+ * stays with the PHP design.
  */
 const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },

@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, imageHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals } from '../dist/lib.js';
+import { aliasHref, imageHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals, stripTags, embedAnswer } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -201,6 +201,19 @@ test('tocAnchors: header anchors without the field id, as media writes them', as
   const { tocAnchors } = await import('../dist/lib.js');
   assert.equal(tocAnchors('<a name="eztoc794_1" id="eztoc794_1"></a><a href="#eztoc794_2_1">x</a>'), '<a name="eztoc1" id="eztoc1"></a><a href="#eztoc2_1">x</a>');
   assert.equal(tocAnchors('<a id="other_1">'), '<a id="other_1">');
+});
+
+test('stripTags: a field\'s stored text as media prints it in a form (strip_tags, entities kept)', () => {
+  assert.equal(stripTags('<?xml version="1.0" encoding="utf-8"?>\n<section><paragraph>I have read <link node_id="90">Privacy Policy</link> and agree.</paragraph></section>'), '\nI have read Privacy Policy and agree.');
+  assert.equal(stripTags('<section><paragraph>Fit&amp;Healthy</paragraph><!-- x --></section>'), 'Fit&amp;Healthy');
+});
+
+test('embedAnswer: the shield\'s check is passed by a normal post, a whole page is opened, a fragment replaces the form', () => {
+  assert.equal(embedAnswer(429, 'challenge always; rule=EXP-FORMS', false, null), 'challenge');
+  assert.equal(embedAnswer(429, null, false, null), 'failed');
+  assert.equal(embedAnswer(404, 'reject blocked path; rule=EXP-SYSVIEW', false, null), 'failed');
+  assert.equal(embedAnswer(200, 'allow', true, '<!DOCTYPE html><html><body></body></html>'), 'page');
+  assert.equal(embedAnswer(200, null, true, '  <div class="message-warning">...</div><form name="contactform"></form>'), 'fragment');
 });
 
 test('metaDescription: media meta.tpl (tags to spaces, simplify, shorten(160))', async () => {
