@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, siteHref, totalPages, withBlockTotals } from '../dist/lib.js';
+import { aliasHref, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -168,4 +168,31 @@ test('layoutTitle: the topic_tag placeholder of imported titles', () => {
   assert.equal(layoutTitle('Latest articles in {{ topic_tag }}', 'Workout'), 'Latest articles in Workout');
   assert.equal(layoutTitle('Latest {{topic_tag}} and {{ topic_tag }}', 'Run'), 'Latest Run and Run');
   assert.equal(layoutTitle('Plain', 'X'), 'Plain');
+});
+
+test('siteRootUrl: as redirect_to_site_root() writes it, the prefix without a slash or /', () => {
+  assert.equal(siteRootUrl({ siteUrl: 'https://alpha.se7enx.com', prefix: '/react' }), 'https://alpha.se7enx.com/react');
+  assert.equal(siteRootUrl({ siteUrl: 'https://www.example.com', prefix: '' }), 'https://www.example.com/');
+});
+
+test('redirectBody: byte for byte the body of eZHTTPTool::redirect()', () => {
+  const body = redirectBody('https://alpha.se7enx.com/react');
+  assert.equal(body, '<HTML><HEAD>\n<META HTTP-EQUIV="Refresh" Content="0;URL=https://alpha.se7enx.com/react">\n<META HTTP-EQUIV="Location" Content="https://alpha.se7enx.com/react">\n</HEAD><BODY></BODY></HTML>');
+  assert.equal(Buffer.byteLength(body), 185);
+  assert.match(redirectBody('https://x.test/a?b=1&c="2"'), /URL=https:\/\/x\.test\/a\?b=1&amp;c=&quot;2&quot;"/);
+});
+
+test('topicPaths: keyword to the topic page, lowest node id first, prefix applied', () => {
+  const data = { topics: { children: { edges: [
+    { node: { urlAlias: 'workout-2', location: { id: 300 }, topic: [{ keyword: 'Workout' }] } },
+    { node: { urlAlias: 'running', location: { id: 200 }, topic: [{ keyword: 'Running' }] } },
+    { node: { urlAlias: 'workout', location: { id: 100 }, topic: [{ keyword: ' Workout ' }] } },
+    { node: { urlAlias: '', location: { id: 1 }, topic: [{ keyword: 'Health' }] } },
+    { node: { urlAlias: 'no-topic', location: { id: 2 }, topic: [] } },
+  ] } } };
+  const m = topicPaths(data, '/react');
+  assert.equal(m.get('Workout'), '/react/workout');
+  assert.equal(m.get('Running'), '/react/running');
+  assert.equal(m.has('Health'), false);
+  assert.equal(topicPaths(null, '').size, 0);
 });
