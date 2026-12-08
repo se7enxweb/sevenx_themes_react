@@ -835,3 +835,13 @@ export function viewParameter(value: string): string {
   const raw = encodeURIComponent(escaped).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return raw.replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%3D/g, '=').replace(/%21/g, '!').replace(/%2A/g, '*');
 }
+
+/**
+ * The answer of the kernel's graphql/token (the session's form token) as the header the session end point needs
+ * (pure): a signed-in session's POST is refused by ezformtoken without it. Null when the answer has no token.
+ */
+export function formTokenHeader(answer: unknown): Record<string, string> | null {
+  if (answer === null || typeof answer !== 'object' || Array.isArray(answer)) return null;
+  const token = (answer as Record<string, unknown>)['token'];
+  return typeof token === 'string' && /^[A-Za-z0-9]{8,128}$/.test(token) ? { 'X-CSRF-Token': token } : null;
+}

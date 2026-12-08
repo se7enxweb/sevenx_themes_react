@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
+import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, formTokenHeader, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
@@ -786,6 +786,9 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
   // the request shield lets the installation's own signed calls through; the kernel's rules still apply in full
   const self = ownRequestSignature(endpoint, 'POST');
   if (self) headers['X-Exp-Self'] = self;
+  // a signed-in session's POST needs the session's form token (ezformtoken): read it first, as a page of the site
+  // carries it, from graphql/token with the same cookie, and send it in X-CSRF-Token
+  if (signedIn) Object.assign(headers, await sessionFormToken(config, cookie, fetchImpl));
   const res = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
@@ -851,6 +854,22 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
     setCookies,
     ...(await shopForms(kind, body.data ?? {}, config, fetchImpl)),
   };
+}
+
+/**
+ * The form token of the visitor's session from the kernel's graphql/token (GET, the visitor's cookie, never cached),
+ * as the header graphql/query needs. Without one the page is left to PHP (NotMine): the POST would be refused.
+ */
+async function sessionFormToken(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch): Promise<Record<string, string>> {
+  const url = `${config.siteUrl}${config.prefix}/graphql/token`;
+  const headers: Record<string, string> = { Accept: 'application/json', Cookie: cookie };
+  const self = ownRequestSignature(url, 'GET');
+  if (self) headers['X-Exp-Self'] = self;
+  const res = await fetchImpl(url, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
+  if (res.status !== 200) throw new NotMine(`form token ${res.status}`);
+  const header = formTokenHeader(await res.json().catch(() => null));
+  if (!header) throw new NotMine('no form token for the signed-in session');
+  return header;
 }
 
 /** The URL aliases of the products' nodes (media links each product at its alias), from the API, read anonymously. */
