@@ -44,8 +44,19 @@ session's form token.
 
 Each module page and node view is switched on by name in `site.config.json`, `enabledModules` (kept by
 `exp:react:config`), one by one as it passes parity: `content/view/sitemap`, `content/view/tagcloud` (needs the
-kernel's `tagCloud`), `user/forgotpassword`, `shop/basket`. A page left out goes to PHP at once, even when the page
-cache still has a copy of it.
+kernel's `tagCloud`), `user/forgotpassword`, the basket under its view name (`shop/basket` or `shop/cart`, shop.ini
+`BasketViewName`), `shop/wishlist`. A page left out goes to PHP at once, even when the page cache still has a copy of
+it.
+
+The kernel keeps a basket per session. A visitor without a session cookie gets media's empty basket (cached like any
+page). An anonymous visitor with a session gets the session's basket: the service reads it with the visitor's cookie
+from `<prefix>/graphql/query` (the commerce basket of the web session; the call carries the service's own-request
+signature), renders it for that request only (no page cache, no API cache, `private, no-store`), and its forms post to
+the kernel as media's do. The wish list is a signed-in user's page: the service reads it and the session's form token
+(`accountForms { profile { formToken } }`) the same way and writes the token into every POST form as `ezxform_token`,
+where the kernel's ezformtoken writes it into the PHP page. Everything else stays with PHP: a signed-in visitor's
+basket (its forms need the form token), a basket with a shipping line (the handler's link is not in the API), a wish
+list without a signed-in session, and any answer of the end point that is not what the page needs.
 
 Only forms that need nothing from a session or from data the API does not give are drawn here. These stay with PHP:
 

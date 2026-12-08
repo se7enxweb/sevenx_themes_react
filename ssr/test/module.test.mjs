@@ -5,11 +5,11 @@ import { hasSession, moduleRoute, parseRequestPath } from '../dist/lib.js';
 
 const ON = ['user/forgotpassword'];
 
-test('moduleRoute: only the forgotten password form', () => {
+test('moduleRoute: the forgotten password form; nothing else outside MODULE_PAGES', () => {
   assert.deepEqual(moduleRoute('user/forgotpassword', ON), { kind: 'forgotpassword', title: 'Forgot password' });
   assert.equal(moduleRoute(parseRequestPath('/react/user/forgotpassword/', '/react').alias, ON)?.kind, 'forgotpassword');
   // a session, a challenge, ids the API does not give: PHP
-  for (const a of ['user/login', 'user/register', 'content/search', 'shop/basket', 'shop/wishlist', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
+  for (const a of ['user/login', 'user/register', 'content/search', 'shop/basket/x', 'shop/orderview', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
     assert.equal(moduleRoute(a, [...ON, a]), null, a);
   }
 });

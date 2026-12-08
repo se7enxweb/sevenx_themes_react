@@ -18,9 +18,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, makeClient, NotMine, Redirect } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionBasket, loadSessionWishlist, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
+import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
 import { themeAssets } from './theme.js';
 import type { DocumentData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
@@ -126,9 +126,22 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine). The module pages of
   // lib.ts moduleRoute(); a visitor with a session gets those from PHP, whose forms carry the session's form token.
   const t0 = performance.now();
-  const signedIn = hasSession(req.headers.cookie ?? '');
+  const cookie = req.headers.cookie ?? '';
+  const signedIn = hasSession(cookie);
   if (moduleSwitchedOff(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'module switched off', url.pathname);
-  if (signedIn && moduleRoute(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'session form', url.pathname);
+  const route = moduleRoute(parsed.alias, getSiteConfig().enabledModules);
+  // A signed-in user's page (the wish list): read with the visitor's cookie and the session's form token, never cached;
+  // everyone else gets the PHP page (its access check, its sign-in page).
+  if (route?.personal) {
+    if (isSignedIn(cookie)) return renderPersonal(req, res, rid, parsed.alias, cookie, t0);
+    return pass(res, rid, 'signed-in page', url.pathname);
+  }
+  if (signedIn && route) {
+    // The session's basket of an anonymous visitor: read with the visitor's cookie, never cached. A signed-in
+    // visitor's forms need the session's form token, which only PHP writes.
+    if (route.kind === 'basket' && !isSignedIn(cookie)) return renderPersonal(req, res, rid, parsed.alias, cookie, t0);
+    return pass(res, rid, 'session form', url.pathname);
+  }
   try {
     // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
     // too, marked private; the editor then works in the browser with the visitor's own session.
@@ -172,6 +185,31 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 }
 
+/** A page of the visitor's own session: rendered for this request only, never cached anywhere. */
+async function renderPersonal(req: IncomingMessage, res: ServerResponse, rid: string, alias: string, cookie: string, t0: number): Promise<void> {
+  const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+  try {
+    const entry = await produce(alias, cookie);
+    if (entry.pass !== undefined) return pass(res, rid, entry.pass, path);
+    stats.rendered++;
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Exp-Render': 'react-ssr',
+      'X-Exp-SSR-Cache': 'BYPASS',
+      'X-Request-Id': rid,
+      'Cache-Control': 'private, no-store',
+      'Content-Language': entry.language ?? 'en-US',
+    });
+    res.end(req.method === 'HEAD' ? undefined : entry.html);
+    line({ rid, path, status: 200, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
+  } catch (e) {
+    stats.errors++;
+    line({ rid, path, status: 503, error: e instanceof Error ? e.message : String(e) });
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'X-Exp-SSR': 'pass', 'X-Accel-Redirect': '@exp_ssr_php', 'X-Exp-SSR-Reason': 'error', 'X-Request-Id': rid, 'Cache-Control': 'no-store' });
+    res.end('error\n');
+  }
+}
+
 /** A rendered page, or the decision to leave it to PHP, with the cache tags of what it showed. */
 interface Entry {
   at: number;
@@ -192,13 +230,17 @@ const MAX_ENTRIES = 2000;
 const pageCache = new Map<string, Entry>();
 const inflight = new Map<string, Promise<Entry>>();
 
-async function produce(alias: string): Promise<Entry> {
+/** cookie: the visitor's, for a page of the session (renderPersonal); never given for a page that is cached. */
+async function produce(alias: string, cookie: string | null = null): Promise<Entry> {
   try {
     const enabledModules = getSiteConfig().enabledModules;
     const route = moduleRoute(alias, enabledModules);
+    if (route?.personal && cookie === null) return { at: Date.now(), pass: 'signed-in page' };
     const nodeView = route ? null : nodeViewRoute(alias, enabledModules);
+    const basket = route?.kind === 'basket' && cookie !== null ? await loadSessionBasket(config, cookie) : null;
+    const personal = route?.kind === 'wishlist' && cookie !== null ? await loadSessionWishlist(config, cookie) : null;
     const [loaded, theme] = await Promise.all([
-      route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias),
+      route ? loadModulePage(client, config, alias, route, basket, personal) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias),
       themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature),
     ]);
     const { page, cacheTags } = loaded;

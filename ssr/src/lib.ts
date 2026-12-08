@@ -436,12 +436,14 @@ export function tocAnchors(h: string): string {
   return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
 }
 
-export type ModuleKind = 'forgotpassword';
+export type ModuleKind = 'forgotpassword' | 'basket' | 'wishlist';
 
 /** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
 export interface ModuleRoute {
   kind: ModuleKind;
   title: string;
+  /** A page of a signed-in user only (never drawn without the visitor's session) */
+  personal?: true;
 }
 
 /**
@@ -453,6 +455,13 @@ export interface ModuleRoute {
  */
 const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
+  // the basket (enabledModules names the view shop.ini BasketViewName gives: shop/basket or shop/cart): media's empty
+  // basket for a visitor without a session (the kernel keeps a basket per session), the session's basket for an
+  // anonymous visitor with one, the PHP page for a signed-in visitor (the form token)
+  'shop/basket': { kind: 'basket', title: 'Cart' },
+  'shop/cart': { kind: 'basket', title: 'Cart' },
+  // a signed-in user's wish list; everyone else gets the PHP page
+  'shop/wishlist': { kind: 'wishlist', title: 'Wishlist', personal: true },
 };
 
 /** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
@@ -516,4 +525,111 @@ export function moduleSwitchedOff(alias: string, enabled: readonly string[] | un
   const view = /^content\/view\/(sitemap|tagcloud)\/[1-9][0-9]{0,9}$/.exec(alias);
   if (view) return !moduleEnabled(enabled, `content/view/${view[1]}`);
   return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) && !moduleEnabled(enabled, alias);
+}
+
+/** The kernel's signed-in marker: such a visitor's forms need the session's form token, which only PHP writes. */
+export function isSignedIn(cookie: string): boolean {
+  return /(?:^|;\s*)is_logged_in=true(?:;|$)/.test(cookie);
+}
+
+/** An amount as media's `|l10n( 'currency' )` writes it for the site's language ("$1,234.50"); empty for none. */
+export function formatMoney(amount: number | null | undefined, currency: string, language: string): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '';
+  try {
+    return new Intl.NumberFormat(language, { style: 'currency', currency: currency || 'USD' }).format(amount);
+  } catch {
+    return amount.toFixed(2);
+  }
+}
+
+/** A basket line of commerce.basket.get (CommerceLine), as far as media's basket shows it. */
+export interface ApiBasketLine {
+  id: number;
+  nodeId: number | null;
+  name: string;
+  count: number;
+  unitIncVat: number | null;
+  vatPercent: number | null;
+  discountPercent: number | null;
+  totalIncVat: number | null;
+  totalExVat: number | null;
+  options: { name: string; value: string; additionalPrice: number | null }[];
+}
+
+/** commerce.basket.get (CommerceBasket), as far as media's basket shows it. */
+export interface ApiBasket {
+  currency: string;
+  vatKnown: boolean;
+  lines: ApiBasketLine[];
+  totals: { totalIncVat: number | null; totalExVat: number | null; shippingIncVat: number | null; shippingExVat: number | null };
+}
+
+/** media's basket (shop/basket.tpl) as text: every amount formatted, the VAT as the template writes it. */
+export interface BasketView {
+  vatKnown: boolean;
+  lines: {
+    id: number;
+    href: string;
+    name: string;
+    count: number;
+    vat: string;
+    priceIncVat: string;
+    discount: string;
+    totalExVat: string;
+    totalIncVat: string;
+    options: { name: string; value: string; price: string }[];
+  }[];
+  subtotalExVat: string;
+  subtotalIncVat: string;
+}
+
+function percent(n: number | null): string {
+  return n === null ? '0' : String(Math.round(n * 100) / 100);
+}
+
+/** The view of a basket, or null when the page needs what the API does not give (a shipping line: its handler's link). */
+export function basketView(basket: ApiBasket, prefix: string, language: string): BasketView | null {
+  if (basket.totals.shippingIncVat !== null) return null;
+  const money = (n: number | null) => formatMoney(n, basket.currency, language);
+  return {
+    vatKnown: basket.vatKnown,
+    lines: basket.lines.map((l) => ({
+      id: l.id,
+      href: aliasHref(prefix, `content/view/full/${l.nodeId ?? 0}`),
+      name: l.name,
+      count: l.count,
+      // ne( vat_value, -1 ): the VAT of a line is unknown until the buyer's country is
+      vat: l.vatPercent === null || l.vatPercent === -1 ? 'Unknown' : `${percent(l.vatPercent)} %`,
+      priceIncVat: money(l.unitIncVat),
+      discount: `${percent(l.discountPercent)}%`,
+      totalExVat: money(l.totalExVat),
+      totalIncVat: money(l.totalIncVat),
+      options: l.options.map((o) => ({ name: o.name, value: o.value, price: money(o.additionalPrice) })),
+    })),
+    subtotalExVat: money(basket.totals.totalExVat),
+    subtotalIncVat: money(basket.totals.totalIncVat),
+  };
+}
+
+/** commerce.wishlist.get (CommerceWishlist), as far as media's wish list shows it. */
+export interface ApiWishlist {
+  items: { id: number; nodeId: number | null; name: string; count: number; options: { name: string; value: string; additionalPrice: number | null }[] }[];
+}
+
+/** media's wish list (shop/wishlist.tpl) as text. */
+export interface WishlistView {
+  items: { id: number; href: string; name: string; count: number; options: string[] }[];
+}
+
+/** The view of a wish list; an option shows its price only when it has one ({if $option.price|ne( 0 )}). */
+export function wishlistView(list: ApiWishlist, prefix: string, currency: string, language: string): WishlistView {
+  return {
+    items: list.items.map((it) => ({
+      id: it.id,
+      href: aliasHref(prefix, `content/view/full/${it.nodeId ?? 0}`),
+      name: it.name,
+      count: it.count,
+      options: it.options.map((o) => `${o.name}: ${o.value}${o.additionalPrice ? ` (${formatMoney(o.additionalPrice, currency, language)})` : ''}`),
+    })),
+  };
 }

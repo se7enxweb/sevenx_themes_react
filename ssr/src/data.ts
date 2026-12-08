@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
+import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
@@ -395,7 +395,71 @@ function buildChrome(data: Raw, config: ServiceConfig, menuIds: number[], pathAr
 }
 
 /** A page of a module that react_media draws itself (MODULE_PAGES): the page around it, from the API; the form is static. */
-export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute): Promise<{ page: PageData; cacheTags: string[] }> {
+/** The fields of commerce.basket.get that media's basket shows. */
+const SESSION_BASKET_QUERY = `query ReactMediaSessionBasket { commerceBasketGet {
+  currency vatKnown
+  lines { id nodeId name count unitIncVat vatPercent discountPercent totalIncVat totalExVat options { name value additionalPrice } }
+  totals { totalIncVat totalExVat shippingIncVat shippingExVat } } }`;
+
+/**
+ * The basket of the visitor's own web session, through the site's session end point (graphql/query) with the
+ * visitor's cookie: the basket the shop's forms fill. Read only (no form token needed); never cached. Declined
+ * (NotMine) when the end point does not give it (an older kernel, the commerce set off, no graphql/query policy) or
+ * when the page needs what the API does not give.
+ */
+/** A query of the visitor's own session (graphql/query with the visitor's cookie); any failure declines the page. */
+async function sessionQuery<T>(config: ServiceConfig, cookie: string, query: string, what: string): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), config.timeoutMs);
+  let body: { data?: T | null; errors?: { message?: string }[] };
+  try {
+    // signed as the service's own request (X-Exp-Self), so the shield's checks for visitors do not answer it
+    const res = await signedFetch((input, init) => fetch(input, init))(`${config.siteUrl}${config.prefix}/graphql/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: cookie, Origin: config.siteUrl, 'X-Exp-SSR': 'off' },
+      body: JSON.stringify({ query }),
+      redirect: 'manual',
+      signal: ctrl.signal,
+    });
+    if (res.status !== 200) throw new NotMine(`${what}: HTTP ${res.status}`);
+    body = (await res.json()) as typeof body;
+  } catch (e) {
+    if (e instanceof NotMine) throw e;
+    throw new NotMine(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (body.errors?.length || !body.data) throw new NotMine(`${what}: ${body.errors?.[0]?.message ?? 'no answer'}`);
+  return body.data;
+}
+
+export async function loadSessionBasket(config: ServiceConfig, cookie: string): Promise<BasketView | null> {
+  const basket = (await sessionQuery<{ commerceBasketGet?: ApiBasket | null }>(config, cookie, SESSION_BASKET_QUERY, 'session basket')).commerceBasketGet;
+  if (!basket) throw new NotMine('session basket: no answer');
+  if (basket.lines.length === 0) return null;
+  const view = basketView(basket, config.prefix, getSiteConfig().language);
+  if (!view) throw new NotMine('session basket: a shipping line (its link is not in the API)');
+  return view;
+}
+
+/** The wish list and the session's form token (accountForms, the session end point only). */
+const SESSION_WISHLIST_QUERY = `query ReactMediaSessionWishlist {
+  commerceWishlistGet { items { id nodeId name count options { name value additionalPrice } } }
+  accountForms { profile { formToken } } }`;
+
+/**
+ * The signed-in visitor's wish list with the session's form token, through the session end point. Declined when the
+ * visitor is not signed in there (no profile) or the end point does not give them.
+ */
+export async function loadSessionWishlist(config: ServiceConfig, cookie: string): Promise<{ wishlist: WishlistView; formToken: string | null }> {
+  const data = await sessionQuery<{ commerceWishlistGet?: ApiWishlist | null; accountForms?: { profile?: { formToken?: string | null } | null } | null }>(
+    config, cookie, SESSION_WISHLIST_QUERY, 'session wish list');
+  const profile = data.accountForms?.profile;
+  if (!data.commerceWishlistGet || !profile) throw new NotMine('session wish list: not signed in at the session end point');
+  return { wishlist: wishlistView(data.commerceWishlistGet, config.prefix, 'USD', getSiteConfig().language), formToken: profile.formToken ?? null };
+}
+
+export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute, basket: BasketView | null = null, personal: { wishlist: WishlistView; formToken: string | null } | null = null): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
   const base = await client.execute<Raw>(chromeQuery([...new Set(menuIds)]), { siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
@@ -414,7 +478,8 @@ export async function loadModulePage(client: ExponentialClient, config: ServiceC
       full: null,
       zones: [],
       ...buildChrome(data, config, menuIds, [], 0),
-      module: { kind: route.kind, title: route.title },
+      module: { kind: route.kind, title: route.title, basket, wishlist: personal?.wishlist ?? null },
+      formToken: personal?.formToken ?? null,
     },
     cacheTags: [...new Set(base.cacheTags)],
   };

@@ -1,5 +1,7 @@
 /** The data of one page: everything the components render, serializable, sent to the browser for hydration. */
 
+import type { BasketView, WishlistView } from './lib.js';
+
 export interface ImageData {
   src: string;
   alt: string;
@@ -122,7 +124,20 @@ export interface PageData {
   /** The basket page's view name (/shop/<name>), from shop.ini [BasketSettings] BasketViewName. */
   basketViewName: string;
   /** A page of a module (lib.ts moduleRoute, nodeViewRoute), drawn without a layout; null for content. */
-  module: { kind: 'forgotpassword' | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData } | null;
+  module: {
+    kind: 'forgotpassword' | 'sitemap' | 'tagcloud' | 'basket' | 'wishlist';
+    title: string;
+    sitemap?: SitemapData;
+    tagCloud?: TagCloudData;
+    /** basket: the session's basket (null: empty, as for a visitor without a session) */
+    basket?: BasketView | null;
+    wishlist?: WishlistView | null;
+  } | null;
+  /**
+   * The session's form token (a signed-in visitor's page of the session): every POST form carries it as ezxform_token,
+   * as the kernel's ezformtoken writes it into the PHP page. Absent on every page that is cached.
+   */
+  formToken?: string | null;
 }
 
 /** node/view/sitemap.tpl of media: the sections under a node, each with its first pages. */
