@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
 import { Tour } from '../content/tour.js';
 import { ItemView } from '../content/views.js';
+import { GallerySlider, GridGallery, ListAccordion, ListZigzag, ProductHighlight, ThumbGallery } from './showcase.js';
 import { LoadMore } from './LoadMore.js';
 import { blockClassName, buttonClass, layoutTitle, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
@@ -198,6 +199,8 @@ function List({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | nu
   if (vt === 'grid_featured') return <GridFeatured block={block} />;
   if (vt === 'grid') return paged ? <Paged block={block} rowClass="ajax-container row" ctx={ctx}><Grid block={block} rowClass="ajax-container row" /></Paged> : <Grid block={block} />;
   if (paged && vt === 'list') return <Paged block={block} rowClass={null} ctx={ctx}><ListItems block={block} view={block.itemViewType || 'standard'} /></Paged>;
+  if (vt === 'list_zigzag') return <ListZigzag block={block} />;
+  if (vt === 'list_accordion') return <ListAccordion block={block} />;
   if (vt === 'mini') return <ListItems block={{ ...block, items: block.items.filter((i) => i.classIdentifier === 'ng_recipe').slice(0, 6) }} view="mini" />;
   return <ListItems block={block} view={block.itemViewType || 'standard'} />;
 }
@@ -311,7 +314,13 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'list':
       return <List block={block} ctx={ctx} />;
     case 'gallery':
+      // gallery.tpl: gallery/<view type>.tpl (lib.ts RENDERED_BLOCKS lets only these through)
+      if (block.viewType === 'slider') return <GallerySlider block={block} />;
+      if (block.viewType === 'thumb_gallery') return <ThumbGallery block={block} />;
+      if (block.viewType === 'grid_gallery') return <GridGallery block={block} />;
       return <SushiBar block={block} />;
+    case 'product_highlight':
+      return <ProductHighlight block={block} prefix={ctx.page.prefix} />;
     case 'column':
       return <Children block={block} placeholder="main" ctx={ctx} />;
     case 'two_columns':

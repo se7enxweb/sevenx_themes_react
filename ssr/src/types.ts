@@ -44,6 +44,8 @@ export interface Item {
   galleryImage: ImageData | null;
   /** The keyword of the main topic (overlay/ng_video.tpl). */
   topic: string | null;
+  /** What the showcase blocks (product highlight, zigzag, accordion, slider, thumb and grid gallery) read (showcase-data.ts). */
+  showcase?: import('./lib.js').ShowcaseItem | null;
 }
 
 export interface BlockData {

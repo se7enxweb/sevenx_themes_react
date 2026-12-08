@@ -41,7 +41,8 @@ offen ist nur, welche Seiten React beantwortet.
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
 
 Blöcke, die React rendert: `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button`, `list`
-(View-Typen `list`, `grid`, `grid_featured`, `mini` oder keiner) und `gallery` (`sushi_bar`). Eine dynamische
+(View-Typen `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion` oder keiner), `gallery`
+(`sushi_bar`, `slider`, `thumb_gallery`, `grid_gallery`) und `product_highlight`. Eine dynamische
 Collection ohne Gesamtzahl (ein älterer Kernel ohne `LayoutBlock.totalCount`), die leer oder seitenweise ist, schickt
 die Seite ebenfalls an PHP.
 

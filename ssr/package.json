@@ -22,8 +22,10 @@
     "@exponentialcms/react": "github:se7enxweb/exponentialcms-react",
     "@exponentialcms/richtext": "github:se7enxweb/exponentialcms-richtext",
     "@exponentialcms/write": "github:se7enxweb/exponentialcms-write",
+    "photoswipe": "5.4.4",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "swiper": "11.2.10"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

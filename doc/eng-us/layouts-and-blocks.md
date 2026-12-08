@@ -59,8 +59,9 @@ items as `Item`, children as `BlockData[]`).
 | definition | view types |
 |---|---|
 | `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button` | all |
-| `list` | `''`, `list`, `grid`, `grid_featured`, `mini` |
-| `gallery` | `sushi_bar` |
+| `list` | `''`, `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion` |
+| `gallery` | `sushi_bar`, `slider`, `thumb_gallery`, `grid_gallery` |
+| `product_highlight` | all |
 
 Any other block, at any depth, makes `layoutDeclineReason()` hand **the whole page** to PHP media
 (`X-Exp-SSR-Reason: block not ported: <definition>/<view>`). It also declines:
@@ -71,6 +72,35 @@ Any other block, at any depth, makes `layoutDeclineReason()` hand **the whole pa
 - a paged dynamic collection without its total (`paged collection without total`).
 
 A page is either rendered completely as media renders it, or not at all. There is no half-React page.
+
+## The showcase blocks
+
+`product_highlight`, the `list` view types `list_zigzag` and `list_accordion` and the `gallery` view types `slider`,
+`thumb_gallery` and `grid_gallery` are in `ssr/src/explayouts/showcase.tsx`, one component per media template
+(`product_highlight.tpl` with `content/views/product_card/product.tpl` and `content/parts/product_buy_form.tpl`,
+`list/list_zigzag.tpl`, `list/list_accordion.tpl`, `gallery/slider.tpl`, `gallery/thumb_gallery.tpl`,
+`gallery/grid_gallery.tpl`). What their items show beyond the layout query's item (the published date, the image in
+i1320, i320 and original with its focal point, a banner's eyebrow title and description, a product's number,
+description, first image and price) comes from one more query, only on a page that has such a block
+(`ssr/src/showcase-data.ts`, `showcaseQuery()` and `toShowcaseItem()` in `lib.ts`).
+
+The server writes media's markup; once hydrated, the browser does what media's scripts do with it, with the same
+options: Swiper 11 for the slider and the thumb gallery (`SwiperBase`, `SwiperThumb` of media's
+`index-noncritical.js`), PhotoSwipe 5 for the grid gallery's lightbox (`GalleryBlock`), and Bootstrap 5.2's collapse
+for the accordion. Swiper and PhotoSwipe are loaded only on a page that needs them.
+
+The page goes to PHP media when media would draw something these components do not:
+
+- an item of a class the block's item view has no template for here (`block not ported: <view> item <class>`), for
+  example a product highlight with something other than a product, or a zigzag list with something other than a
+  banner;
+- a product highlight with another item view than `product_card`;
+- a product with options (the multi-option field is drawn inside the buy form), or a zigzag banner with a link;
+- an API without `Price.hasDiscount` (Exponential before the price discount fields): the buy form shows the reader's
+  discount.
+
+A signed-in visitor gets a page with a product highlight from PHP (`X-Exp-SSR-Reason: session form`): media writes
+that user's form token and the "Add to wish list" button into the buy form.
 
 ## Check a page's blocks
 

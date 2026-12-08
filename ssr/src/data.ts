@@ -6,6 +6,7 @@ import { getSiteConfig } from './siteconfig.js';
 import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
+import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
 import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
@@ -712,6 +713,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const tour = str(node['remoteId']) === TOUR_REMOTE_ID ? await loadTour(client, config, alias, siteConfig.exponentialVersion ?? '') : null;
   const declined = layoutDeclineReason(zones, full !== null || tour !== null);
   if (declined) throw new NotMine(declined);
+  // the product highlight, zigzag, accordion, slider, thumb and grid gallery blocks (showcase-data.ts)
+  await resolveShowcase(client, config, zones.flatMap((z) => z.blocks), ownRequestSignature).catch((e: unknown) => { throw e instanceof ShowcaseDeclined ? new NotMine(e.message) : e; });
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const contentId = num(node['id']) ?? 0;

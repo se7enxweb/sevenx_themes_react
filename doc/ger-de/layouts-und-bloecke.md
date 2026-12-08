@@ -59,8 +59,9 @@ Zeichenketten, Einträge als `Item`, Kinder als `BlockData[]`).
 | Definition | View-Typen |
 |---|---|
 | `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button` | alle |
-| `list` | `''`, `list`, `grid`, `grid_featured`, `mini` |
-| `gallery` | `sushi_bar` |
+| `list` | `''`, `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion` |
+| `gallery` | `sushi_bar`, `slider`, `thumb_gallery`, `grid_gallery` |
+| `product_highlight` | all |
 
 Jeder andere Block, in beliebiger Tiefe, lässt `layoutDeclineReason()` **die ganze Seite** an PHP media geben
 (`X-Exp-SSR-Reason: block not ported: <definition>/<view>`). Abgelehnt wird außerdem:
@@ -71,6 +72,35 @@ Jeder andere Block, in beliebiger Tiefe, lässt `layoutDeclineReason()` **die ga
 - eine seitenweise dynamische Collection ohne ihre Summe (`paged collection without total`).
 
 Eine Seite wird entweder vollständig so gerendert wie bei media oder gar nicht. Halbe React-Seiten gibt es nicht.
+
+## Die Showcase-Blöcke
+
+`product_highlight`, die `list`-View-Typen `list_zigzag` und `list_accordion` und die `gallery`-View-Typen `slider`,
+`thumb_gallery` und `grid_gallery` stehen in `ssr/src/explayouts/showcase.tsx`, eine Komponente je Template von media
+(`product_highlight.tpl` mit `content/views/product_card/product.tpl` und `content/parts/product_buy_form.tpl`,
+`list/list_zigzag.tpl`, `list/list_accordion.tpl`, `gallery/slider.tpl`, `gallery/thumb_gallery.tpl`,
+`gallery/grid_gallery.tpl`). Was ihre Einträge über den Eintrag der Layout-Abfrage hinaus zeigen (das
+Veröffentlichungsdatum, das Bild in i1320, i320 und Original mit seinem Fokuspunkt, Dachzeile und Beschreibung eines
+Banners, Nummer, Beschreibung, erstes Bild und Preis eines Produkts), kommt aus einer weiteren Abfrage, nur auf einer
+Seite mit einem solchen Block (`ssr/src/showcase-data.ts`, `showcaseQuery()` und `toShowcaseItem()` in `lib.ts`).
+
+Der Server schreibt das Markup von media; nach der Hydration tut der Browser damit, was die Skripte von media tun, mit
+denselben Optionen: Swiper 11 für Slider und Thumb-Galerie (`SwiperBase`, `SwiperThumb` aus `index-noncritical.js`
+von media), PhotoSwipe 5 für die Lightbox der Raster-Galerie (`GalleryBlock`) und das Collapse von Bootstrap 5.2 für
+das Akkordeon. Swiper und PhotoSwipe werden nur auf einer Seite geladen, die sie braucht.
+
+Die Seite geht an PHP media, wenn media etwas zeichnen würde, das diese Komponenten nicht zeichnen:
+
+- ein Eintrag einer Klasse, für die die Eintragsansicht des Blocks hier kein Template hat
+  (`block not ported: <view> item <class>`), etwa ein Product Highlight mit etwas anderem als einem Produkt oder eine
+  Zickzack-Liste mit etwas anderem als einem Banner;
+- ein Product Highlight mit einer anderen Eintragsansicht als `product_card`;
+- ein Produkt mit Optionen (das Multi-Option-Feld wird im Kaufformular gezeichnet) oder ein Zickzack-Banner mit Link;
+- eine API ohne `Price.hasDiscount` (Exponential vor den Rabattfeldern des Preises): Das Kaufformular zeigt den
+  Rabatt des Lesers.
+
+Ein angemeldeter Besucher bekommt eine Seite mit Product Highlight von PHP (`X-Exp-SSR-Reason: session form`): media
+schreibt das Formular-Token dieses Benutzers und den Knopf „Auf die Wunschliste“ in das Kaufformular.
 
 ## Die Blöcke einer Seite prüfen
 
