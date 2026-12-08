@@ -3,9 +3,10 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, siteRootUrl, stripTags, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
+import { aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
+import { ownRequestSignature } from './selfsign.js';
 import type { BlockData, ContactFormData, FormInput, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
@@ -37,8 +38,8 @@ function pageQuery(menuIds: number[]): string {
   const menu = menuIds.map((id) => `m${id}: node(id: ${Math.trunc(id)}) { id name urlAlias }`).join(' ');
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
   node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
-    ... on ng_article { pageIntro: teaser_intro { html } } ... on ng_blog_post { pageIntro: teaser_intro { html } } ... on ng_recipe { pageIntro: teaser_intro { html } }
-    ... on ng_category { pageIntro: teaser_intro { html } } ... on ng_frontpage { pageIntro: teaser_intro { html } }
+    ... on ng_news { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } teaser_image { alt url(alias: "i1320") } full_intro { html } body { html } }
+    ... on ng_gallery { title main_topic { keyword url } tags { keyword url } full_intro: teaser_intro { html } body: description { html } }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_blog_post { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
@@ -52,7 +53,21 @@ function pageQuery(menuIds: number[]): string {
 
 /** The API client; `fetch` puts the cache of API answers (apicache.ts) in front of the API. */
 export function makeClient(config: ServiceConfig, fetch?: FetchLike): ExponentialClient {
-  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), ...(fetch ? { fetch } : {}) });
+  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n))) });
+}
+
+/**
+ * Every server-side call of the service carries the request shield's own-request signature, so the shield's pace
+ * limit and browser check, which are for visitors, never stand between the SSR and its own installation's API.
+ */
+export function signedFetch(inner: FetchLike): FetchLike {
+  return (input, init) => {
+    const sig = ownRequestSignature(input, init?.method ?? 'GET');
+    if (!sig) return inner(input, init);
+    const headers = new Headers(init?.headers);
+    headers.set('X-Exp-Self', sig);
+    return inner(input, { ...init, headers });
+  };
 }
 
 function str(v: unknown): string | null {
@@ -63,8 +78,9 @@ function num(v: unknown): number | null {
 }
 function html(v: unknown, config: ServiceConfig): string | null {
   const h = str(v);
-  return h === null ? null : localizeHtml(h, config.siteUrl, config.prefix);
+  return h === null ? null : localizeHtml(tocAnchors(h), config.siteUrl, config.prefix);
 }
+
 function obj(v: unknown): Raw | null {
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null;
 }
@@ -241,12 +257,26 @@ function tagHref(url: unknown, config: ServiceConfig): string {
   return siteHref(config.prefix, path);
 }
 
+/** full_ng_gallery.tpl: the image children by priority, i1320, with their alternative text (a query of their own). */
+const GALLERY_QUERY = `query ReactMediaGallery($alias: String!) { node(urlAlias: $alias) { location {
+  children(classes: ["image"], limit: 50, sortField: PRIORITY, sortOrder: ASC) { edges { node { ... on image { image { alt url(alias: "i1320") } } } } } } } }`;
+
+function galleryImages(node: Raw, config: ServiceConfig): FullData['gallery'] {
+  const edges = obj(node['galleryImages'])?.['edges'];
+  return (Array.isArray(edges) ? (edges as unknown[]) : []).flatMap((e) => {
+    const img = obj(obj(obj(e)?.['node'])?.['image']);
+    const url = img ? str(img['url']) : null;
+    return img && url ? [{ src: siteHref(config.prefix, stripOrigin(url, config.siteUrl)), alt: str(img['alt']) ?? '' }] : [];
+  });
+}
+
 function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<string, string> = new Map()): FullData | null {
   const cls = str(node['classIdentifier']) ?? '';
   if (!FULL_VIEWS[cls]) return null;
   const tags = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []).map(obj).filter((t): t is Raw => t !== null).map((t) => ({ name: str(t['keyword']) ?? '', href: tagHref(t['url'], config) }));
   const authors: Person[] = (Array.isArray(node['authors']) ? (node['authors'] as unknown[]) : []).map(obj).filter((a): a is Raw => a !== null).map((a) => ({ name: str(a['name']) ?? '', href: aliasHref(config.prefix, str(a['urlAlias']) ?? '') }));
-  const img = obj(node['image']);
+  // full_ng_news.tpl falls back to the teaser image
+  const img = [obj(node['image']), obj(node['teaser_image'])].find((i) => i !== null && str(i['url']) !== null) ?? null;
   const imgUrl = img ? str(img['url']) : null;
   return {
     classIdentifier: cls,
@@ -265,6 +295,7 @@ function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<str
     recipe: cls === 'ng_recipe'
       ? { calories: num(node['serving_calories']), fat: num(node['serving_fat']), carbs: num(node['serving_carbohydrates']), protein: num(node['serving_protein']), preparationTime: num(node['preparation_time']) }
       : null,
+    gallery: cls === 'ng_gallery' ? galleryImages(node, config) : [],
     ...categoryChildren(node, config),
   };
 }
@@ -379,6 +410,20 @@ async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, 
 }
 
 /** The whole page: the node, its layout (header and footer come from the shared layout's linked zones), menus. */
+/**
+ * layout.tpl's hidden description: the page's teaser_intro, asked on its own for the page's class, because not every
+ * installation's class has that field (a query naming a missing field fails whole); a class without it has none.
+ */
+async function pageIntro(client: ExponentialClient, config: ServiceConfig, alias: string, cls: string): Promise<string | null> {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return null;
+  try {
+    const r = await client.execute<Raw>(`query ReactMediaPageIntro($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { teaser_intro { html } } } }`, { alias });
+    return html(obj(obj(r.data?.['node'])?.['teaser_intro'])?.['html'], config);
+  } catch {
+    return null;
+  }
+}
+
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
@@ -406,6 +451,12 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     const kids = await client.execute<Raw>(CHILDREN_QUERY, { alias });
     node['children'] = obj(obj(kids.data?.['node'])?.['children']);
   }
+  const extraTags: string[] = [];
+  if (node['classIdentifier'] === 'ng_gallery') {
+    const g = await client.execute<Raw>(GALLERY_QUERY, { alias });
+    extraTags.push(...g.cacheTags);
+    node['galleryImages'] = obj(obj(obj(g.data?.['node'])?.['location'])?.['children']);
+  }
   // A contact form's fields: a query of its own, so a kernel without Content.formFields declines only this page.
   let form: ContactFormData | null = null;
   if (cls === 'ng_contact_form') {
@@ -420,6 +471,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
   const topics = await topicsPromise.catch(() => null);
+  if (topics) extraTags.push(...topics.cacheTags);
   const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix));
   if (full && form) {
     full.form = form;
@@ -464,7 +516,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       language: siteConfig.language,
       node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray, introHtml: html(obj(node['topicIntro'])?.['html'], config) },
       layoutType: layout.layout.type ?? '',
-      descriptionHtml: html(obj(node['pageIntro'])?.['html'], config),
+      // layout.tpl: description first (a gallery's, from the body: the API numbers header anchors on in a second copy)
+      descriptionHtml: node['classIdentifier'] === 'ng_gallery' && obj(node['body']) ? html(obj(node['body'])?.['html'], config) : await pageIntro(client, config, alias, str(node['classIdentifier']) ?? ''),
       breadcrumb,
       full,
       zones,
@@ -476,6 +529,6 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       cookiePolicyHref: '/cookie-policy#cookie-settings',
       footerNotice: siteConfig.footerNotice ?? 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.',
     },
-    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags, ...(topics?.cacheTags ?? [])])],
+    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags, ...extraTags])],
   };
 }

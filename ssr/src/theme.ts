@@ -4,6 +4,7 @@
  * minutes, so react_media links exactly the files media links, unchanged. P1 replaces this with an API operation.
  */
 
+import { ownRequestSignature } from './selfsign.js';
 import { stripOrigin } from './lib.js';
 
 export interface ThemeAssets {
@@ -34,6 +35,9 @@ export async function themeAssets(siteUrl: string, prefix: string, siteaccessHos
   if (cached && Date.now() - cached.at < TTL_MS) return cached.assets;
   const headers: Record<string, string> = { 'X-Exp-SSR': 'off', 'User-Agent': 'exp-react-ssr' };
   if (siteaccessHost) headers['Host'] = siteaccessHost;
+  // the service's own request: signed, so the request shield's checks for visitors leave it alone
+  const sig = ownRequestSignature(`${siteUrl}${prefix}/`, 'GET');
+  if (sig) headers['X-Exp-Self'] = sig;
   const res = await fetchImpl(`${siteUrl}${prefix}/`, { headers, signal: AbortSignal.timeout(8000) });
   const assets = extractThemeAssets(await res.text(), siteUrl);
   if (assets.stylesheets.length === 0) throw new Error('media page head has no stylesheet');

@@ -69,6 +69,8 @@
     "ng_landing_page",
     "ng_topic",
     "ng_person",
+    "ng_news",
+    "ng_gallery",
     "ng_contact_form"
   ]
 }

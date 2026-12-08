@@ -408,6 +408,14 @@ export function topicPaths(data: unknown, prefix: string): Map<string, string> {
 }
 
 /**
+ * The header anchors of rich text as media writes them: the API names them after the field (eztoc794_1), media's
+ * attribute_view_gui without it (eztoc1, eztoc1_2; ezxmltags/header.tpl). The API's anchors always carry the field id.
+ */
+export function tocAnchors(h: string): string {
+  return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
+}
+
+/**
  * PHP's strip_tags() on a field's stored text (`$attribute.data_text|strip_tags`, as media prints rich text in a form):
  * the tags, processing instructions and comments go, the text stays as it is stored (entities included: it is HTML).
  */
