@@ -3,7 +3,7 @@
 import { createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
+import { aliasHref, siteRootUrl, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
@@ -144,6 +144,23 @@ function toBlock(block: LayoutBlock, config: ServiceConfig, totals: Map<number, 
 
 export class NotMine extends Error {}
 
+/** A page media answers with a redirect; the service sends the same redirect. */
+export class Redirect extends Error {
+  constructor(public readonly location: string) {
+    super(`redirect to ${location}`);
+  }
+}
+
+/**
+ * Classes without a public full view: media redirects them to the home page of the siteaccess
+ * (node/view/full/full_ng_person.tpl, redirect_to_site_root()).
+ */
+export const REDIRECT_TO_ROOT = new Set(['ng_person']);
+
+/** ngsite_topic_path(): the ng_topic pages of the site with their topic keywords (lib.ts topicPaths reads them). */
+const TOPICS_QUERY = (home: number) =>
+  `{ topics: node(id: ${Math.trunc(home)}) { children(classes: ["ng_topic"], limit: 50) { edges { node { urlAlias location { id } ... on ng_topic { topic { keyword } } } } } } }`;
+
 /** Every block of a layout, containers' children included. */
 function allBlocks(blocks: BlockData[]): BlockData[] {
   return blocks.flatMap((b) => [b, ...allBlocks(b.children)]);
@@ -224,7 +241,7 @@ function tagHref(url: unknown, config: ServiceConfig): string {
   return siteHref(config.prefix, path);
 }
 
-function toFull(node: Raw, config: ServiceConfig, alias: string): FullData | null {
+function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<string, string> = new Map()): FullData | null {
   const cls = str(node['classIdentifier']) ?? '';
   if (!FULL_VIEWS[cls]) return null;
   const tags = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []).map(obj).filter((t): t is Raw => t !== null).map((t) => ({ name: str(t['keyword']) ?? '', href: tagHref(t['url'], config) }));
@@ -235,7 +252,7 @@ function toFull(node: Raw, config: ServiceConfig, alias: string): FullData | nul
     classIdentifier: cls,
     classSlug: classSlug(cls),
     title: str(node['title']) ?? str(node['name']) ?? '',
-    mainTopic: tags(node['main_topic'])[0] ?? null,
+    mainTopic: ((t) => (t ? { name: t.name, href: topics.get(t.name.trim()) ?? t.href } : null))(tags(node['main_topic'])[0]),
     authors,
     date: formatDate(str(node['publish_date']) ?? str(node['published'])),
     // media links the full image without the host but inside the siteaccess (ezurl on the signed address)
@@ -302,15 +319,20 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const totals = new Map<number, number>();
   const layoutPromise = fetchLayout(totalsClient(client, totals), { urlAlias: alias }, { items: ITEM_SELECTION, depth: 3 });
   layoutPromise.catch(() => undefined);
+  // the topic pages, for the main topic's link (ngsite_topic_path)
+  const topicsPromise = alias === '' ? Promise.resolve(null) : client.execute<Raw>(TOPICS_QUERY(siteConfig.homeNodeId));
+  topicsPromise.catch(() => undefined);
   const base = await client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
   const data = base.data ?? {};
   const node = obj(data['node']);
   if (!node) throw new NotMine('no content at the address');
   const held = siteConfig.holdAliases?.[alias];
   if (held !== undefined) throw new NotMine(`held back: ${held}`);
-  if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? ''] && !LAYOUT_PAGES.has(str(node['classIdentifier']) ?? '')) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
+  const cls = str(node['classIdentifier']) ?? '';
   const enabled = siteConfig.enabledTypes;
-  if (enabled && !enabled.includes(str(node['classIdentifier']) ?? '')) throw new NotMine(`switched off: ${str(node['classIdentifier']) ?? '?'}`);
+  if (enabled && !enabled.includes(cls)) throw new NotMine(`switched off: ${cls || '?'}`);
+  if (alias !== '' && REDIRECT_TO_ROOT.has(cls)) throw new Redirect(siteRootUrl(config));
+  if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? ''] && !LAYOUT_PAGES.has(str(node['classIdentifier']) ?? '')) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
   // A category's children: a query of their own (the API's complexity limit), only when the category shows them.
   if (node['classIdentifier'] === 'ng_category' && node['show_children'] === true) {
     const kids = await client.execute<Raw>(CHILDREN_QUERY, { alias });
@@ -318,7 +340,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   }
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
-  const full = toFull(node, config, alias);
+  const topics = await topicsPromise.catch(() => null);
+  const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix));
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config, totals)) }));
   const declined = layoutDeclineReason(zones, full !== null);
   if (declined) throw new NotMine(declined);
@@ -370,6 +393,6 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       cookiePolicyHref: '/cookie-policy#cookie-settings',
       footerNotice: siteConfig.footerNotice ?? 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.',
     },
-    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags])],
+    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags, ...(topics?.cacheTags ?? [])])],
   };
 }

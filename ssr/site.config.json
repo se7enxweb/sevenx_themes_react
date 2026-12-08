@@ -67,6 +67,7 @@
     "ng_category",
     "ng_recipe",
     "ng_landing_page",
-    "ng_topic"
+    "ng_topic",
+    "ng_person"
   ]
 }

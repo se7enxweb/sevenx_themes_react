@@ -364,3 +364,43 @@ export function videoPreview(video: { type: string; identifier: string; poster: 
 export function layoutTitle(title: string, pageName: string): string {
   return title.replace(/\{\{\s*topic_tag\s*\}\}/g, pageName);
 }
+
+/**
+ * redirect_to_site_root() (media's full view of ng_person): '/' through eZURI::transformURI(), made absolute by
+ * eZHTTPTool::redirect(): the siteaccess prefix without a trailing slash, or '/' for a siteaccess without one.
+ */
+export function siteRootUrl(config: Pick<ServiceConfig, 'siteUrl' | 'prefix'>): string {
+  return `${config.siteUrl}${config.prefix === '' ? '/' : config.prefix}`;
+}
+
+/** The body eZHTTPTool::redirect() sends with a redirect (the address through htmlspecialchars, ENT_QUOTES). */
+export function redirectBody(location: string): string {
+  const u = location.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#039;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<HTML><HEAD>\n<META HTTP-EQUIV="Refresh" Content="0;URL=${u}">\n<META HTTP-EQUIV="Location" Content="${u}">\n</HEAD><BODY></BODY></HTML>`;
+}
+
+/**
+ * ngsite_topic_path(): a main topic links the ng_topic page that carries its keyword (the lowest node id first),
+ * else the tag's own page. `data` is the answer of the topics query: topics.children.edges[].node with urlAlias,
+ * location.id and topic[].keyword. Returns keyword -> address in the siteaccess.
+ */
+export function topicPaths(data: unknown, prefix: string): Map<string, string> {
+  const o = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+  const found: { keyword: string; id: number; href: string }[] = [];
+  const edges = o(o(o(data)?.['topics'])?.['children'])?.['edges'];
+  for (const e of Array.isArray(edges) ? (edges as unknown[]) : []) {
+    const n = o(o(e)?.['node']);
+    const alias = n && typeof n['urlAlias'] === 'string' ? n['urlAlias'] : '';
+    if (!n || alias === '') continue;
+    const rawId = o(n['location'])?.['id'];
+    const id = typeof rawId === 'number' ? rawId : Number.MAX_SAFE_INTEGER;
+    for (const t of Array.isArray(n['topic']) ? (n['topic'] as unknown[]) : []) {
+      const k = o(t)?.['keyword'];
+      const keyword = typeof k === 'string' ? k.trim() : '';
+      if (keyword !== '') found.push({ keyword, id, href: aliasHref(prefix, alias) });
+    }
+  }
+  const map = new Map<string, string>();
+  for (const f of found.sort((a, b) => a.id - b.id)) if (!map.has(f.keyword)) map.set(f.keyword, f.href);
+  return map;
+}
