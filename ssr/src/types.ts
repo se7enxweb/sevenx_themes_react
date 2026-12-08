@@ -103,6 +103,8 @@ export interface PageData {
   social: { facebook: string | null; twitter: string | null; instagram: string | null; linkedin: string | null };
   cookiePolicyHref: string;
   footerNotice: string;
+  /** A page of a module (lib.ts moduleRoute), drawn without a layout; null for content. */
+  module: { kind: 'forgotpassword'; title: string } | null;
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */

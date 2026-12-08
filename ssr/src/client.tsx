@@ -13,7 +13,7 @@ if (el?.textContent) {
     },
   });
   // Signed-in users only (the kernel's is_logged_in cookie): the editor is a chunk of its own.
-  if (/(?:^|;\s*)is_logged_in=true/.test(document.cookie)) {
+  if (!page.module && /(?:^|;\s*)is_logged_in=true/.test(document.cookie)) {
     import('./edit/index.js').then((m) => m.startEditing(page)).catch((e: unknown) => console.warn('react_media: editing', e));
   }
 }

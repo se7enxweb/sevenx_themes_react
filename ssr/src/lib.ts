@@ -181,3 +181,31 @@ export function jsonForScript(value: unknown): string {
 export function phpUrlencode(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, '+');
 }
+
+export type ModuleKind = 'forgotpassword';
+
+/** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
+export interface ModuleRoute {
+  kind: ModuleKind;
+  title: string;
+}
+
+/**
+ * The pages of modules the service renders, by their address in the siteaccess (no view parameters, no query string).
+ * Only forms that need nothing from the visitor's session: user/login (a new passkey challenge every time it is
+ * shown, the redirect address), user/register (the draft account of the session and its attribute ids),
+ * content/search (class ids and order, sort orders) and the information collection forms (content attribute ids)
+ * stay with the PHP design.
+ */
+const MODULE_PAGES: Record<string, ModuleRoute> = {
+  'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
+};
+
+export function moduleRoute(alias: string): ModuleRoute | null {
+  return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) ? (MODULE_PAGES[alias] ?? null) : null;
+}
+
+/** A visitor with a session (signed in, or a session the kernel started): its forms need the kernel's form token. */
+export function hasSession(cookie: string): boolean {
+  return /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(cookie);
+}
