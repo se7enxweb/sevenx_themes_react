@@ -7,6 +7,8 @@ import type { DocumentData, PageData } from './types.js';
 const el = document.getElementById('exp-react-data');
 if (el?.textContent) {
   const { doc, page } = JSON.parse(el.textContent) as { doc: DocumentData; page: PageData };
+  // the edit form's inside is server-made markup the data leaves out: hydrated as the document has it
+  if (page.editForm) page.editForm.wrapperHtml = document.querySelector('#editform > .form-wrapper')?.innerHTML ?? '';
   hydrateRoot(document, <Document doc={doc} page={page} />, {
     onRecoverableError(error) {
       console.warn('react_media: hydration', error);

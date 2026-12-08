@@ -190,6 +190,28 @@ export interface PageData {
   profile?: ProfileData | null;
   /** The registration form of user/register (accountForms.register). */
   register?: RegisterForm | null;
+  /** The edit form of content/edit/<id>/<version>/<language> (editorial.drafts.form), for the session it was drawn for. */
+  editForm?: EditFormPage | null;
+}
+
+/**
+ * content/edit/edit.tpl of media around the fields: the header, the language line and the form. The inside of the
+ * form's .form-wrapper (the additional templates, the fields, the buttons) is markup made on the server
+ * (module/editform/markup.tsx), kept out of the page data: the browser hydrates it from the page itself.
+ */
+export interface EditFormPage {
+  objectName: string;
+  className: string;
+  classDescription: string;
+  language: string;
+  languageName: string;
+  /** The form's action: <prefix>/content/edit/<object id>/<version>/<language> */
+  action: string;
+  /** ezformtoken's hidden field, the first child of the form */
+  formToken: string | null;
+  formTokenField: string;
+  /** The inside of .form-wrapper; '' in the page data (client.tsx reads it from the document before hydrating). */
+  wrapperHtml: string;
 }
 
 /** node/view/sitemap.tpl of media: the sections under a node, each with its first pages. */
@@ -224,7 +246,7 @@ export interface DocumentData {
   clientScript: string | null;
 }
 
-export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'search' | 'error';
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'search' | 'error' | 'edit';
 
 /** accountForms.profile.menu with the user's name and the session's form token. */
 export interface AccountChrome {

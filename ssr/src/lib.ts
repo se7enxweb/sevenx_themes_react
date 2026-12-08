@@ -672,6 +672,30 @@ export function isEditAddress(alias: string): boolean {
   return /^content\/edit(?:\/|$)/.test(alias);
 }
 
+/** The draft an edit form address names: content/edit/<object id>/<version>/<language>, nothing more. */
+export interface EditFormAddress {
+  objectId: number;
+  version: number;
+  language: string;
+}
+
+/**
+ * The edit form React may draw (enabledModules "content/edit"): the address the kernel redirects to once it has opened
+ * the draft, content/edit/<object id>/<version>/<language>. content/edit/<id> (opening the draft, a redirect), a
+ * translation (a from language), view parameters and anything else stay PHP's.
+ */
+export function editFormAddress(alias: string, enabled: readonly string[] | undefined): EditFormAddress | null {
+  if (!moduleEnabled(enabled, 'content/edit')) return null;
+  const m = /^content\/edit\/([1-9][0-9]{0,9})\/([1-9][0-9]{0,9})\/([a-z]{3}-[A-Z]{2})$/.exec(alias);
+  return m ? { objectId: Number(m[1]), version: Number(m[2]), language: m[3] as string } : null;
+}
+
+/** The classes whose edit form React draws (every datatype of the class drawn as media's template draws it). */
+export const EDIT_FORM_CLASSES: readonly string[] = ['ng_htmlbox'];
+
+/** The datatypes the edit form draws: a class with any other field keeps PHP's form. */
+export const EDIT_FORM_DATATYPES: readonly string[] = ['ezstring', 'eztext', 'xrowmetadata'];
+
 /** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
 export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register', 'basket', 'wishlist'];
 
