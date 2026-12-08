@@ -3,10 +3,10 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute } from './lib.js';
+import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute, type NodeViewRoute } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
-import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
+import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, SitemapData, TagCloudData, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -400,6 +400,119 @@ export async function loadModulePage(client: ExponentialClient, config: ServiceC
       module: { kind: route.kind, title: route.title },
     },
     cacheTags: [...new Set(base.cacheTags)],
+  };
+}
+
+/** node/view/sitemap.tpl: page_limit sections, section_limit pages of each (media's fetches, in each node's own sorting). */
+const SITEMAP_PAGE_LIMIT = 12;
+const SITEMAP_SECTION_LIMIT = 8;
+/** node/view/tagcloud.tpl: eztagscloud( hash( 'parent_node_id', ..., 'sort_by', array( 'keyword', true() ), 'limit', 200 ) ) */
+const TAG_CLOUD_LIMIT = 200;
+
+function nodeViewQuery(menuIds: number[]): string {
+  return `query ReactMediaNodeView($id: Int!, $siteInfo: String!, $footerLinks: String!) {
+  view: node(id: $id) { id name urlAlias location { id parentId pathString } }
+  ${chromeFields(menuIds)}
+}`;
+}
+
+/** The sections and their first pages: a query of its own (with the page around it, over the API's complexity limit). */
+const SITEMAP_QUERY = `query ReactMediaSitemap($id: Int!) { view: node(id: $id) {
+  children(limit: ${SITEMAP_PAGE_LIMIT}) { totalCount edges { node { name urlAlias location { id } children(limit: ${SITEMAP_SECTION_LIMIT}) { totalCount edges { node { name urlAlias } } } } } } } }`;
+
+const TAG_CLOUD_QUERY = `query ReactMediaTagCloud($id: Int!) { cloud: tagCloud(locationId: $id, sortBy: KEYWORD, limit: ${TAG_CLOUD_LIMIT}) { count fontSize tag { keyword url } } }`;
+
+function edgeNodes(conn: unknown): Raw[] {
+  const edges = obj(conn)?.['edges'];
+  return (Array.isArray(edges) ? (edges as unknown[]) : []).map((e) => obj(obj(e)?.['node'])).filter((n): n is Raw => n !== null);
+}
+
+function toSitemap(node: Raw, config: ServiceConfig, nodeId: number, parentNodeId: number): SitemapData {
+  return {
+    nodeId,
+    name: str(node['name']) ?? '',
+    parentNodeId,
+    sections: edgeNodes(node['children']).map((s) => ({
+      nodeId: num(obj(s['location'])?.['id']) ?? 0,
+      name: str(s['name']) ?? '',
+      href: aliasHref(config.prefix, str(s['urlAlias']) ?? ''),
+      pages: edgeNodes(s['children']).map((p) => ({ name: str(p['name']) ?? '', href: aliasHref(config.prefix, str(p['urlAlias']) ?? '') })),
+      pageTotal: num(obj(s['children'])?.['totalCount']) ?? 0,
+    })),
+    sectionTotal: num(obj(node['children'])?.['totalCount']) ?? 0,
+    pageLimit: SITEMAP_PAGE_LIMIT,
+    sectionLimit: SITEMAP_SECTION_LIMIT,
+  };
+}
+
+/** The tag cloud from the API (tagCloud of the eztags schema extension); an API without it leaves the page to PHP. */
+async function loadTagCloud(client: ExponentialClient, config: ServiceConfig, nodeId: number, name: string): Promise<{ cloud: TagCloudData; cacheTags: string[] }> {
+  let answer;
+  try {
+    answer = await client.execute<Raw>(TAG_CLOUD_QUERY, { id: nodeId });
+  } catch (e) {
+    if (e instanceof ExponentialGraphQLError && e.message.includes('tagCloud')) throw new NotMine('the API has no tagCloud');
+    throw e;
+  }
+  const items = Array.isArray(answer.data?.['cloud']) ? (answer.data['cloud'] as unknown[]) : [];
+  const tags = items.map(obj).filter((t): t is Raw => t !== null).map((t) => {
+    const tag = obj(t['tag']) ?? {};
+    return { keyword: str(tag['keyword']) ?? '', href: tagHref(tag['url'], config), count: num(t['count']) ?? 0, fontSize: num(t['fontSize']) ?? 100 };
+  });
+  // media then tries the keywords of ezkeyword fields (eztagcloud()), which the API does not list: PHP draws that page
+  if (tags.length === 0) throw new NotMine('no tags under the node');
+  return { cloud: { nodeId, name, tags }, cacheTags: answer.cacheTags };
+}
+
+/**
+ * content/view/sitemap/<node> and content/view/tagcloud/<node>: media's node views without a layout, inside the
+ * pagelayout of that node (its menus, its edit link, its title and canonical address).
+ */
+export async function loadNodeViewPage(client: ExponentialClient, config: ServiceConfig, alias: string, route: NodeViewRoute): Promise<{ page: PageData; cacheTags: string[]; nodeAlias: string }> {
+  const siteConfig = getSiteConfig();
+  const held = siteConfig.holdAliases?.[alias];
+  if (held !== undefined) throw new NotMine(`held back: ${held}`);
+  const menuIds = [...new Set([...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId))];
+  const sitemapPromise = route.view === 'sitemap' ? client.execute<Raw>(SITEMAP_QUERY, { id: route.nodeId }) : null;
+  sitemapPromise?.catch(() => undefined);
+  const base = await client.execute<Raw>(nodeViewQuery(menuIds), { id: route.nodeId, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
+  const data = base.data ?? {};
+  const node = obj(data['view']);
+  if (!node) throw new NotMine('no content at the node');
+  const loc = obj(node['location']);
+  const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
+  const contentId = num(node['id']) ?? 0;
+  const name = str(node['name']) ?? '';
+  const nodeAlias = str(node['urlAlias']) ?? '';
+  const cacheTags = [...base.cacheTags];
+  let module: NonNullable<PageData['module']>;
+  if (sitemapPromise) {
+    const sections = await sitemapPromise;
+    cacheTags.push(...sections.cacheTags);
+    const listed = { ...node, children: obj(sections.data?.['view'])?.['children'] };
+    module = { kind: 'sitemap', title: name, sitemap: toSitemap(listed, config, route.nodeId, num(loc?.['parentId']) ?? 0) };
+  } else {
+    const { cloud, cacheTags: cloudTags } = await loadTagCloud(client, config, route.nodeId, name);
+    cacheTags.push(...cloudTags);
+    module = { kind: 'tagcloud', title: name, tagCloud: cloud };
+  }
+  return {
+    page: {
+      prefix: config.prefix,
+      href: aliasHref(config.prefix, alias),
+      siteName: siteConfig.siteName,
+      language: siteConfig.language,
+      node: { locationId: route.nodeId, contentId, name, classIdentifier: '', pathArray },
+      layoutType: '',
+      breadcrumb: [],
+      descriptionHtml: null,
+      full: null,
+      zones: [],
+      ...buildChrome(data, config, menuIds, pathArray, contentId),
+      module,
+    },
+    cacheTags: [...new Set(cacheTags)],
+    nodeAlias,
   };
 }
 

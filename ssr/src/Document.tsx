@@ -4,6 +4,8 @@ import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
 import { aliasHref, jsonForScript } from './lib.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
+import { Sitemap } from './module/Sitemap.js';
+import { TagCloud } from './module/TagCloud.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
 import { Footer } from './pagelayout/Footer.js';
 import { Header } from './pagelayout/Header.js';
@@ -14,7 +16,8 @@ const LICENSE = 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html';
 
 function breadcrumbJson(doc: DocumentData, page: PageData): string {
   // a module's page: no breadcrumb, and the web page without its address (media's pagelayout)
-  if (page.module) {
+  // (the sitemap and the tag cloud are views of a node: its breadcrumb, as on the node's own page)
+  if (page.module && page.module.kind !== 'sitemap' && page.module.kind !== 'tagcloud') {
     return jsonForScript({ '@context': 'https://schema.org', '@graph': [{ '@type': 'BreadcrumbList', itemListElement: [] }, { '@type': 'WebPage', license: LICENSE }] });
   }
   return jsonForScript({
@@ -96,6 +99,8 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
       <div id="page" role="main">
         <div id="main" className="main-content-block">
           {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
+          {page.module?.sitemap && <Sitemap page={page} map={page.module.sitemap} />}
+          {page.module?.tagCloud && <TagCloud cloud={page.module.tagCloud} />}
         </div>
         <Footer page={page} />
       </div>

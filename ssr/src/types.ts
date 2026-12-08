@@ -117,8 +117,27 @@ export interface PageData {
   social: { facebook: string | null; twitter: string | null; instagram: string | null; linkedin: string | null };
   cookiePolicyHref: string;
   footerNotice: string;
-  /** A page of a module (lib.ts moduleRoute), drawn without a layout; null for content. */
-  module: { kind: 'forgotpassword'; title: string } | null;
+  /** A page of a module (lib.ts moduleRoute, nodeViewRoute), drawn without a layout; null for content. */
+  module: { kind: 'forgotpassword' | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData } | null;
+}
+
+/** node/view/sitemap.tpl of media: the sections under a node, each with its first pages. */
+export interface SitemapData {
+  nodeId: number;
+  name: string;
+  parentNodeId: number;
+  /** The first page of sections (media's page_limit), in the node's own sorting. */
+  sections: { nodeId: number; name: string; href: string; pages: { name: string; href: string }[]; pageTotal: number }[];
+  sectionTotal: number;
+  pageLimit: number;
+  sectionLimit: number;
+}
+
+/** node/view/tagcloud.tpl of media: the tags of the content under a node (eztagscloud()). */
+export interface TagCloudData {
+  nodeId: number;
+  name: string;
+  tags: { keyword: string; href: string; count: number; fontSize: number }[];
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */

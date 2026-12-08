@@ -442,3 +442,40 @@ export function moduleRoute(alias: string): ModuleRoute | null {
 export function hasSession(cookie: string): boolean {
   return /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(cookie);
 }
+
+/** The views of a node that react_media draws without a layout: node/view/sitemap.tpl and node/view/tagcloud.tpl. */
+export type NodeView = 'sitemap' | 'tagcloud';
+
+export interface NodeViewRoute {
+  view: NodeView;
+  nodeId: number;
+}
+
+/**
+ * `content/view/sitemap/<node id>` and `content/view/tagcloud/<node id>` (the user menu's Sitemap and Tag cloud);
+ * with view parameters (the sitemap's `(offset)` pages) the server leaves them to PHP before this is asked.
+ */
+export function nodeViewRoute(alias: string): NodeViewRoute | null {
+  const m = /^content\/view\/(sitemap|tagcloud)\/([1-9][0-9]{0,9})$/.exec(alias);
+  if (!m || !m[1] || !m[2]) return null;
+  return { view: m[1] as NodeView, nodeId: Number(m[2]) };
+}
+
+/**
+ * The size class of a tag of the tag cloud, as eztags' tagcloud.tpl writes it: the font size (100 to 200 percent)
+ * in steps of 10 percent, eztags-cloud-size-0 to eztags-cloud-size-10.
+ */
+export function tagCloudSizeClass(fontSize: number): string {
+  // eZ template round(): half away from zero, as PHP's round()
+  const step = Math.min(10, Math.max(0, Math.sign((fontSize - 100) / 10) * Math.round(Math.abs((fontSize - 100) / 10))));
+  return `eztags-cloud-size-${step}`;
+}
+
+/**
+ * The font size eztags writes into data-font-size: PHP prints the float of normalizeTagCounts() with up to 14
+ * significant digits (precision=14), so 106.66666666667 and 150, never 150.0.
+ */
+export function phpFloat(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  return String(Number(value.toPrecision(14)));
+}

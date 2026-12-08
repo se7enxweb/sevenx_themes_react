@@ -16,9 +16,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadPage, makeClient, NotMine, Redirect } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, moduleRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
+import { hasSession, moduleRoute, nodeViewRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
 import { themeAssets } from './theme.js';
 import type { DocumentData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
@@ -192,13 +192,20 @@ const inflight = new Map<string, Promise<Entry>>();
 async function produce(alias: string): Promise<Entry> {
   try {
     const route = moduleRoute(alias);
-    const [{ page, cacheTags }, theme] = await Promise.all([route ? loadModulePage(client, config, alias, route) : loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null)]);
+    const nodeView = route ? null : nodeViewRoute(alias);
+    const [loaded, theme] = await Promise.all([
+      route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias),
+      themeAssets(config.siteUrl, config.prefix, null),
+    ]);
+    const { page, cacheTags } = loaded;
+    // a node's view (sitemap, tag cloud) has the head of the node's own page: its title and canonical address
+    const pageAlias = 'nodeAlias' in loaded ? loaded.nodeAlias : alias;
     const doc: DocumentData = {
-      title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
+      title: pageAlias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
       description: 'An Exponential multisite installation',
       // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix (a module's page:
       // the site's front page, as media's pagelayout writes it)
-      canonical: route ? `${config.siteUrl}/` : `${config.siteUrl}/${alias}`,
+      canonical: route ? `${config.siteUrl}/` : `${config.siteUrl}/${pageAlias}`,
       siteUrl: config.siteUrl,
       stylesheets: theme.stylesheets,
       headScripts: theme.headScripts,
