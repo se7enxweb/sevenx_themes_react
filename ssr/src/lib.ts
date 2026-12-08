@@ -406,3 +406,11 @@ export function topicPaths(data: unknown, prefix: string): Map<string, string> {
   for (const f of found.sort((a, b) => a.id - b.id)) if (!map.has(f.keyword)) map.set(f.keyword, f.href);
   return map;
 }
+
+/**
+ * The header anchors of rich text as media writes them: the API names them after the field (eztoc794_1), media's
+ * attribute_view_gui without it (eztoc1, eztoc1_2; ezxmltags/header.tpl). The API's anchors always carry the field id.
+ */
+export function tocAnchors(h: string): string {
+  return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
+}
