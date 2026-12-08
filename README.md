@@ -13,8 +13,10 @@ The design **`react_media`** for Exponential 6: the `media` design of
 - **Completely optional.** A site switches between `media` and `react_media` at any time. When the Node.js service
   is down, the site renders with the PHP `media` design automatically.
 
-Status: **0.0.1.0, early development.** Only the page layout and the front page are rendered by React so far; every
-other page comes from `media` through the design chain.
+Status: **0.0.1.4, early development.** React renders the front page, landing and topic pages, articles, blog posts,
+news, categories, recipes and galleries, and the site map (each switched on by name in `ssr/site.config.json`; the
+tag cloud and the forgotten password page are ready and switched off); every other page comes from `media` through the design chain. The full list:
+[Assumptions and limitations](doc/eng-us/assumptions-and-limitations.md).
 
 ## Requirements
 
@@ -49,6 +51,16 @@ The sources are in [ssr/](ssr/). It listens on 127.0.0.1 only and runs as the si
 Each page is fetched as the PHP media design renders it (request header `X-Exp-SSR: off`) and as react_media
 renders it, and compared as a normalized DOM (elements, significant attributes and text; whitespace, attribute
 order and the address form of image aliases do not count). The screenshot diff and the full page set follow.
+
+## Documentation
+
+About 55 guides for React designers and integrators, in English and German, with a reading path from beginner to
+advanced: coming from Next.js, Vite, Remix, Astro, Vue, Svelte, Angular, jQuery or server templates; the concepts;
+versions and updates; data, routing, SEO, images, accessibility, testing, deployment; and how to fork this design into
+your own.
+
+- English: [doc/eng-us/index.md](doc/eng-us/index.md)
+- Deutsch: [doc/ger-de/index.md](doc/ger-de/index.md)
 
 ## License
 
