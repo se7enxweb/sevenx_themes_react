@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
-import { aliasHref, jsonForScript } from './lib.js';
+import { aliasHref, jsonForScript, pageWithoutNode } from './lib.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
 import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
@@ -36,7 +36,7 @@ function breadcrumbJson(doc: DocumentData, page: PageData): string {
 
 export function Document({ doc, page }: { doc: DocumentData; page: PageData }): ReactElement {
   // xrowmetadata's share_metadata(): a module's page has no node, so the site's name and no address or locale
-  const nodeless = page.module !== null && page.module.kind !== 'sitemap' && page.module.kind !== 'tagcloud';
+  const nodeless = pageWithoutNode(page.module);
   const share = nodeless
     ? { title: page.siteName, url: '', locale: '' }
     : { title: page.node.name, url: `${doc.siteUrl}${page.href}`.replace(/\/+$/, ''), locale: page.language.replace('-', '_') };

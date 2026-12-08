@@ -51,3 +51,13 @@ test('adminHref: a siteaccess name under URI matching, nothing else', () => {
   assert.equal(adminHref('//evil.example'), null);
   assert.equal(adminHref('admin/../x'), null);
 });
+
+test('pageWithoutNode: module pages have no node, the site map and the tag cloud are views of one', async () => {
+  const { pageWithoutNode, htmlAttr } = await import('../dist/lib.js');
+  for (const kind of ['search', 'login', 'forgotpassword', 'register', 'profile', 'basket', 'wishlist']) assert.equal(pageWithoutNode({ kind }), true, kind);
+  assert.equal(pageWithoutNode({ kind: 'sitemap' }), false);
+  assert.equal(pageWithoutNode({ kind: 'tagcloud' }), false);
+  assert.equal(pageWithoutNode(null), false, 'content');
+  assert.equal(pageWithoutNode(undefined), false);
+  assert.equal(htmlAttr(`Fit & "Healthy" <'x'>`), 'Fit &amp; &quot;Healthy&quot; &lt;&#039;x&#039;&gt;');
+});
