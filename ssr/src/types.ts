@@ -42,6 +42,10 @@ export interface BlockData {
   viewType: string;
   itemViewType: string;
   placeholder: string | null;
+  /** manual, dynamic (a query) or null (a block without a collection). */
+  collectionType: 'manual' | 'dynamic' | null;
+  /** All items of the collection (paging); null when the API does not give it. */
+  total: number | null;
   parameters: Record<string, string>;
   items: Item[];
   children: BlockData[];

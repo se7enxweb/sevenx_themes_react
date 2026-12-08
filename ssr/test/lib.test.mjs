@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, blockClassName, formatDate, jsonForScript, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, siteHref } from '../dist/lib.js';
+import { aliasHref, blockClassName, formatDate, blockTotals, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, siteHref, totalPages, withBlockTotals } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -74,4 +74,43 @@ test('localizeHtml: relative addresses of the main siteaccess too, never twice',
   assert.equal(localizeHtml('<img src="/content/image/a/x.jpg">', 'https://site.test', '/react'), '<img src="/react/content/image/a/x.jpg">');
   assert.equal(localizeHtml('<a href="/react/fitness">x</a>', 'https://site.test', '/react'), '<a href="/react/fitness">x</a>');
   assert.equal(localizeHtml('<a href="//cdn.test/x">x</a>', 'https://site.test', '/react'), '<a href="//cdn.test/x">x</a>');
+});
+
+test('layoutDeclineReason: full views, and dynamic collections an API without totals cannot answer, go to PHP', () => {
+  const b = (definition, collectionType = null, items = [], children = [], total = null, parameters = {}) => ({ definition, collectionType, items, children, total, parameters });
+  const paged = { 'paged_collections:enabled': '1' };
+  const zones = (...blocks) => [{ blocks }];
+  assert.equal(layoutDeclineReason(zones(b('title'), b('list', 'manual', [1]), b('list', 'dynamic', [1, 2])), false), null);
+  assert.equal(layoutDeclineReason(zones(b('list', 'manual', [])), false), null);
+  assert.equal(layoutDeclineReason(zones(b('full_view')), false), 'full view not ported');
+  assert.equal(layoutDeclineReason(zones(b('full_view')), true), null);
+  assert.equal(layoutDeclineReason(zones(b('two_columns', null, [], [b('list', 'manual', [1]), b('list', 'dynamic', [])])), false), 'empty dynamic collection');
+  assert.equal(layoutDeclineReason([{ blocks: [] }, { blocks: [b('list', 'dynamic', [])] }], true), 'empty dynamic collection');
+  // with totals (the API runs the collection for the page) an empty list is really empty
+  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [], [], 0)), false), null);
+  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [1], [], null, paged)), false), 'paged collection without total');
+  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [1], [], 9, paged)), false), null);
+  assert.equal(layoutDeclineReason(zones(b('list', 'manual', [1], [], null, paged)), false), null);
+});
+
+test('withBlockTotals: every block of the layout query asks for its total, once', () => {
+  const q = 'query X($a: String!) { layout(urlAlias: $a) { zones { blocks { id collectionType items { id } children { id collectionType items { id } } } } } }';
+  const t = withBlockTotals(q);
+  assert.equal(t.match(/collectionType totalCount/g)?.length, 2);
+  assert.equal(withBlockTotals(t), t);
+  assert.equal(withBlockTotals('{ node(id: 2) { name } }'), '{ node(id: 2) { name } }');
+});
+
+test('blockTotals: the totals of blocks at any depth, by id', () => {
+  const data = { layout: { zones: [{ blocks: [{ id: 1, totalCount: 13, children: [{ id: 2, totalCount: null, children: [{ id: 3, totalCount: 4 }] }] }] }, { blocks: [] }] } };
+  assert.deepEqual([...blockTotals(data)].sort(), [[1, 13], [3, 4]]);
+  assert.equal(blockTotals(null).size, 0);
+});
+
+test('totalPages: as media\'s list.tpl counts them', () => {
+  assert.equal(totalPages(null, 6), 1);
+  assert.equal(totalPages(6, 6), 1);
+  assert.equal(totalPages(7, 6), 2);
+  assert.equal(totalPages(19, 6), 4);
+  assert.equal(totalPages(5, 0), 1);
 });
