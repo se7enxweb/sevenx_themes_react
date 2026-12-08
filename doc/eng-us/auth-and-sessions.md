@@ -50,9 +50,9 @@ These pages are never cached (`Cache-Control: private, no-store`, `X-Exp-SSR-Cac
 Every form posts to the kernel with media's field names. The request shield, the form token and the second sign-in
 step (two-factor authentication on the web form only) all stay the kernel's: React never answers a POST.
 
-`user/edit` ships switched off: for a signed-in session the kernel's form token check (ezformtoken) refuses the
-session end point's POST without the session's token (`X-Exp-SSR-Reason: session end point 403`), so every profile
-would fall back to PHP anyway. Switch it on once the kernel answers that read for a signed-in session.
+For a signed-in session the kernel's form token check (ezformtoken) refuses a POST without the session's token, so
+the service first reads the token from `<prefix>/graphql/token` with the visitor's cookie (kernel 6.0.15) and sends it
+in `X-CSRF-Token`. A kernel without that view answers 404 and the page goes to PHP (`X-Exp-SSR-Reason: form token 404`).
 
 ## Editors
 
