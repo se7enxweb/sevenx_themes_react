@@ -225,7 +225,11 @@ function SushiBar({ block }: { block: BlockData }): ReactElement | null {
   // The server renders the desktop layout (3 per view); the browser corrects it to its width once hydrated.
   const [perView, setPerView] = useState(3);
   const [index, setIndex] = useState(0);
+  // media's server markup is plain (swiper, swiper-slide); Swiper adds its state classes and sizes in the browser.
+  // The same here: the server and the first client render are plain, the state comes once hydrated.
+  const [live, setLive] = useState(false);
   useEffect(() => {
+    setLive(true);
     const update = () => setPerView(sushiPerView(window.innerWidth));
     update();
     window.addEventListener('resize', update);
@@ -244,19 +248,25 @@ function SushiBar({ block }: { block: BlockData }): ReactElement | null {
   const width = `calc((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView})`;
   const offset = `calc(${-index} * ((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView} + ${SUSHI_GAP}px))`;
   return (
-    <div className="sushi-swiper swiper swiper-initialized swiper-horizontal swiper-watch-progress swiper-backface-hidden" {...data}>
-      <div className="swiper-wrapper" style={{ transform: `translateX(${offset})`, transitionDuration: '300ms' }}>
-        {block.items.map((item, i) => (
-          <div className={sushiSlideClass(i, index, perView)} key={item.locationId} role="group" aria-label={`${i + 1} / ${block.items.length}`} style={{ width, marginRight: `${SUSHI_GAP}px` }}>
-            <ItemView item={item} view={view} />
-          </div>
-        ))}
+    <div className={live ? 'sushi-swiper swiper swiper-initialized swiper-horizontal swiper-watch-progress swiper-backface-hidden' : 'sushi-swiper swiper'} {...data}>
+      <div className="swiper-wrapper" {...(live ? { style: { transform: `translateX(${offset})`, transitionDuration: '300ms' } } : {})}>
+        {block.items.map((item, i) =>
+          live ? (
+            <div className={sushiSlideClass(i, index, perView)} key={item.locationId} role="group" aria-label={`${i + 1} / ${block.items.length}`} style={{ width, marginRight: `${SUSHI_GAP}px` }}>
+              <ItemView item={item} view={view} />
+            </div>
+          ) : (
+            <div className="swiper-slide" key={item.locationId}>
+              <ItemView item={item} view={view} />
+            </div>
+          ),
+        )}
       </div>
       {truthy(param(p, 'show_pagination')) && <div className="swiper-pagination"></div>}
       {truthy(param(p, 'next_and_previous')) && (
         <>
-          <div className={index === 0 ? 'swiper-button-prev swiper-button-disabled' : 'swiper-button-prev'} onClick={() => setIndex(Math.max(0, index - step))}></div>
-          <div className={index >= last ? 'swiper-button-next swiper-button-disabled' : 'swiper-button-next'} onClick={() => setIndex(Math.min(last, index + step))}></div>
+          <div className={live && index === 0 ? 'swiper-button-prev swiper-button-disabled' : 'swiper-button-prev'} onClick={() => setIndex(Math.max(0, index - step))}></div>
+          <div className={live && index >= last ? 'swiper-button-next swiper-button-disabled' : 'swiper-button-next'} onClick={() => setIndex(Math.min(last, index + step))}></div>
         </>
       )}
     </div>
