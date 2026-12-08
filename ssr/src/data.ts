@@ -303,7 +303,11 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const data = base.data ?? {};
   const node = obj(data['node']);
   if (!node) throw new NotMine('no content at the address');
+  const held = siteConfig.holdAliases?.[alias];
+  if (held !== undefined) throw new NotMine(`held back: ${held}`);
   if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? ''] && !LAYOUT_PAGES.has(str(node['classIdentifier']) ?? '')) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
+  const enabled = siteConfig.enabledTypes;
+  if (enabled && !enabled.includes(str(node['classIdentifier']) ?? '')) throw new NotMine(`switched off: ${str(node['classIdentifier']) ?? '?'}`);
   // A category's children: a query of their own (the API's complexity limit), only when the category shows them.
   if (node['classIdentifier'] === 'ng_category' && node['show_children'] === true) {
     const kids = await client.execute<Raw>(CHILDREN_QUERY, { alias });

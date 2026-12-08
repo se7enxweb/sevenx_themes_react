@@ -56,5 +56,8 @@
   "homeNodeId": 89,
   "cookiePolicyNodeId": 91,
   "privacyPolicyNodeId": 90,
-  "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React"
+  "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React",
+  "holdAliases": {
+    "video": "its manual collection shows all items until the kernel keeps the stored limit (PR 473)"
+  }
 }

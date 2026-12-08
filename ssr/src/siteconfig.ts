@@ -26,6 +26,16 @@ export interface SiteConfig {
   privacyPolicyNodeId?: number;
   /** The footer line, as the siteaccess translates it (exp:react:config). */
   footerNotice?: string;
+  /**
+   * Addresses (URL aliases, without the prefix) that stay with PHP for now, each with the reason: a page whose
+   * React render is known to differ from media's waits here until the fix lands, rather than showing the difference.
+   */
+  holdAliases?: Record<string, string>;
+  /**
+   * The content classes React renders on this site, switched on one by one as each passes parity. Absent: every
+   * class the service can render. A class left out goes to PHP at once (the file is read again when it changes).
+   */
+  enabledTypes?: string[];
 }
 
 const FILE = process.env['EXP_SSR_SITE_CONFIG'] || join(dirname(fileURLToPath(import.meta.url)), '..', 'site.config.json');
