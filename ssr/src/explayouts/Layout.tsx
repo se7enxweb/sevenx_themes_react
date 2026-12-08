@@ -47,6 +47,14 @@ function Breadcrumb({ page }: { page: PageData }): ReactElement | null {
   );
 }
 
+/** Whether media has a template for a tpl_block of this name on this page (else block.tpl writes nothing at all). */
+function tplBlockHasTemplate(name: string, page: PageData): boolean {
+  if (name === 'page_header' || name === 'topic_header') return page.node.classIdentifier === 'ng_topic';
+  if (name === 'header' || name === 'footer' || name === 'breadcrumb') return true;
+  // the parts of a full view: only where the page has one (a topic's imported "body" renders nothing)
+  return ['article_header', 'article_media', 'image', 'article_body', 'body', 'recipe_info'].includes(name) && page.full !== null;
+}
+
 /** tpl_block: the template a block names (block_name), as tpl_block_template() resolves it. */
 function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | null {
   const name = param(block.parameters, 'block_name');
@@ -313,8 +321,10 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
 }
 
 /** block/block.tpl: the wrapper div with media's classes, and the container when the block asks for one. */
-export function Block({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
+export function Block({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | null {
   const p = block.parameters;
+  // block.tpl: a tpl_block without a template (tpl_block_template() answers '') leaves no wrapper either
+  if (block.definition === 'tpl_block' && !tplBlockHasTemplate(param(p, 'block_name'), ctx.page)) return null;
   const cssId = param(p, 'css_id');
   const size = param(p, 'set_container:size');
   if (block.definition === 'rich_text' && !truthy(param(p, 'set_container'))) {
