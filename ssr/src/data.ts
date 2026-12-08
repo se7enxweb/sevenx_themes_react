@@ -37,8 +37,6 @@ function pageQuery(menuIds: number[]): string {
   const menu = menuIds.map((id) => `m${id}: node(id: ${Math.trunc(id)}) { id name urlAlias }`).join(' ');
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
   node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
-    ... on ng_article { pageIntro: teaser_intro { html } } ... on ng_blog_post { pageIntro: teaser_intro { html } } ... on ng_recipe { pageIntro: teaser_intro { html } }
-    ... on ng_category { pageIntro: teaser_intro { html } } ... on ng_frontpage { pageIntro: teaser_intro { html } }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_blog_post { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
@@ -311,6 +309,20 @@ async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, 
 }
 
 /** The whole page: the node, its layout (header and footer come from the shared layout's linked zones), menus. */
+/**
+ * layout.tpl's hidden description: the page's teaser_intro, asked on its own for the page's class, because not every
+ * installation's class has that field (a query naming a missing field fails whole); a class without it has none.
+ */
+async function pageIntro(client: ExponentialClient, config: ServiceConfig, alias: string, cls: string): Promise<string | null> {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return null;
+  try {
+    const r = await client.execute<Raw>(`query ReactMediaPageIntro($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { teaser_intro { html } } } }`, { alias });
+    return html(obj(obj(r.data?.['node'])?.['teaser_intro'])?.['html'], config);
+  } catch {
+    return null;
+  }
+}
+
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
@@ -381,7 +393,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       language: siteConfig.language,
       node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray, introHtml: html(obj(node['topicIntro'])?.['html'], config) },
       layoutType: layout.layout.type ?? '',
-      descriptionHtml: html(obj(node['pageIntro'])?.['html'], config),
+      descriptionHtml: await pageIntro(client, config, alias, str(node['classIdentifier']) ?? ''),
       breadcrumb,
       full,
       zones,
