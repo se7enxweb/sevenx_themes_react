@@ -84,7 +84,11 @@ operation, the checkout runs the checkout operation), so the kernel runs **the s
 
 The forms (Continue, Confirm, Cancel) post to the kernel's views. An order view the session may not see, and an order
 of another account handler than `ez`, go to PHP (the step runs once more there, as a reload of the page would).
-Tests never confirm a real order: they stop at the order to confirm and cancel it.
+A HEAD request to one of these pages goes to PHP (`CHECKOUT_KINDS`), so a link checker's probe runs the view once,
+as PHP does for any HEAD, and never through the service as well. The site's service worker never stores or replays
+`/shop/*` or `/<siteaccess>/shop/*`, and every answer is `Cache-Control: private, no-store`.
+Tests never charge a payment: the unit tests stop at the order to confirm; the order view's gate uses one test order
+of a throwaway member with the QA test product, confirmed through the manual payment path and removed afterwards.
 
 ### Pages drawn for one session
 

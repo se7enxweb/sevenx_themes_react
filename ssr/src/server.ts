@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -306,6 +306,9 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
   if (route.kind === 'register' && signedIn) return pass(res, rid, 'signed in', path);
   if (route.kind === 'register' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(cookie)) return pass(res, rid, 'no session yet', path);
   if (route.kind === 'wishlist' && !signedIn) return pass(res, rid, 'not signed in', path);
+  // the checkout pages run the kernel's steps (prices, the confirm order and checkout operations): a HEAD request (a
+  // link checker's probe) goes to PHP, which runs the view once, as it does for any HEAD
+  if (req.method === 'HEAD' && CHECKOUT_KINDS.includes(route.kind)) return pass(res, rid, 'checkout HEAD', path);
   const t0 = performance.now();
   try {
     // the checkout pages' steps run in the kernel first (the confirm order and checkout operations): a redirect of

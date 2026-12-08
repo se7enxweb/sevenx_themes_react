@@ -119,3 +119,9 @@ test('checkout: the kernel\'s page as it drew it, nothing for an empty one; the 
   const again = renderDocument(doc, { ...base, module: { kind: 'checkout', title: 'Checkout', shopStep: { order: null, html: '<div class="checkout-again">Try again</div>' } } });
   assert.match(again, /<div id="main" class="main-content-block"><div class="checkout-again">Try again<\/div><\/div>/);
 });
+
+test('CHECKOUT_KINDS: the checkout pages, whose HEAD requests go to PHP, are all session pages', async () => {
+  const { CHECKOUT_KINDS, SESSION_KINDS } = await import('../dist/lib.js');
+  assert.deepEqual([...CHECKOUT_KINDS], ['userregister', 'confirmorder', 'checkout', 'orderview']);
+  for (const k of CHECKOUT_KINDS) assert.ok(SESSION_KINDS.includes(k), k);
+});

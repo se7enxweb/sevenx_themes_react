@@ -680,6 +680,9 @@ export function moduleSwitchedOff(alias: string, enabled: readonly string[] | un
 /** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
 export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register', 'basket', 'wishlist', 'userregister', 'confirmorder', 'checkout', 'orderview'];
 
+/** The checkout pages: the kernel runs their views' steps when they are read, so a HEAD request is left to PHP. */
+export const CHECKOUT_KINDS: readonly ModuleKind[] = ['userregister', 'confirmorder', 'checkout', 'orderview'];
+
 /** The kernel's is_logged_in cookie: a signed-in visitor. */
 export function isSignedIn(cookie: string): boolean {
   return /(?:^|;\s*)is_logged_in=true(?:;|$)/.test(cookie);

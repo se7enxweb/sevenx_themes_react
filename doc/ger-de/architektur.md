@@ -59,8 +59,12 @@ PHP-View** aus (`expShopWebSteps`, das auch die Views aufrufen) und antwortet mi
 
 Die Formulare (Weiter, Bestätigen, Abbrechen) senden an die Views des Kernels. Eine Bestellansicht, die die Sitzung
 nicht sehen darf, und eine Bestellung eines anderen Account-Handlers als `ez` gehen an PHP (der Schritt läuft dort noch
-einmal, wie beim Neuladen der Seite). Tests bestätigen nie eine echte Bestellung: Sie halten bei der zu bestätigenden
-Bestellung an und brechen sie ab.
+einmal, wie beim Neuladen der Seite). Eine HEAD-Anfrage an eine dieser Seiten geht an PHP (`CHECKOUT_KINDS`): Die Probe
+eines Link-Prüfers führt die View einmal aus, wie PHP es bei jedem HEAD tut, nie zusätzlich über den Dienst. Der Service
+Worker der Site speichert `/shop/*` und `/<siteaccess>/shop/*` nie und spielt sie nie ab; jede Antwort trägt
+`Cache-Control: private, no-store`. Tests belasten nie eine Zahlung: Die Unit-Tests halten bei der zu bestätigenden
+Bestellung an; das Gate der Bestellansicht nutzt eine Testbestellung eines Wegwerf-Mitglieds mit dem QA-Testprodukt,
+bestätigt über den manuellen Zahlungsweg und danach entfernt.
 
 ### Seiten, die für eine Sitzung gezeichnet werden
 
