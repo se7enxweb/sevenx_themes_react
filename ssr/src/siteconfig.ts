@@ -27,6 +27,13 @@ export interface SiteConfig {
   /** The footer line, as the siteaccess translates it (exp:react:config). */
   footerNotice?: string;
   /**
+   * Pages that need a newer kernel, switched on once it is live: "shop/basket" renders the session's basket through
+   * the session end point (commerce set, graphql/query for the visitor). Off by default.
+   * Module pages and node views switch on here too, one by one as each passes parity: "user/forgotpassword",
+   * "content/view/sitemap", "content/view/tagcloud". A page left out goes to PHP.
+   */
+  enabledModules?: string[];
+  /**
    * Addresses (URL aliases, without the prefix) that stay with PHP for now, each with the reason: a page whose
    * React render is known to differ from media's waits here until the fix lands, rather than showing the difference.
    */

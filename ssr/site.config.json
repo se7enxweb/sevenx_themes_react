@@ -71,5 +71,8 @@
     "ng_person",
     "ng_news",
     "ng_gallery"
+  ],
+  "enabledModules": [
+    "content/view/sitemap"
   ]
 }

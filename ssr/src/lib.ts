@@ -425,3 +425,85 @@ export function metaDescription(html: string | null, fallback: string): string {
 export function tocAnchors(h: string): string {
   return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
 }
+
+export type ModuleKind = 'forgotpassword';
+
+/** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
+export interface ModuleRoute {
+  kind: ModuleKind;
+  title: string;
+}
+
+/**
+ * The pages of modules the service renders, by their address in the siteaccess (no view parameters, no query string).
+ * Only forms that need nothing from the visitor's session: user/login (a new passkey challenge every time it is
+ * shown, the redirect address), user/register (the draft account of the session and its attribute ids),
+ * content/search (class ids and order, sort orders) and the information collection forms (content attribute ids)
+ * stay with the PHP design.
+ */
+const MODULE_PAGES: Record<string, ModuleRoute> = {
+  'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
+};
+
+/** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
+export function moduleEnabled(enabled: readonly string[] | undefined, module: string): boolean {
+  return Array.isArray(enabled) && enabled.includes(module);
+}
+
+/** The module page at this address, when it is switched on (site.config.json enabledModules); else PHP draws it. */
+export function moduleRoute(alias: string, enabled: readonly string[] | undefined): ModuleRoute | null {
+  if (!Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) || !moduleEnabled(enabled, alias)) return null;
+  return MODULE_PAGES[alias] ?? null;
+}
+
+/** A visitor with a session (signed in, or a session the kernel started): its forms need the kernel's form token. */
+export function hasSession(cookie: string): boolean {
+  return /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(cookie);
+}
+
+/** The views of a node that react_media draws without a layout: node/view/sitemap.tpl and node/view/tagcloud.tpl. */
+export type NodeView = 'sitemap' | 'tagcloud';
+
+export interface NodeViewRoute {
+  view: NodeView;
+  nodeId: number;
+}
+
+/**
+ * `content/view/sitemap/<node id>` and `content/view/tagcloud/<node id>` (the user menu's Sitemap and Tag cloud),
+ * each when switched on (enabledModules "content/view/sitemap", "content/view/tagcloud"); with view parameters (the sitemap's `(offset)` pages) the server leaves them to PHP before this is asked.
+ */
+export function nodeViewRoute(alias: string, enabled: readonly string[] | undefined): NodeViewRoute | null {
+  const m = /^content\/view\/(sitemap|tagcloud)\/([1-9][0-9]{0,9})$/.exec(alias);
+  if (!m || !m[1] || !m[2] || !moduleEnabled(enabled, `content/view/${m[1]}`)) return null;
+  return { view: m[1] as NodeView, nodeId: Number(m[2]) };
+}
+
+/**
+ * The size class of a tag of the tag cloud, as eztags' tagcloud.tpl writes it: the font size (100 to 200 percent)
+ * in steps of 10 percent, eztags-cloud-size-0 to eztags-cloud-size-10.
+ */
+export function tagCloudSizeClass(fontSize: number): string {
+  // eZ template round(): half away from zero, as PHP's round()
+  const step = Math.min(10, Math.max(0, Math.sign((fontSize - 100) / 10) * Math.round(Math.abs((fontSize - 100) / 10))));
+  return `eztags-cloud-size-${step}`;
+}
+
+/**
+ * The font size eztags writes into data-font-size: PHP prints the float of normalizeTagCounts() with up to 14
+ * significant digits (precision=14), so 106.66666666667 and 150, never 150.0.
+ */
+export function phpFloat(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  return String(Number(value.toPrecision(14)));
+}
+
+/**
+ * A module page or node view that is not switched on (enabledModules): PHP draws it at once, even when the page cache
+ * still holds a copy from before it was switched off.
+ */
+export function moduleSwitchedOff(alias: string, enabled: readonly string[] | undefined): boolean {
+  const view = /^content\/view\/(sitemap|tagcloud)\/[1-9][0-9]{0,9}$/.exec(alias);
+  if (view) return !moduleEnabled(enabled, `content/view/${view[1]}`);
+  return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) && !moduleEnabled(enabled, alias);
+}

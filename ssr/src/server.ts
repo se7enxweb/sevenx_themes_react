@@ -18,9 +18,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadPage, makeClient, NotMine, Redirect } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { parseRequestPath, readConfig, redirectBody, metaDescription } from './lib.js';
+import { hasSession, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
 import { themeAssets } from './theme.js';
 import type { DocumentData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
@@ -123,9 +123,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
   if (Object.keys(parsed.viewParameters).length > 0) return pass(res, rid, 'view parameters', url.pathname);
-  // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine).
+  // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine). The module pages of
+  // lib.ts moduleRoute(); a visitor with a session gets those from PHP, whose forms carry the session's form token.
   const t0 = performance.now();
-  const signedIn = /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(req.headers.cookie ?? '');
+  const signedIn = hasSession(req.headers.cookie ?? '');
+  if (moduleSwitchedOff(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'module switched off', url.pathname);
+  if (signedIn && moduleRoute(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'session form', url.pathname);
   try {
     // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
     // too, marked private; the editor then works in the browser with the visitor's own session.
@@ -191,13 +194,23 @@ const inflight = new Map<string, Promise<Entry>>();
 
 async function produce(alias: string): Promise<Entry> {
   try {
-    const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
+    const enabledModules = getSiteConfig().enabledModules;
+    const route = moduleRoute(alias, enabledModules);
+    const nodeView = route ? null : nodeViewRoute(alias, enabledModules);
+    const [loaded, theme] = await Promise.all([
+      route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias),
+      themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature),
+    ]);
+    const { page, cacheTags } = loaded;
+    // a node's view (sitemap, tag cloud) has the head of the node's own page: its title and canonical address
+    const pageAlias = 'nodeAlias' in loaded ? loaded.nodeAlias : alias;
     const doc: DocumentData = {
-      title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
+      title: pageAlias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
       description: metaDescription(page.descriptionHtml, getSiteConfig().siteDescription || 'An Exponential multisite installation'),
       siteDescription: getSiteConfig().siteDescription || 'An Exponential multisite installation',
-      // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix
-      canonical: `${config.siteUrl}/${alias}`,
+      // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix (a module's page:
+      // the site's front page, as media's pagelayout writes it)
+      canonical: route ? `${config.siteUrl}/` : `${config.siteUrl}/${pageAlias}`,
       siteUrl: config.siteUrl,
       stylesheets: theme.stylesheets,
       headScripts: theme.headScripts,

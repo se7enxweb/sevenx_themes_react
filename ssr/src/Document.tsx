@@ -3,13 +3,23 @@
 import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
 import { aliasHref, jsonForScript } from './lib.js';
+import { ForgotPassword } from './module/ForgotPassword.js';
+import { Sitemap } from './module/Sitemap.js';
+import { TagCloud } from './module/TagCloud.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
+import { Footer } from './pagelayout/Footer.js';
+import { Header } from './pagelayout/Header.js';
 import type { DocumentData, PageData } from './types.js';
 
 const ICONS = '/extension/sevenx_themes_media/design/media/images/favicon';
 const LICENSE = 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html';
 
 function breadcrumbJson(doc: DocumentData, page: PageData): string {
+  // a module's page: no breadcrumb, and the web page without its address (media's pagelayout)
+  // (the sitemap and the tag cloud are views of a node: its breadcrumb, as on the node's own page)
+  if (page.module && page.module.kind !== 'sitemap' && page.module.kind !== 'tagcloud') {
+    return jsonForScript({ '@context': 'https://schema.org', '@graph': [{ '@type': 'BreadcrumbList', itemListElement: [] }, { '@type': 'WebPage', license: LICENSE }] });
+  }
   return jsonForScript({
     '@context': 'https://schema.org',
     '@graph': [
@@ -66,13 +76,34 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
             Skip to main content
           </a>
         </div>
-        <div id="page" role="main" data-path={JSON.stringify(page.node.pathArray.map(String))}>
-          <Layout page={page} />
-        </div>
+        {page.module ? (
+          <ModuleBody page={page} />
+        ) : (
+          <div id="page" role="main" data-path={JSON.stringify(page.node.pathArray.map(String))}>
+            <Layout page={page} />
+          </div>
+        )}
         <CookieControl policyHref={page.cookiePolicyHref} />
         <script type="application/json" id="exp-react-data" dangerouslySetInnerHTML={{ __html: jsonForScript({ doc, page }) }} />
         {doc.clientScript && <script type="module" src={doc.clientScript}></script>}
       </body>
     </html>
+  );
+}
+
+/** media's pagelayout around a module's page (no layout): the header, the page, the footer inside #page. */
+function ModuleBody({ page }: { page: PageData }): ReactElement {
+  return (
+    <>
+      <Header page={page} />
+      <div id="page" role="main">
+        <div id="main" className="main-content-block">
+          {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
+          {page.module?.sitemap && <Sitemap page={page} map={page.module.sitemap} />}
+          {page.module?.tagCloud && <TagCloud cloud={page.module.tagCloud} />}
+        </div>
+        <Footer page={page} />
+      </div>
+    </>
   );
 }
