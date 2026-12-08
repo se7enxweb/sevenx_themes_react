@@ -35,7 +35,7 @@ einen Block enthält, den React nicht wie media zeichnen kann. Eine halb portier
 | Schlüssel | Wirkung |
 |---|---|
 | `enabledTypes` | die Klassen, die React rendert; jede andere geht an PHP (`switched off: <class>`). Fehlt der Schlüssel: jede Klasse, die der Dienst kann. |
-| `enabledModules` | Modulseiten und Knotenansichten in React, mit Namen: `content/view/sitemap`, `content/view/tagcloud`, `content/search`, `user/forgotpassword`, `shop/cart`, `shop/basket`, `shop/wishlist` (ausgeliefert) sowie `user/login`, `user/edit`, `user/register` (brauchen `accountForms`) |
+| `enabledModules` | Modulseiten und Knotenansichten in React, mit Namen: `content/view/sitemap`, `content/view/tagcloud`, `content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`, `shop/basket`, `shop/wishlist` (ausgeliefert) sowie `user/edit` (in der ausgelieferten Datei aus) |
 | `holdAliases` | einzelne Adressen, die bei PHP bleiben, jeweils mit Begründung (`held back: <reason>`) |
 
 Eine ausgeschaltete Seite geht sofort an PHP, auch wenn der Seiten-Cache noch eine React-Kopie hat.

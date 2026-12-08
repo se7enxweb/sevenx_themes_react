@@ -40,8 +40,8 @@ curl -sI 'http://127.0.0.1:7390/react/recipes?page=2' | grep -i reason
 Module pages (`user/login`, `content/search`, `shop/...`) have no node, so `loadPage()` declines them
 (`no content at the address`). The ones the service draws itself are listed in `MODULE_PAGES` in `ssr/src/lib.ts`
 and switched on by name in `site.config.json` `enabledModules`: `content/view/sitemap`, `content/view/tagcloud`,
-`content/search`, `user/forgotpassword`, `shop/cart`, `shop/basket`, `shop/wishlist` in the shipped file, and
-`user/login`, `user/edit`, `user/register` when the kernel has `accountForms`. One left out goes to PHP at once
+`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`, `shop/basket`, `shop/wishlist`
+in the shipped file, and `user/edit` when switched on. One left out goes to PHP at once
 (`module switched off`). The edit form (`content/edit/...`) goes to PHP for every visitor, before any API call
 (`edit form`). An address that matches nothing gets media's 404 page, drawn by React with its status.
 

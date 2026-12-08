@@ -40,8 +40,8 @@ curl -sI 'http://127.0.0.1:7390/react/recipes?page=2' | grep -i reason
 Modulseiten (`user/login`, `content/search`, `shop/...`) haben keinen Knoten; `loadPage()` lehnt sie ab
 (`no content at the address`). Die, die der Dienst selbst zeichnet, stehen in `MODULE_PAGES` in `ssr/src/lib.ts` und
 werden in `site.config.json` unter `enabledModules` mit Namen eingeschaltet: `content/view/sitemap`,
-`content/view/tagcloud`, `content/search`, `user/forgotpassword`, `shop/cart`, `shop/basket`, `shop/wishlist` in der
-ausgelieferten Datei, und `user/login`, `user/edit`, `user/register`, wenn der Kernel `accountForms` hat. Eine
+`content/view/tagcloud`, `content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`,
+`shop/basket`, `shop/wishlist` in der ausgelieferten Datei, und `user/edit`, wenn eingeschaltet. Eine
 fehlende geht sofort an PHP (`module switched off`). Das Bearbeitungsformular (`content/edit/...`) geht für alle
 Besucher an PHP, vor jeder API-Anfrage (`edit form`). Eine Adresse, zu der nichts passt, bekommt die 404-Seite von
 media, von React mit ihrem Status gezeichnet.

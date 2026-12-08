@@ -36,11 +36,11 @@ Suchseite, das Formular „Passwort vergessen“, der Warenkorb, die Merkliste e
 404-Seite. Alles andere ist PHP media. Die Schalter sind `enabledTypes` und `enabledModules` in
 `ssr/site.config.json`. Die ganze Tabelle steht in [Annahmen und Grenzen](annahmen-und-grenzen.md).
 
-**Warum ist die Anmeldeseite nicht React?**
-Sie kann es sein: `user/login`, `user/edit` und `user/register` werden für eine Sitzung mit dem eigenen Cookie des
-Besuchers gezeichnet (Passkey-Challenge, Formular-Token und Kontoentwurf kommen vom Sitzungs-Endpunkt). In der
-ausgelieferten Datei sind sie aus, weil sie einen Kernel mit `accountForms` brauchen; sobald der eigene Kernel es hat, in
-`enabledModules` eintragen. Siehe [Formulare](formulare.md).
+**Ist die Anmeldeseite React?**
+Ja: `user/login` und `user/register` werden für eine Sitzung mit dem eigenen Cookie des Besuchers gezeichnet
+(Passkey-Challenge, Formular-Token und Kontoentwurf kommen vom Sitzungs-Endpunkt); sie brauchen einen Kernel mit
+`accountForms`. Das Profil (`user/edit`) ist in der ausgelieferten Datei aus, und jede Antwort nach dem Absenden ist
+die PHP-Seite. Siehe [Anmeldung und Sessions](anmeldung-und-sessions.md) und [Formulare](formulare.md).
 
 **Warum geht eine ganze Landing Page wegen eines Blocks an PHP?**
 Eine Seite wird entweder vollständig so gerendert wie bei media oder gar nicht. Ein Block, den React nicht kennt, lässt

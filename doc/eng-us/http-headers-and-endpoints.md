@@ -61,7 +61,7 @@ Velocity through their node engine. An error while rendering answers `503` with 
 | `media head unavailable: <why>` | media's page head could not be read within `EXP_SSR_HEAD_TIMEOUT_MS`, and there is no earlier one |
 | `contact form: <why>` | a contact form whose fields the API does not give (`Content.formFields`) |
 | `session basket: <why>`, `session wish list: <why>` | a basket with a shipping line, or no answer from the session end point |
-| `signed in`, `not signed in`, `no session yet`, `no account` ... | a page drawn for one session that this visitor gets from PHP (see [Auth and sessions](auth-and-sessions.md)) |
+| `signed in`, `not signed in`, `no session yet`, `no account`, `session end point <status>` ... | a page drawn for one session that this visitor gets from PHP (see [Auth and sessions](auth-and-sessions.md)) |
 | `vimeo or dailymotion video`, `no search.page`, `a hit ...` | a search page media draws with data the API does not give |
 | `error` | the render failed (API timeout, error) |
 

@@ -61,7 +61,7 @@ und Velocity über ihre Node-Anbindung. Ein Fehler beim Rendern antwortet mit `5
 | `media head unavailable: <Grund>` | der Seitenkopf von media ließ sich nicht in `EXP_SSR_HEAD_TIMEOUT_MS` lesen, und es gibt keinen früheren |
 | `contact form: <Grund>` | ein Kontaktformular, dessen Felder die API nicht liefert (`Content.formFields`) |
 | `session basket: <Grund>`, `session wish list: <Grund>` | ein Warenkorb mit Versandzeile oder keine Antwort des Sitzungs-Endpunkts |
-| `signed in`, `not signed in`, `no session yet`, `no account` ... | eine für eine Sitzung gezeichnete Seite, die dieser Besucher von PHP bekommt (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) |
+| `signed in`, `not signed in`, `no session yet`, `no account`, `session end point <status>` ... | eine für eine Sitzung gezeichnete Seite, die dieser Besucher von PHP bekommt (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) |
 | `vimeo or dailymotion video`, `no search.page`, `a hit ...` | eine Suchseite, die media mit Daten zeichnet, die die API nicht liefert |
 | `error` | das Rendern ist gescheitert (API-Timeout, Fehler) |
 

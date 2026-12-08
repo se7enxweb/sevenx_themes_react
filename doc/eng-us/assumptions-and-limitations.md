@@ -38,7 +38,8 @@ is only which pages React answers.
 | Forgotten password (`user/forgotpassword`) | React (switched on); PHP for a visitor with a session | `enabledModules` |
 | Basket (`shop/cart`, `shop/basket`), wish list (`shop/wishlist`) | React (switched on): media's empty basket without a session, the session's basket and a signed-in user's wish list drawn for one session | `enabledModules` |
 | 404 page of an address that matches nothing, or content that is not available | React, with media's error page and status | always |
-| `user/login`, `user/edit`, `user/register` | React when switched on (needs the API's `accountForms`); off in the shipped file | `enabledModules` |
+| Sign-in (`user/login`), registration (`user/register`) | React (switched on), per session, needs the API's `accountForms` (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
+| Profile (`user/edit`) | React when switched on; off in the shipped file | `enabledModules` |
 | The edit form (`content/edit`), tags pages, checkout and other shop pages, any other class | PHP | |
 | Any other page with view parameters (`(offset)/12`), or with a query string | PHP | |
 | A page whose layout has an unported block | PHP | `RENDERED_BLOCKS` |
@@ -73,9 +74,10 @@ pages are PHP.
 ## Search and user pages
 
 `content/search` is React when switched on, as media draws it, from the API's `search.page`; a visitor with a session
-gets PHP, since the hits follow the visitor's read rights. `user/forgotpassword` is React. `user/login`, `user/edit`
-and `user/register` are ready in the code but off in the shipped file: they need a kernel with `accountForms` and, for
-the sign-in page, the policy `graphql/query` for the Anonymous role. Every other `user/*` page is PHP.
+gets PHP, since the hits follow the visitor's read rights. `user/forgotpassword`, `user/login` and `user/register`
+are React; the last two need a kernel with `accountForms` and, for the sign-in page, the policy `graphql/query` for
+the Anonymous role. `user/edit` (the profile) is ready in the code but off in the shipped file (see
+[Auth and sessions](auth-and-sessions.md)). Every other `user/*` page is PHP.
 
 ## Editing
 

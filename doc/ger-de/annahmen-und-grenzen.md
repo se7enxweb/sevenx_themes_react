@@ -40,7 +40,8 @@ offen ist nur, welche Seiten React beantwortet.
 | Passwort vergessen (`user/forgotpassword`) | React (eingeschaltet); PHP für Besucher mit Session | `enabledModules` |
 | Warenkorb (`shop/cart`, `shop/basket`), Merkliste (`shop/wishlist`) | React (eingeschaltet): ohne Session der leere Warenkorb von media, der Warenkorb der Session und die Merkliste eines angemeldeten Benutzers für eine Sitzung gezeichnet | `enabledModules` |
 | 404-Seite einer Adresse, zu der nichts passt, oder eines nicht verfügbaren Inhalts | React, mit der Fehlerseite und dem Status von media | immer |
-| `user/login`, `user/edit`, `user/register` | React, wenn eingeschaltet (braucht `accountForms` der API); in der ausgelieferten Datei aus | `enabledModules` |
+| Anmeldung (`user/login`), Registrierung (`user/register`) | React (eingeschaltet), je Session, braucht `accountForms` der API (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
+| Profil (`user/edit`) | React, wenn eingeschaltet; in der ausgelieferten Datei aus | `enabledModules` |
 | Das Bearbeitungsformular (`content/edit`), Tag-Seiten, Kasse und andere Shop-Seiten, jede andere Klasse | PHP | |
 | Jede andere Seite mit View-Parametern (`(offset)/12`) oder mit Query-String | PHP | |
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
@@ -77,10 +78,10 @@ gezeichnet. Kasse und die anderen Shop-Seiten kommen von PHP.
 ## Suche und Benutzerseiten
 
 `content/search` ist React, wenn eingeschaltet, so wie media die Seite zeichnet, aus `search.page` der API; Besucher
-mit Session bekommen PHP, denn die Treffer folgen ihren Leserechten. `user/forgotpassword` ist React. `user/login`,
-`user/edit` und `user/register` sind im Code fertig, in der ausgelieferten Datei aber aus: Sie brauchen einen Kernel
-mit `accountForms` und für die Anmeldeseite die Richtlinie `graphql/query` für die Rolle Anonymous. Jede andere
-`user/*`-Seite kommt von PHP.
+mit Session bekommen PHP, denn die Treffer folgen ihren Leserechten. `user/forgotpassword`, `user/login` und
+`user/register` sind React; die beiden letzten brauchen einen Kernel mit `accountForms` und für die Anmeldeseite die
+Richtlinie `graphql/query` für die Rolle Anonymous. `user/edit` (das Profil) ist im Code fertig, in der ausgelieferten
+Datei aber aus (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)). Jede andere `user/*`-Seite kommt von PHP.
 
 ## Bearbeiten
 

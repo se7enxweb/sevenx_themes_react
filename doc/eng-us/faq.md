@@ -35,11 +35,11 @@ the forgotten password form, the basket, a signed-in user's wish list, and the 4
 The switches are `enabledTypes` and `enabledModules` in `ssr/site.config.json`. See
 [Assumptions and limitations](assumptions-and-limitations.md) for the full table.
 
-**Why is the login page not React?**
-It can be: `user/login`, `user/edit` and `user/register` are drawn for one session with the visitor's own cookie
-(the passkey challenge, the form token and the draft account come from the session end point). They are off in the
-shipped file because they need a kernel with `accountForms`; add them to `enabledModules` once yours has it. See
-[Forms](forms.md).
+**Is the login page React?**
+Yes: `user/login` and `user/register` are drawn for one session with the visitor's own cookie (the passkey
+challenge, the form token and the draft account come from the session end point); they need a kernel with
+`accountForms`. The profile (`user/edit`) is off in the shipped file, and every answer after a post is the PHP page.
+See [Auth and sessions](auth-and-sessions.md) and [Forms](forms.md).
 
 **Why does a whole landing page go to PHP because of one block?**
 A page is rendered either completely as media renders it or not at all. A block React does not know declines the page.

@@ -81,9 +81,10 @@ Read at run time and read again when the file's modification time changes: no re
 The file this version ships switches on these classes in `enabledTypes`: `ng_frontpage`, `ng_landing_page`,
 `ng_topic`, `ng_article`, `ng_blog_post`, `ng_news`, `ng_category`, `ng_recipe`, `ng_gallery`, `ng_person`,
 `ng_video`, `ng_contact_form`; and these pages in `enabledModules`: `content/view/sitemap`, `content/view/tagcloud`,
-`content/search`, `user/forgotpassword`, `shop/cart`, `shop/basket`, `shop/wishlist`. The session pages `user/login`,
-`user/edit` and `user/register` are ready in the code but not switched on: they need a kernel with `accountForms`.
-`holdAliases` is empty. The 404 page of an address that matches nothing needs no switch.
+`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`, `shop/basket`, `shop/wishlist`.
+`user/login` and `user/register` need a kernel with `accountForms`. `user/edit` (the profile) is ready in the code
+but left out: for a signed-in session the kernel's form token check refuses the session end point's read
+(`session end point 403`), so every profile would fall back to PHP anyway. `holdAliases` is empty. The 404 page of an address that matches nothing needs no switch.
 
 ```bash
 ./console exp:react:config --siteaccess=react --dry-run     # print the JSON

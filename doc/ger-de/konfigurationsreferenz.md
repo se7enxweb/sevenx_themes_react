@@ -81,9 +81,10 @@ Wird zur Laufzeit gelesen und neu gelesen, sobald sich das Änderungsdatum der D
 Die Datei dieser Version schaltet in `enabledTypes` diese Klassen ein: `ng_frontpage`, `ng_landing_page`, `ng_topic`,
 `ng_article`, `ng_blog_post`, `ng_news`, `ng_category`, `ng_recipe`, `ng_gallery`, `ng_person`, `ng_video`,
 `ng_contact_form`; und in `enabledModules` diese Seiten: `content/view/sitemap`, `content/view/tagcloud`,
-`content/search`, `user/forgotpassword`, `shop/cart`, `shop/basket`, `shop/wishlist`. Die Sitzungsseiten
-`user/login`, `user/edit` und `user/register` sind im Code fertig, aber nicht eingeschaltet: Sie brauchen einen Kernel
-mit `accountForms`. `holdAliases` ist leer. Die 404-Seite einer Adresse, zu der nichts passt, braucht keinen Schalter.
+`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`, `shop/basket`, `shop/wishlist`.
+`user/login` und `user/register` brauchen einen Kernel mit `accountForms`. `user/edit` (das Profil) ist im Code
+fertig, bleibt aber draußen: Für eine angemeldete Session lehnt die Formular-Token-Prüfung des Kernels die Abfrage des
+Sitzungs-Endpunkts ab (`session end point 403`), jedes Profil fiele also ohnehin an PHP. `holdAliases` ist leer. Die 404-Seite einer Adresse, zu der nichts passt, braucht keinen Schalter.
 
 ```bash
 ./console exp:react:config --siteaccess=react --dry-run     # JSON ausgeben

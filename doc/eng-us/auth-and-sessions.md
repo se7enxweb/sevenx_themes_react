@@ -23,8 +23,9 @@ repository or the browser bundle.
 
 ## Signed-in visitors
 
-The kernel signs people in (the sign-in page is PHP's unless `user/login` is switched on, and every post goes to the
-kernel). After that, the browser sends the session cookie with every request:
+The kernel signs people in. React draws its sign-in form (`user/login`), but the form posts to the kernel exactly as
+media's does, and every answer after the submit (a wrong password, the second sign-in step, the redirect) is the PHP
+page. After that, the browser sends the session cookie with every request:
 
 - **Content pages** are still served by React, from the same cache, but marked `Cache-Control: private, no-store`
   so no shared cache keeps the copy.
@@ -32,12 +33,33 @@ kernel). After that, the browser sends the session cookie with every request:
   (`X-Exp-SSR-Reason: session form`): the form carries the session's form token, and the hits follow the visitor's
   read rights.
 - **Pages drawn for one session** (`SESSION_KINDS` in `ssr/src/lib.ts`): the basket, a signed-in user's wish list,
-  and, when switched on, `user/login`, `user/edit` and `user/register`. `renderSession()` in `ssr/src/server.ts` reads
+  `user/login`, `user/register` and, when switched on, `user/edit`. `renderSession()` in `ssr/src/server.ts` reads
   them from `<prefix>/graphql/query` **with the visitor's own cookie** (the call carries the service's own-request
   signature), writes the session's form token into every POST form, passes the kernel's `Set-Cookie` on, and answers
   `private, no-store`, never cached. A visitor the page does not fit (a signed-in visitor on the sign-in page, a
   visitor who is not signed in on the profile or wish list) gets PHP (`signed in`, `not signed in`, `no session yet`).
 - `hasSession()` in `ssr/src/lib.ts` decides: a cookie named `eZSESSID...` or `is_logged_in`.
+
+## Sign-in, registration and profile pages
+
+`user/login`, `user/register` and `user/edit` are drawn for one session (`SESSION_KINDS` in `ssr/src/lib.ts`), when
+`enabledModules` names them. `renderSession()` in `ssr/src/server.ts` asks the kernel's session end point
+(`accountForms`, a POST to `<prefix>/graphql/query`) with the visitor's own cookie, so the page carries that
+session's form token, passkey challenge and draft account, and passes the kernel's `Set-Cookie` on to the browser.
+These pages are never cached (`Cache-Control: private, no-store`, `X-Exp-SSR-Cache: BYPASS`).
+
+| Page | React draws it for | PHP draws it for (`X-Exp-SSR-Reason`) |
+|---|---|---|
+| `user/login` | a visitor who is not signed in, with or without a session | a signed-in visitor (`signed in`) |
+| `user/register` | a visitor with a session who is not signed in | no session yet (`no session yet`: PHP's cookie check runs first), a signed-in visitor (`signed in`) |
+| `user/edit` | a signed-in visitor (the profile without a user id in the address), when switched on | a visitor who is not signed in (`not signed in`), `user/edit/<id>`, and every visitor while it is off |
+
+Every form posts to the kernel with media's field names. The request shield, the form token and the second sign-in
+step (two-factor authentication on the web form only) all stay the kernel's: React never answers a POST.
+
+`user/edit` ships switched off: for a signed-in session the kernel's form token check (ezformtoken) refuses the
+session end point's POST without the session's token (`X-Exp-SSR-Reason: session end point 403`), so every profile
+would fall back to PHP anyway. Switch it on once the kernel answers that read for a signed-in session.
 
 ## Editors
 
@@ -55,8 +77,8 @@ Nothing on the page holds a key; the kernel checks every write against the edito
 
 Cached pages hold none: no "Hello, name", no basket count. Personal content appears only on the pages drawn for one
 session (above): the session's basket, the wish list, and the profile with the header's signed-in user menu
-(`page.account`). The header's user menu links to `user/login`, `user/register` and the basket page; the basket is
-React, the two user pages are React only when switched on.
+(`page.account`). The header's user menu links to `user/login`, `user/register` and the basket page; all three are
+drawn per session (see above) and never cached.
 
 ## In your fork
 
