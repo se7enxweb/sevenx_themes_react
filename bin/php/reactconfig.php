@@ -58,10 +58,11 @@ $config = array(
     'footerNotice' => ezpI18n::tr( 'design/media/pagelayout', 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.' ),
 );
 $file = $options['file'] ?: __DIR__ . '/../../ssr/site.config.json';
-// keys the settings do not produce (holdAliases) are kept from the file as it is
+// keys the settings do not produce (holdAliases, enabledTypes) are kept from the file as it is
 $current = is_file( $file ) ? json_decode( (string)file_get_contents( $file ), true ) : null;
-if ( is_array( $current ) && isset( $current['holdAliases'] ) && is_array( $current['holdAliases'] ) )
-    $config['holdAliases'] = $current['holdAliases'];
+foreach ( array( 'holdAliases', 'enabledTypes' ) as $kept )
+    if ( is_array( $current ) && isset( $current[$kept] ) && is_array( $current[$kept] ) )
+        $config[$kept] = $current[$kept];
 $json = json_encode( $config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";
 if ( $options['dry-run'] )
 {

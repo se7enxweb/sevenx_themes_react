@@ -59,5 +59,14 @@
   "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React",
   "holdAliases": {
     "video": "its manual collection shows all items until the kernel keeps the stored limit (PR 473)"
-  }
+  },
+  "enabledTypes": [
+    "ng_frontpage",
+    "ng_article",
+    "ng_blog_post",
+    "ng_category",
+    "ng_recipe",
+    "ng_landing_page",
+    "ng_topic"
+  ]
 }
