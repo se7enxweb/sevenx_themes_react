@@ -119,6 +119,8 @@ export interface PageData {
   social: { facebook: string | null; twitter: string | null; instagram: string | null; linkedin: string | null };
   cookiePolicyHref: string;
   footerNotice: string;
+  /** The basket page's view name (/shop/<name>), from shop.ini [BasketSettings] BasketViewName. */
+  basketViewName: string;
   /** A page of a module (lib.ts moduleRoute, nodeViewRoute), drawn without a layout; null for content. */
   module: { kind: 'forgotpassword' | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData } | null;
 }
@@ -140,8 +142,6 @@ export interface TagCloudData {
   nodeId: number;
   name: string;
   tags: { keyword: string; href: string; count: number; fontSize: number }[];
-  /** The basket page's view name (/shop/<name>), from shop.ini [BasketSettings] BasketViewName. */
-  basketViewName: string;
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */
