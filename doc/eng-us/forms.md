@@ -19,6 +19,9 @@ forms that work without JavaScript.
 | Form | Where | Posts to |
 |---|---|---|
 | Forgotten password (empty form) | `ssr/src/module/ForgotPassword.tsx`, switched on by `enabledModules` `user/forgotpassword` | `<prefix>/user/forgotpassword` |
+| Sign-in (`loginform`) | `ssr/src/module/Login.tsx`, `enabledModules` `user/login` | `<prefix>/user/login` |
+| Registration (`Register`, the session's draft account) | `ssr/src/module/Register.tsx`, `enabledModules` `user/register` | `<prefix>/user/register` |
+| Profile (`Edit`) | `ssr/src/module/Profile.tsx`, `enabledModules` `user/edit` | `<prefix>/user/edit/<id>` |
 | Site search box in the header | `SearchBox` in `ssr/src/pagelayout/Header.tsx` | `<prefix>/content/search` |
 
 The forgotten password form, as React writes it:
@@ -39,13 +42,14 @@ unknown address) is the PHP page.
 
 | Page | Why |
 |---|---|
-| `user/login` | each display issues a new passkey challenge; the redirect address and social sign-in come from the session |
-| `user/register` | the fields are the attributes of the session's draft account (`ContentObjectAttribute_*_<id>`) |
 | `content/search` results | view parameters, class ids, class groups and sort orders the API does not give |
 | contact forms (`ng_contact_form`) | inputs are named after content attribute ids, which the API does not give |
 
-A visitor who already has a session (cookie `eZSESSID...` or `is_logged_in`) gets even the switched-on module pages
-from PHP (`X-Exp-SSR-Reason: session form`), because only PHP can write the session's form token.
+A visitor who already has a session (cookie `eZSESSID...` or `is_logged_in`) gets the switched-on module pages from
+PHP (`X-Exp-SSR-Reason: session form`), because only PHP can write the session's form token. Sign-in, registration
+and profile are drawn per session instead: they read the token, the passkey challenge and the draft account from the
+kernel's session end point with the visitor's cookie (see [Auth and sessions](auth-and-sessions.md)). Error answers
+(empty fields, a wrong password, mismatching passwords, an invalid e-mail address) are PHP pages, the same as media's.
 
 ## Adding a form in your fork
 
