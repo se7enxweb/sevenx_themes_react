@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
 import { ItemView } from '../content/views.js';
-import { blockClassName, buttonClass, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
+import { blockClassName, buttonClass, layoutTitle, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
 import { Header } from '../pagelayout/Header.js';
 import type { BlockData, PageData, ZoneData } from '../types.js';
@@ -53,6 +53,8 @@ function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement 
   if (name === 'header') return <Header page={ctx.page} />;
   if (name === 'footer') return <Footer page={ctx.page} />;
   if (name === 'breadcrumb') return <Breadcrumb page={ctx.page} />;
+  // content/parts/topic_header.tpl, which media maps the topic layout's page header to
+  if (name === 'page_header' || name === 'topic_header') return ctx.page.node.classIdentifier === 'ng_topic' ? <TopicHeader page={ctx.page} /> : null;
   // the parts of a full view that a layout places one by one (explayouts/tpl_block/<name>.tpl)
   const full = ctx.page.full;
   if (!full) return null;
@@ -63,9 +65,31 @@ function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement 
   return null;
 }
 
+/** content/parts/topic_header.tpl: the topic's name, centered, and its full intro. */
+function TopicHeader({ page }: { page: PageData }): ReactElement {
+  return (
+    <header className="full-page-header no-breadcrumbs text-center">
+      <div className="container">
+        <h1 className="full-page-title">
+          <span className="exp_string-field">{page.node.name}</span>
+        </h1>
+        {page.node.introHtml && (
+          <div className="full-page-header-text">
+            <div className="row">
+              <div className="container container-narrow">
+                <div className="exp_richtext-field" dangerouslySetInnerHTML={{ __html: page.node.introHtml }} />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
 /** block/title/*.tpl: the heading level of the tag parameter (h2 by default), the optional icon, an optional link. */
 function Title({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
-  const title = param(block.parameters, 'title');
+  const title = layoutTitle(param(block.parameters, 'title'), ctx.page.node.name);
   // data.ts resolves the link (a node by reference, a URL, an address) into link:href
   const link = param(block.parameters, 'link:href');
   const Tag = (/^h[1-6]$/.test(param(block.parameters, 'tag')) ? param(block.parameters, 'tag') : 'h2') as 'h1';
@@ -84,8 +108,8 @@ function Title({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
 }
 
 /** block/button.tpl: a link with the style's class, or the text alone without a link (data.ts resolves link:href). */
-function Button({ block }: { block: BlockData }): ReactElement | null {
-  const text = param(block.parameters, 'text') || param(block.parameters, 'label');
+function Button({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | null {
+  const text = layoutTitle(param(block.parameters, 'text') || param(block.parameters, 'label'), ctx.page.node.name);
   const href = param(block.parameters, 'link:href');
   const className = buttonClass(param(block.parameters, 'style'));
   if (text === '') return null;
@@ -278,7 +302,7 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'two_columns':
       return <TwoColumns block={block} ctx={ctx} />;
     case 'button':
-      return <Button block={block} />;
+      return <Button block={block} ctx={ctx} />;
     case 'rich_text':
       return <div dangerouslySetInnerHTML={{ __html: param(block.parameters, 'content') }} />;
     case 'full_view':
