@@ -103,7 +103,8 @@
     "shop/cart",
     "shop/basket",
     "shop/wishlist",
-    "content/search"
+    "content/search",
+    "content/edit"
   ],
   "basketViewName": "cart"
 }
