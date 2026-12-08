@@ -4,7 +4,6 @@
  * minutes, so react_media links exactly the files media links, unchanged. P1 replaces this with an API operation.
  */
 
-import { ownRequestSignature } from './selfsign.js';
 import { stripOrigin } from './lib.js';
 
 export interface ThemeAssets {
@@ -31,12 +30,13 @@ export function extractThemeAssets(html: string, origin: string): ThemeAssets {
   return { stylesheets, headScripts };
 }
 
-export async function themeAssets(siteUrl: string, prefix: string, siteaccessHost: string | null, fetchImpl: typeof fetch = fetch): Promise<ThemeAssets> {
+export async function themeAssets(siteUrl: string, prefix: string, siteaccessHost: string | null, fetchImpl: typeof fetch = fetch, sign?: (url: string, method: string) => string | null): Promise<ThemeAssets> {
   if (cached && Date.now() - cached.at < TTL_MS) return cached.assets;
   const headers: Record<string, string> = { 'X-Exp-SSR': 'off', 'User-Agent': 'exp-react-ssr' };
   if (siteaccessHost) headers['Host'] = siteaccessHost;
-  // the service's own request: signed, so the request shield's checks for visitors leave it alone
-  const sig = ownRequestSignature(`${siteUrl}${prefix}/`, 'GET');
+  // the service's own request: signed (server.ts hands in the signer; this module also runs in the browser bundle,
+  // so it imports nothing of Node), so the request shield's checks for visitors leave it alone
+  const sig = sign ? sign(`${siteUrl}${prefix}/`, 'GET') : null;
   if (sig) headers['X-Exp-Self'] = sig;
   const res = await fetchImpl(`${siteUrl}${prefix}/`, { headers, signal: AbortSignal.timeout(8000) });
   const assets = extractThemeAssets(await res.text(), siteUrl);

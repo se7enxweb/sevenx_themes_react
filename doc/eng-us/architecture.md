@@ -31,6 +31,58 @@ One component per media template, with media's class names and markup:
 | `content/views/<view>/<class>.tpl` (item views) | `src/content/views.tsx` |
 | `node/view/full/full_<class>.tpl` | `src/content/full.tsx` (`FULL_VIEWS`) |
 | `full_ng_contact_form.tpl`, `content/views/payload/ng_contact_form.tpl`, `content/datatype/collect/*.tpl` | `src/content/ContactForm.tsx`: posts to the kernel's `content/action` with media's field names (ids from the API's `Content.formFields`), by `fetch()` like media's embed form script, a normal post when the request shield asks for its browser check, and without JavaScript |
+| `user/forgotpassword.tpl` (the empty form) | `src/module/ForgotPassword.tsx` (`moduleRoute()` in `src/lib.ts`) |
+| `node/view/sitemap.tpl`, `node/view/tagcloud.tpl` | `src/module/Sitemap.tsx`, `src/module/TagCloud.tsx` (`nodeViewRoute()` in `src/lib.ts`) |
+| `user/login.tpl` (the empty form, with `user/parts/passkey_login.tpl`) | `src/module/Login.tsx` (drawn for one session) |
+| `user/edit.tpl` (the profile) | `src/module/Profile.tsx` (drawn for one session) |
+| `user/register.tpl` (with media's `ezstring`, `ezuser` edit templates and `mailpreferences/parts/signup.tpl`) | `src/module/Register.tsx` (drawn for one session) |
+| `pagelayout/header/user_menu.tpl` (signed in) | `src/pagelayout/Header.tsx` (`page.account`) |
+
+## Pages of modules
+
+A module's page has no content node, so `loadPage()` declines it. `moduleRoute()` lists the few that react_media
+draws itself, by their exact address (no view parameters, no query string); `loadModulePage()` reads only what is
+around them (menus, footer links, site info) and `Document` draws them with media's pagelayout, without a layout.
+Their forms post to the kernel with media's action, field names and buttons, so they work without JavaScript and
+every answer is the PHP page. A visitor with a session cookie gets them from PHP, whose forms then carry the
+session's form token. Two of them are drawn for one session instead (below).
+
+Each module page and node view is switched on by name in `site.config.json`, `enabledModules` (kept by
+`exp:react:config`), one by one as it passes parity: `content/view/sitemap`, `content/view/tagcloud` (needs the
+kernel's `tagCloud`), `user/forgotpassword`, `shop/basket`. A page left out goes to PHP at once, even when the page
+cache still has a copy of it.
+
+### Pages drawn for one session
+
+`user/login`, `user/edit` and `user/register` depend on the visitor's session, so they are drawn on every request and never kept
+(`SESSION_KINDS` in `src/lib.ts`, `renderSession()` in `src/server.ts`). `loadSessionForms()` posts the kernel's
+`accountForms` query to the session end point (`<prefix>/graphql/query`) **with the visitor's own cookie**, so the
+kernel session stays the only truth:
+
+- `user/login` (a visitor who is not signed in): the passkey challenge is issued into the visitor's session, and the
+  kernel's `Set-Cookie` is passed on to the browser, which then signs in with the passkey against that session.
+  "Remember me" and "Sign Up" follow the kernel's answer. A signed-in visitor gets the PHP page.
+- `user/edit` (a signed-in visitor): the account facts, the links the profile offers, the header's signed-in user
+  menu (`page.account`), and the session's form token in every POST form and in the head, as ezformtoken writes
+  them. A visitor who is not signed in gets the PHP page, which sends to the sign-in page.
+- `user/register` (a visitor with the kernel's session cookie who is not signed in): the attributes of the draft
+  account the session keeps (`RegisterUserID`, made by the kernel as its view does), the optional e-mail and the
+  buttons; the form posts to `user/register`, whose view finds its own draft. A first visit without the session
+  cookie gets PHP's cookie check (the redirect to `user/register/2`).
+- The answers are `Cache-Control: private, no-store`; a refusal of the session end point leaves the page to PHP.
+- Every form posts to the kernel. A second sign-in step (two-factor) and every answer after a post stay on PHP pages.
+- Social sign-in buttons are not drawn: with `[SocialLogin]` providers enabled, compare the page before using it.
+- Switched on by name like the others (`user/login`, `user/edit`, `user/register` in `enabledModules`). It needs Exponential with
+  `accountForms` (GraphQL "Account forms") and, for the sign-in page, the policy
+  `graphql/query` for the Anonymous role in the siteaccess.
+
+### Pages that stay with PHP
+
+Only forms that need nothing from a session or data the API does not give are drawn otherwise. These stay with PHP:
+
+| Page | Why |
+|---|---|
+| `content/search` | the search is view parameters; the type filter needs class ids, class groups and their order, and the sort orders, none of which the API gives; the API's results are best match first, media's newest first |
 
 To port a page type: add its fields to the query in `src/data.ts`, its component to `FULL_VIEWS`, run
 `npm run build`, compare with `exp:react:parity`, then deploy.

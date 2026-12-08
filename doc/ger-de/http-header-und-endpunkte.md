@@ -1,0 +1,105 @@
+# HTTP-Header und Endpunkte
+
+> Stufe: Fortgeschritten · [Alle Leitfäden](index.md)
+
+Was der SSR-Dienst aus einer Anfrage liest, was er antwortet und welche wenigen Adressen er außer Seiten bedient.
+Nützlich für die Konfiguration des Webservers davor, für die Fehlersuche mit `curl` und für das Monitoring.
+
+## Request-Header, die der Dienst liest
+
+| Header | Wirkung |
+|---|---|
+| `X-Exp-SSR: off` | wird immer abgelehnt, der Frontserver liefert also PHP media (genutzt von der Paritätsprüfung und beim Lesen des Theme-Kopfs) |
+| `Cookie` | `eZSESSID...` oder `is_logged_in` bedeutet eine Session: Antworten werden `private, no-store`, Modulseiten gehen an PHP |
+| `X-Request-Id` | wird als Request-ID in Antwort und Log übernommen; sonst wird eine zufällige erzeugt |
+
+Außerdem lehnt der Dienst jede Methode außer `GET`/`HEAD` ab, jeden Query-String, jede Adresse außerhalb des Präfixes
+und jede Adresse mit View-Parametern wie `(offset)/12`.
+
+## Eine gerenderte Seite
+
+```bash
+curl -sI http://127.0.0.1:7390/react/recipes
+```
+
+| Header | Wert |
+|---|---|
+| Status | `200` (oder `302` für eine Seite, die media weiterleitet, etwa eine Autorenseite) |
+| `X-Exp-Render` | `react-ssr` |
+| `X-Exp-SSR-Cache` | `HIT` (frische Kopie), `STALE` (alte Kopie, eine Erneuerung läuft), `MISS` (eben gerendert) |
+| `X-Exponential-Cache-Tags` | die Cache-Tags der API von allem, was die Seite zeigt, durch Leerzeichen getrennt |
+| `X-Request-Id` | die Request-ID, auch in der Logzeile |
+| `Cache-Control` | `public, max-age=60` anonym, `private, no-store` mit Session (`max-age=300` bei Weiterleitungen) |
+| `Content-Language` | die Sprache des Siteaccess, z. B. `en-US` |
+
+## Eine abgelehnte Seite
+
+```text
+HTTP/1.1 501 Not Implemented
+X-Exp-SSR: pass
+X-Accel-Redirect: @exp_ssr_php
+X-Exp-SSR-Reason: not ported: ng_video
+Cache-Control: no-store
+```
+
+Der Frontserver macht daraus die PHP-Seite: nginx über `X-Accel-Redirect` zur benannten Location `@exp_ssr_php`, vcc
+und Velocity über ihre Node-Anbindung. Ein Fehler beim Rendern antwortet mit `503`, denselben Headern und dem Grund
+`error`. Gründe, die vorkommen:
+
+| Grund | Bedeutung |
+|---|---|
+| `method`, `off`, `query`, `outside prefix`, `view parameters` | die Anfrage selbst gehört PHP |
+| `module switched off`, `session form` | eine Modulseite, die nicht in `enabledModules` steht, oder Besucher mit Session |
+| `switched off: <class>`, `held back: <reason>` | `enabledTypes` oder `holdAliases` in `site.config.json` |
+| `not ported: <class>` | keine Komponente für die Klasse |
+| `no content at the address`, `no layout for the page` | die API fand keinen Knoten oder kein Layout |
+| `block not ported: <definition>[/<view type>]`, `full view not ported` | das Layout hat einen Block, den React nicht zeichnet |
+| `empty dynamic collection`, `paged collection without total` | die API kann eine Collection nicht so beantworten, wie media sie zeigt |
+| `error` | das Rendern ist gescheitert (API-Timeout, Fehler) |
+
+Die PHP-Antwort ist mit `X-Exp-Render: php-fallback` gekennzeichnet (siehe
+[Umschalten und vergleichen](umschalten-und-vergleichen.md)).
+
+## Endpunkte des Dienstes
+
+| Methode und Pfad | Wirkung |
+|---|---|
+| `GET /_ssr/health` (auch `<prefix>/_ssr/health`) | JSON: `status`, `version`, `siteaccess`, `prefix`, `client` (Browser-Paket vorhanden), `cached` (Seiten), `apiCache` (Speicher, TTL, Einträge, hits, misses, bypassed, stored, storeErrors), `webhook`, `rendered`, `passed`, `errors`, `started` |
+| `POST /_ssr/purge` | Body `{"tags":["c312"]}`; `{}` leert alles; Antwort `{"purged":n,"answers":m}` |
+| `POST /_ssr/webhook` (auch unter dem Präfix) | der signierte Webhook des Kernels; `404` ohne `EXP_SSR_WEBHOOK_SECRET`, `401` bei falscher Signatur, `204` wenn verarbeitet, `500` wenn das Leeren scheiterte (Exponential stellt erneut zu) |
+| `GET <prefix>/_ssr/assets/*` | das Browser-Paket, `Cache-Control: public, max-age=31536000, immutable` |
+
+```bash
+curl -s http://127.0.0.1:7390/_ssr/health
+curl -s -X POST http://127.0.0.1:7390/_ssr/purge -d '{"tags":["ez-all"]}'
+```
+
+Der Dienst lauscht auf Loopback, `/_ssr/purge` ist also nur vom Host aus erreichbar. Er wird nur unter `/_ssr/purge`
+bedient (nicht unter dem Präfix); nie vom öffentlichen Frontserver aus routen.
+
+## Header der eigenen ausgehenden Aufrufe
+
+| Header | Wann |
+|---|---|
+| `X-Siteaccess` | jede API-Anfrage (gesetzt von `@exponentialcms/client`) |
+| `X-Exp-Self` | jeder serverseitige Aufruf, wenn die Schlüsseldatei des Request Shield existiert |
+| der API-Key (`apiKey()` von `@exponentialcms/client`) | API-Anfragen, wenn `EXP_SSR_API_KEY` gesetzt ist |
+| `X-Exp-SSR: off`, `User-Agent: exp-react-ssr` | das Lesen des Seitenkopfs von media (Stylesheets), alle fünf Minuten |
+
+## Das Log
+
+Eine JSON-Zeile je Anfrage, zum Beispiel:
+
+```json
+{"time":"2026-12-08T10:00:00.000Z","rid":"9f2c1a7b3d4e5f60","path":"/react/recipes","status":200,"ms":12,"cache":"HIT"}
+```
+
+Weitere Ereignisse: `listening`, `warm`, `purge`, `webhook`, `render-failed`, `stopping`. Abgelehnte Anfragen loggen
+`"status":501,"pass":"<reason>"`.
+
+## Siehe auch
+
+- [Konfigurationsreferenz](konfigurationsreferenz.md)
+- [SSR debuggen](ssr-debuggen.md)
+- [Cache und Leeren](cache-und-leeren.md)
+- [Sicherheit](sicherheit.md)

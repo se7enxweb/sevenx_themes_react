@@ -84,6 +84,8 @@ export interface FullData {
   /** The page's absolute address, for the share buttons. */
   shareUrl: string;
   /** ng_recipe: the nutrition box (content/parts/full_recipe_info.tpl); null fields are empty. */
+  /** content/parts/main_topic.tpl: a sponsored item's disclosure, shown instead of its main topic. */
+  sponsored?: string | null;
   recipe: { calories: number | null; fat: number | null; carbs: number | null; protein: number | null; preparationTime: number | null } | null;
   /** ng_gallery: the slides of its swiper (image children, i1320). */
   gallery: { src: string; alt: string }[];
@@ -143,6 +145,8 @@ export interface PageData {
   layoutType: string;
   /** layout.tpl's hidden page description: the first of description, teaser_intro and intro that has content. */
   descriptionHtml: string | null;
+  /** pagelayout/head/meta.tpl: the meta description's source, the first of teaser_intro, intro, description. */
+  metaIntroHtml?: string | null;
   /** Site root first, the page last (no link). Empty on the site root. */
   breadcrumb: Person[];
   full: FullData | null;
@@ -153,15 +157,108 @@ export interface PageData {
   social: { facebook: string | null; twitter: string | null; instagram: string | null; linkedin: string | null };
   cookiePolicyHref: string;
   footerNotice: string;
+  /** The basket page's view name (/shop/<name>), from shop.ini [BasketSettings] BasketViewName. */
+  basketViewName: string;
+  /** A page of a module (lib.ts moduleRoute, nodeViewRoute), drawn without a layout; null for content. */
+  module: { kind: ModuleKind | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData } | null;
+  /**
+   * The signed-in user of a page drawn for one session (user/edit): the header's user menu and the form token
+   * ezformtoken writes into every POST form of the page. Absent or null on every page drawn for anyone.
+   */
+  account?: AccountChrome | null;
+  /** The sign-in form of user/login, for the session it was drawn for (accountForms.login). */
+  login?: LoginForm | null;
+  /** The profile of user/edit (accountForms.profile). */
+  profile?: ProfileData | null;
+  /** The registration form of user/register (accountForms.register). */
+  register?: RegisterForm | null;
+}
+
+/** node/view/sitemap.tpl of media: the sections under a node, each with its first pages. */
+export interface SitemapData {
+  nodeId: number;
+  name: string;
+  parentNodeId: number;
+  /** The first page of sections (media's page_limit), in the node's own sorting. */
+  sections: { nodeId: number; name: string; href: string; pages: { name: string; href: string }[]; pageTotal: number }[];
+  sectionTotal: number;
+  pageLimit: number;
+  sectionLimit: number;
+}
+
+/** node/view/tagcloud.tpl of media: the tags of the content under a node (eztagscloud()). */
+export interface TagCloudData {
+  nodeId: number;
+  name: string;
+  tags: { keyword: string; href: string; count: number; fontSize: number }[];
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */
 export interface DocumentData {
   title: string;
   description: string;
+  /** og:description and twitter:description: always the site's description, as media's head writes them. */
+  siteDescription: string;
   canonical: string;
   siteUrl: string;
   stylesheets: string[];
   headScripts: string[];
   clientScript: string | null;
+}
+
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register';
+
+/** accountForms.profile.menu with the user's name and the session's form token. */
+export interface AccountChrome {
+  name: string;
+  contentId: number;
+  formToken: string | null;
+  formTokenField: string;
+  menu: { profile: boolean; edit: boolean; password: boolean; basket: boolean; adminHref: string | null };
+}
+
+/** accountForms.login: the sign-in form as a visitor first sees it. */
+export interface LoginForm {
+  passkeyOptions: string | null;
+  rememberMe: boolean;
+  canRegister: boolean;
+  socialLogin: boolean;
+}
+
+/** accountForms.profile: what user/edit.tpl of media shows. */
+export interface ProfileData {
+  id: number;
+  login: string;
+  email: string;
+  name: string;
+  /** The hidden RedirectIfDiscarded of the form: the page Cancel returns to; null for none. */
+  redirectIfDiscarded: string | null;
+  links: {
+    apiKeysCanCreate: boolean;
+    apiKeysTotal: number;
+    apiKeysActive: number;
+    twoFactorSetup: boolean;
+    twoFactorPresent: boolean;
+    twoFactorActive: boolean;
+    twoFactorMethod: string | null;
+    passkeys: boolean;
+    sessions: boolean;
+    security: boolean;
+    bookmarks: boolean;
+    drafts: boolean;
+    orders: boolean;
+    pendingList: boolean;
+    notifications: boolean;
+    shop: boolean;
+    basketCount: number;
+  };
+}
+
+/** accountForms.register: the registration form of the session, as user/register first draws it. */
+export interface RegisterForm {
+  attributes: { id: number; classAttributeId: number; identifier: string; name: string; dataType: string; classIdentifier: string }[];
+  errorMessage: string | null;
+  mailCategories: { identifier: string; name: string; description: string; doubleOptIn: boolean }[];
+  requireConfirmEmail: boolean;
+  socialLogin: boolean;
 }

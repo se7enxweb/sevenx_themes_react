@@ -8,6 +8,8 @@
  * EXP_SSR_API_CACHE_TTL. Purges: EXP_SSR_WEBHOOK_SECRET switches on the kernel's webhooks at POST /_ssr/webhook.
  */
 
+import { getSiteConfig } from './siteconfig.js';
+import { ownRequestSignature } from './selfsign.js';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFile, type WriteStream } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
@@ -16,11 +18,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadPage, makeClient, NotMine, Redirect } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { parseRequestPath, readConfig, redirectBody } from './lib.js';
+import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, SESSION_KINDS, type ModuleRoute } from './lib.js';
 import { themeAssets } from './theme.js';
-import type { DocumentData } from './types.js';
+import type { DocumentData, PageData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
 
 const VERSION = '0.0.1.0';
@@ -121,9 +123,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
   if (Object.keys(parsed.viewParameters).length > 0) return pass(res, rid, 'view parameters', url.pathname);
-  // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine).
+  // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine). The module pages of
+  // lib.ts moduleRoute(); a visitor with a session gets those from PHP, whose forms carry the session's form token.
   const t0 = performance.now();
-  const signedIn = /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(req.headers.cookie ?? '');
+  const signedIn = hasSession(req.headers.cookie ?? '');
+  if (moduleSwitchedOff(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'module switched off', url.pathname);
+  const route = moduleRoute(parsed.alias, getSiteConfig().enabledModules);
+  if (route && SESSION_KINDS.includes(route.kind)) return renderSession(req, res, rid, url.pathname, parsed.alias, route);
+  if (signedIn && route) return pass(res, rid, 'session form', url.pathname);
   try {
     // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
     // too, marked private; the editor then works in the browser with the visitor's own session.
@@ -189,12 +196,23 @@ const inflight = new Map<string, Promise<Entry>>();
 
 async function produce(alias: string): Promise<Entry> {
   try {
-    const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null)]);
+    const enabledModules = getSiteConfig().enabledModules;
+    const route = moduleRoute(alias, enabledModules);
+    const nodeView = route ? null : nodeViewRoute(alias, enabledModules);
+    const [loaded, theme] = await Promise.all([
+      route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias),
+      themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature),
+    ]);
+    const { page, cacheTags } = loaded;
+    // a node's view (sitemap, tag cloud) has the head of the node's own page: its title and canonical address
+    const pageAlias = 'nodeAlias' in loaded ? loaded.nodeAlias : alias;
     const doc: DocumentData = {
-      title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
-      description: 'An Exponential multisite installation',
-      // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix
-      canonical: `${config.siteUrl}/${alias}`,
+      title: pageAlias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
+      description: metaDescription(page.metaIntroHtml ?? null, getSiteConfig().siteDescription || 'An Exponential multisite installation'),
+      siteDescription: getSiteConfig().siteDescription || 'An Exponential multisite installation',
+      // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix (a module's page:
+      // the site's front page, as media's pagelayout writes it)
+      canonical: route ? `${config.siteUrl}/` : `${config.siteUrl}/${pageAlias}`,
       siteUrl: config.siteUrl,
       stylesheets: theme.stylesheets,
       headScripts: theme.headScripts,
@@ -206,6 +224,70 @@ async function produce(alias: string): Promise<Entry> {
     if (e instanceof NotMine) return { at: Date.now(), pass: e.message };
     if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
     throw e;
+  }
+}
+
+type Theme = Awaited<ReturnType<typeof themeAssets>>;
+
+/** A module's page drawn for one session, with the head produce() gives a module's page. */
+function renderDocument(alias: string, page: PageData, isModule: boolean, theme: Theme): string {
+  const siteDescription = getSiteConfig().siteDescription || 'An Exponential multisite installation';
+  const doc: DocumentData = {
+    title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
+    description: metaDescription(page.descriptionHtml, siteDescription),
+    siteDescription,
+    // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix (a module's page:
+    // the site's front page, as media's pagelayout writes it)
+    canonical: isModule ? `${config.siteUrl}/` : `${config.siteUrl}/${alias}`,
+    siteUrl: config.siteUrl,
+    stylesheets: theme.stylesheets,
+    headScripts: theme.headScripts,
+    clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
+  };
+  return `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
+}
+
+/**
+ * A page drawn for one session (lib.ts SESSION_KINDS: user/login, user/edit): what it shows comes from the session
+ * end point with the visitor's own cookie (a passkey challenge issued into the visitor's session, the session's form
+ * token, the account), so it is drawn on every request, never kept, and the kernel's Set-Cookie goes to the browser.
+ * The sign-in form of a signed-in visitor and the profile of a visitor who is not signed in stay with PHP (its form
+ * carries the token; it sends to the sign-in page). The forms post to the kernel; a second sign-in step stays there.
+ */
+async function renderSession(req: IncomingMessage, res: ServerResponse, rid: string, path: string, alias: string, route: ModuleRoute): Promise<void> {
+  const cookie = req.headers.cookie ?? '';
+  const signedIn = isSignedIn(cookie);
+  if (route.kind === 'login' && signedIn) return pass(res, rid, 'signed in', path);
+  if (route.kind === 'profile' && !signedIn) return pass(res, rid, 'not signed in', path);
+  // user/register checks first that the browser keeps cookies (a redirect to user/register/2): a visitor without the
+  // kernel's session cookie gets that from PHP, and the form from React once the session is there
+  if (route.kind === 'register' && signedIn) return pass(res, rid, 'signed in', path);
+  if (route.kind === 'register' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(cookie)) return pass(res, rid, 'no session yet', path);
+  const t0 = performance.now();
+  try {
+    const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
+    if (route.kind === 'login' && !forms.login) return pass(res, rid, 'no sign-in form', path);
+    if (route.kind === 'profile' && !forms.profile) return pass(res, rid, 'no profile', path);
+    if (route.kind === 'register' && !forms.register) return pass(res, rid, 'no registration form', path);
+    const html = renderDocument(alias, { ...page, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
+    stats.rendered++;
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Exp-Render': 'react-ssr',
+      'X-Exp-SSR-Cache': 'BYPASS',
+      'X-Request-Id': rid,
+      'Cache-Control': 'private, no-store',
+      'Content-Language': page.language,
+      ...(forms.setCookies.length > 0 ? { 'Set-Cookie': forms.setCookies } : {}),
+    });
+    res.end(req.method === 'HEAD' ? undefined : html);
+    line({ rid, path, status: 200, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
+  } catch (e) {
+    if (e instanceof NotMine) return pass(res, rid, e.message, path);
+    stats.errors++;
+    line({ rid, path, status: 503, error: e instanceof Error ? e.message : String(e) });
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'X-Exp-SSR': 'pass', 'X-Accel-Redirect': '@exp_ssr_php', 'X-Exp-SSR-Reason': 'error', 'X-Request-Id': rid, 'Cache-Control': 'no-store' });
+    res.end('error\n');
   }
 }
 
@@ -289,8 +371,8 @@ function purge(tags: string[]): number {
   const all = purgesAll(tags);
   for (const [alias, entry] of pageCache) {
     if (all || (entry.tags ?? []).some((t) => tags.includes(t))) {
+      // only marked: the bounded refresh (warmUp, two at a time) renders them again; never all at once
       entry.at = 0;
-      render(alias).catch(() => undefined);
       n++;
     }
   }
@@ -334,29 +416,42 @@ function linkedAliases(html: string): string[] {
 
 /**
  * Keeps the cache warm: the front page, then every address it links to (menus, lists, footer), two at a time; and
- * again every EXP_SSR_REWARM_SECONDS (240) for the addresses known by then, so visitors never wait for a render.
+ * again every EXP_SSR_REWARM_SECONDS (1800) for the addresses known by then, so visitors rarely wait for a render.
+ * Only pages without a copy or with an old one are rendered (a restart restores its copies and renders none of the
+ * fresh ones), and addresses of modules and system views (content/, user/, shop/ ...), which the service mostly hands
+ * to PHP, are not crawled: every render costs the API several requests.
  */
-const REWARM_MS = Number(process.env['EXP_SSR_REWARM_SECONDS'] ?? 240) * 1000;
+const REWARM_MS = Number(process.env['EXP_SSR_REWARM_SECONDS'] ?? 1800) * 1000;
+const NOT_CRAWLED = /^(content|tags|user|shop|notification|ezinfo|layout|search|explayouts_ui_api|graphql|api)(\/|$)/;
+/** The warm-up renders a page that has no copy, was purged (at 0), or is older than one re-warm period. */
+function needsRender(alias: string): boolean {
+  const e = pageCache.get(alias);
+  return !e || e.at === 0 || Date.now() - e.at >= REWARM_MS;
+}
 let warming = false;
 async function warmUp(): Promise<void> {
   if (warming) return;
   warming = true;
   const t0 = performance.now();
   try {
-    const front = await render('').catch(() => null);
-    const aliases = new Set<string>([...pageCache.keys(), ...(front?.html ? linkedAliases(front.html) : [])]);
+    const front = needsRender('') ? await render('').catch(() => null) : (pageCache.get('') ?? null);
+    const crawl = (a: string) => !NOT_CRAWLED.test(a);
+    const aliases = new Set<string>([...pageCache.keys(), ...(front?.html ? linkedAliases(front.html) : [])].filter(crawl));
     aliases.delete('');
     const queue = [...aliases];
+    let rendered = 0;
     const worker = async (): Promise<void> => {
       for (let a = queue.shift(); a !== undefined; a = queue.shift()) {
-        const e = await render(a).catch(() => null);
-        if (e?.html) for (const more of linkedAliases(e.html)) if (!aliases.has(more) && aliases.size < MAX_ENTRIES) { aliases.add(more); queue.push(more); }
+        const e = needsRender(a) ? (rendered++, await render(a).catch(() => null)) : (pageCache.get(a) ?? null);
+        if (e?.html) for (const more of linkedAliases(e.html)) if (crawl(more) && !aliases.has(more) && aliases.size < MAX_ENTRIES) { aliases.add(more); queue.push(more); }
       }
     };
     await Promise.all([worker(), worker()]);
-    line({ event: 'warm', pages: aliases.size + 1, cached: pageCache.size, ms: Math.round(performance.now() - t0) });
+    line({ event: 'warm', pages: aliases.size + 1, rendered, cached: pageCache.size, ms: Math.round(performance.now() - t0) });
   } finally {
     warming = false;
+    // a purge while this round ran: one more round for the pages it marked
+    if ([...pageCache.values()].some((e) => e.at === 0)) setTimeout(() => warmUp().catch(() => undefined), 5000).unref();
   }
 }
 setInterval(() => warmUp().catch(() => undefined), REWARM_MS).unref();

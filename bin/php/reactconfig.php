@@ -54,13 +54,15 @@ $config = array(
     'homeNodeId' => $home,
     'cookiePolicyNodeId' => (int)$get( $menu, 'SiteInfo', 'CookiePolicyID', 0 ),
     'privacyPolicyNodeId' => (int)$get( $menu, 'SiteInfo', 'PrivacyPolicyID', 0 ),
+    // shop.ini [BasketSettings] BasketViewName: the header's cart link goes to /shop/<name>
+    'basketViewName' => method_exists( 'eZBasket', 'viewName' ) ? eZBasket::viewName() : 'basket',
     // the footer line as the siteaccess translates it (react_media's translation names React)
     'footerNotice' => ezpI18n::tr( 'design/media/pagelayout', 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.' ),
 );
 $file = $options['file'] ?: __DIR__ . '/../../ssr/site.config.json';
-// keys the settings do not produce (holdAliases, enabledTypes) are kept from the file as it is
+// keys the settings do not produce (holdAliases, enabledTypes, enabledModules) are kept from the file as it is
 $current = is_file( $file ) ? json_decode( (string)file_get_contents( $file ), true ) : null;
-foreach ( array( 'holdAliases', 'enabledTypes' ) as $kept )
+foreach ( array( 'holdAliases', 'enabledTypes', 'enabledModules' ) as $kept )
     if ( is_array( $current ) && isset( $current[$kept] ) && is_array( $current[$kept] ) )
         $config[$kept] = $current[$kept];
 $json = json_encode( $config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";

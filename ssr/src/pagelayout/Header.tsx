@@ -118,6 +118,7 @@ function SearchBox({ page, open, onToggle, buttonRef, inputRef }: { page: PageDa
         <span className="sr-only">Search</span>
       </button>
       <form className="navbar-search" method="post" action={aliasHref(page.prefix, 'content/search')} id="site-wide-search" role="search">
+        {page.account?.formToken && <input type="hidden" name={page.account.formTokenField} value={page.account.formToken} />}
         <label htmlFor="site-wide-search-field" className="sr-only">Search</label>
         <input className="search-query" type="search" name="SearchText" id="site-wide-search-field" placeholder="Search" ref={inputRef} onInput={(e) => setFilled(e.currentTarget.value !== '')} />
         <button type="submit" className="search-submit">Search</button>
@@ -134,6 +135,8 @@ function SearchBox({ page, open, onToggle, buttonRef, inputRef }: { page: PageDa
 
 function UserMenu({ page, open, setOpen, buttonRef, wrapRef }: { page: PageData; open: boolean; setOpen: (state: boolean, focusButton: boolean) => void; buttonRef: RefObject<HTMLButtonElement | null>; wrapRef: RefObject<HTMLDivElement | null> }): ReactElement {
   const p = page.prefix;
+  const account = page.account ?? null;
+  const label = account ? `User menu (${account.name})` : 'User menu';
   const panelRef = useRef<HTMLDivElement>(null);
   const links = (): HTMLAnchorElement[] => Array.from(panelRef.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []).filter((a) => a.offsetParent !== null);
   return (
@@ -152,7 +155,7 @@ function UserMenu({ page, open, setOpen, buttonRef, wrapRef }: { page: PageData;
         id="header-user-toggle"
         aria-expanded={open}
         aria-controls="header-user-menu"
-        title="User menu"
+        title={label}
         ref={buttonRef}
         onClick={() => setOpen(!open, false)}
         onKeyDown={(e) => {
@@ -163,7 +166,7 @@ function UserMenu({ page, open, setOpen, buttonRef, wrapRef }: { page: PageData;
         }}
       >
         <i className="icon-user" aria-hidden="true"></i>
-        <span className="sr-only">User menu</span>
+        <span className="sr-only">{label}</span>
       </button>
       <div
         className="header-user-menu"
@@ -184,15 +187,33 @@ function UserMenu({ page, open, setOpen, buttonRef, wrapRef }: { page: PageData;
           else if (e.key === 'ArrowUp') buttonRef.current?.focus();
         }}
       >
-        <ul className="header-user-links">
-          <li><a href={aliasHref(p, 'user/login')} data-exp-um="login">Sign in</a></li>
-          <li><a href={aliasHref(p, 'user/register')} data-exp-um="register">Register</a></li>
-          <li><a href={aliasHref(p, 'shop/basket')} data-exp-um="basket">Cart</a></li>
-        </ul>
+        {account ? (
+          <>
+            <p className="header-user-name">{account.name}</p>
+            <ul className="header-user-links">
+              {account.menu.profile && <li><a href={aliasHref(p, 'user/edit')} data-exp-um="profile">My profile</a></li>}
+              {account.menu.edit && <li><a href={aliasHref(p, `content/edit/${account.contentId}/`)} data-exp-um="edit">Edit profile</a></li>}
+              {account.menu.password && <li><a href={aliasHref(p, 'user/password')} data-exp-um="password">Change password</a></li>}
+              {account.menu.basket && <li><a href={aliasHref(p, `shop/${page.basketViewName}`)} data-exp-um="basket">Cart</a></li>}
+              {account.menu.adminHref && <li><a href={account.menu.adminHref} data-exp-um="admin">Administration</a></li>}
+            </ul>
+          </>
+        ) : (
+          <ul className="header-user-links">
+            <li><a href={aliasHref(p, 'user/login')} data-exp-um="login">Sign in</a></li>
+            <li><a href={aliasHref(p, 'user/register')} data-exp-um="register">Register</a></li>
+            <li><a href={aliasHref(p, `shop/${page.basketViewName}`)} data-exp-um="basket">Cart</a></li>
+          </ul>
+        )}
         <ul className="header-user-links header-user-site">
           <li><a href={aliasHref(p, `content/view/sitemap/${page.node.pathArray[2] ?? page.node.locationId}`)} data-exp-um="sitemap">Sitemap</a></li>
           <li><a href={aliasHref(p, `content/view/tagcloud/${page.node.pathArray[2] ?? page.node.locationId}`)} data-exp-um="tagcloud">Tag cloud</a></li>
         </ul>
+        {account && (
+          <ul className="header-user-links header-user-session">
+            <li><a href={aliasHref(p, 'user/logout')} data-exp-um="logout">Sign out</a></li>
+          </ul>
+        )}
       </div>
     </div>
   );

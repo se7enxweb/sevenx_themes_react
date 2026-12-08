@@ -1,5 +1,9 @@
 /** Pure helpers of the SSR service: no network, no React. Exported on their own (dist/lib.js) for the tests. */
 
+import type { ModuleKind } from './types.js';
+
+export type { ModuleKind };
+
 export interface ServiceConfig {
   host: string;
   port: number;
@@ -82,6 +86,16 @@ export function parseRequestPath(pathname: string, prefix: string): RequestPath 
 }
 
 /** The address of a URL alias in the siteaccess, as media's `|ezurl` writes it: `/react/fitness`, `/react` for the root. */
+/**
+ * The basket page's view name (shop.ini [BasketSettings] BasketViewName, written to site.config.json by
+ * exp:react:config): the shop is served at /shop/<name>. Anything that is not a simple token is refused, as the
+ * kernel's eZBasket::viewName() does, and basket is used.
+ */
+export function basketViewName(name: string | undefined | null): string {
+  const n = (name ?? '').trim();
+  return /^[A-Za-z0-9_-]+$/.test(n) ? n : 'basket';
+}
+
 export function aliasHref(prefix: string, alias: string): string {
   const a = alias.replace(/^\/+|\/+$/g, '');
   if (a === '') return prefix === '' ? '/' : prefix;
@@ -411,6 +425,17 @@ export function topicPaths(data: unknown, prefix: string): Map<string, string> {
  * The header anchors of rich text as media writes them: the API names them after the field (eztoc794_1), media's
  * attribute_view_gui without it (eztoc1, eztoc1_2; ezxmltags/header.tpl). The API's anchors always carry the field id.
  */
+/**
+ * pagelayout/head/meta.tpl's description from an intro's HTML: tags replaced by spaces, whitespace collapsed
+ * (simplify), then eZ's shorten(160): a longer text is cut to 157 characters, trimmed, and ends with "...".
+ */
+export function metaDescription(html: string | null, fallback: string): string {
+  if (!html) return fallback;
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  if (text.trim() === '') return fallback;
+  return text.length > 160 ? `${text.slice(0, 157).trim()}...` : text;
+}
+
 export function tocAnchors(h: string): string {
   return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
 }
@@ -435,4 +460,104 @@ export function embedAnswer(status: number, shieldHeader: string | null, ok: boo
   if (status === 429 && /challenge/i.test(shieldHeader ?? '')) return 'challenge';
   if (!ok) return 'failed';
   return /^\s*(<!doctype|<html)/i.test(text ?? '') ? 'page' : 'fragment';
+}
+
+
+/** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
+export interface ModuleRoute {
+  kind: ModuleKind;
+  title: string;
+}
+
+/**
+ * The pages of modules the service renders, by their address in the siteaccess (no view parameters, no query string).
+ * user/login, user/edit and user/register are drawn for one session (SESSION_KINDS): what they show comes from the
+ * session end point (accountForms) with the visitor's own cookie (the passkey challenge, the form token, the draft
+ * account of the session), and is never cached. content/search (class ids and order, sort orders)
+ * stays with the PHP design.
+ */
+const MODULE_PAGES: Record<string, ModuleRoute> = {
+  'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
+  'user/login': { kind: 'login', title: 'Login' },
+  'user/edit': { kind: 'profile', title: 'User profile' },
+  'user/register': { kind: 'register', title: 'Register' },
+};
+
+/** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
+export function moduleEnabled(enabled: readonly string[] | undefined, module: string): boolean {
+  return Array.isArray(enabled) && enabled.includes(module);
+}
+
+/** The module page at this address, when it is switched on (site.config.json enabledModules); else PHP draws it. */
+export function moduleRoute(alias: string, enabled: readonly string[] | undefined): ModuleRoute | null {
+  if (!Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) || !moduleEnabled(enabled, alias)) return null;
+  return MODULE_PAGES[alias] ?? null;
+}
+
+/** A visitor with a session (signed in, or a session the kernel started): its forms need the kernel's form token. */
+export function hasSession(cookie: string): boolean {
+  return /(?:^|;\s*)(eZSESSID[^=]*|is_logged_in)=/.test(cookie);
+}
+
+/** The views of a node that react_media draws without a layout: node/view/sitemap.tpl and node/view/tagcloud.tpl. */
+export type NodeView = 'sitemap' | 'tagcloud';
+
+export interface NodeViewRoute {
+  view: NodeView;
+  nodeId: number;
+}
+
+/**
+ * `content/view/sitemap/<node id>` and `content/view/tagcloud/<node id>` (the user menu's Sitemap and Tag cloud),
+ * each when switched on (enabledModules "content/view/sitemap", "content/view/tagcloud"); with view parameters (the sitemap's `(offset)` pages) the server leaves them to PHP before this is asked.
+ */
+export function nodeViewRoute(alias: string, enabled: readonly string[] | undefined): NodeViewRoute | null {
+  const m = /^content\/view\/(sitemap|tagcloud)\/([1-9][0-9]{0,9})$/.exec(alias);
+  if (!m || !m[1] || !m[2] || !moduleEnabled(enabled, `content/view/${m[1]}`)) return null;
+  return { view: m[1] as NodeView, nodeId: Number(m[2]) };
+}
+
+/**
+ * The size class of a tag of the tag cloud, as eztags' tagcloud.tpl writes it: the font size (100 to 200 percent)
+ * in steps of 10 percent, eztags-cloud-size-0 to eztags-cloud-size-10.
+ */
+export function tagCloudSizeClass(fontSize: number): string {
+  // eZ template round(): half away from zero, as PHP's round()
+  const step = Math.min(10, Math.max(0, Math.sign((fontSize - 100) / 10) * Math.round(Math.abs((fontSize - 100) / 10))));
+  return `eztags-cloud-size-${step}`;
+}
+
+/**
+ * The font size eztags writes into data-font-size: PHP prints the float of normalizeTagCounts() with up to 14
+ * significant digits (precision=14), so 106.66666666667 and 150, never 150.0.
+ */
+export function phpFloat(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  return String(Number(value.toPrecision(14)));
+}
+
+/**
+ * A module page or node view that is not switched on (enabledModules): PHP draws it at once, even when the page cache
+ * still holds a copy from before it was switched off.
+ */
+export function moduleSwitchedOff(alias: string, enabled: readonly string[] | undefined): boolean {
+  const view = /^content\/view\/(sitemap|tagcloud)\/[1-9][0-9]{0,9}$/.exec(alias);
+  if (view) return !moduleEnabled(enabled, `content/view/${view[1]}`);
+  return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) && !moduleEnabled(enabled, alias);
+}
+
+/** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
+export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register'];
+
+/** The kernel's is_logged_in cookie: a signed-in visitor. */
+export function isSignedIn(cookie: string): boolean {
+  return /(?:^|;\s*)is_logged_in=true(?:;|$)/.test(cookie);
+}
+
+/**
+ * The address the header's "Administration" opens for a siteaccess (siteaccess_href() of media under URI matching:
+ * the siteaccess's name as the first element, from the installation's root).
+ */
+export function adminHref(siteaccess: string | null): string | null {
+  return siteaccess && /^[A-Za-z0-9_-]+$/.test(siteaccess) ? `/${siteaccess}/` : null;
 }

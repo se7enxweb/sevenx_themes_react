@@ -3,13 +3,26 @@
 import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
 import { aliasHref, jsonForScript } from './lib.js';
+import { ForgotPassword } from './module/ForgotPassword.js';
+import { Sitemap } from './module/Sitemap.js';
+import { TagCloud } from './module/TagCloud.js';
+import { Login } from './module/Login.js';
+import { Profile } from './module/Profile.js';
+import { Register } from './module/Register.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
+import { Footer } from './pagelayout/Footer.js';
+import { Header } from './pagelayout/Header.js';
 import type { DocumentData, PageData } from './types.js';
 
 const ICONS = '/extension/sevenx_themes_media/design/media/images/favicon';
 const LICENSE = 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.html';
 
 function breadcrumbJson(doc: DocumentData, page: PageData): string {
+  // a module's page: no breadcrumb, and the web page without its address (media's pagelayout)
+  // (the sitemap and the tag cloud are views of a node: its breadcrumb, as on the node's own page)
+  if (page.module && page.module.kind !== 'sitemap' && page.module.kind !== 'tagcloud') {
+    return jsonForScript({ '@context': 'https://schema.org', '@graph': [{ '@type': 'BreadcrumbList', itemListElement: [] }, { '@type': 'WebPage', license: LICENSE }] });
+  }
   return jsonForScript({
     '@context': 'https://schema.org',
     '@graph': [
@@ -24,6 +37,9 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
   return (
     <html lang={page.language}>
       <head>
+        {/* ezformtoken's head marks of a signed-in user's page (csrf-param, csrf-token) */}
+        {page.account?.formToken && <meta name="csrf-param" content={page.account.formTokenField} />}
+        {page.account?.formToken && <meta name="csrf-token" id={`${page.account.formTokenField}_js`} title={page.account.formToken} content={page.account.formToken} />}
         <meta charSet="utf-8" />
         <title>{doc.title}</title>
         <meta name="generator" content="Exponential powered by 7x" />
@@ -34,12 +50,12 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
         <meta property="og:site_name" content={page.siteName} />
         <meta property="og:type" content="website" />
         <meta property="og:title" content={page.node.name} />
-        <meta property="og:description" content={doc.description} />
+        <meta property="og:description" content={doc.siteDescription} />
         <meta property="og:url" content={`${doc.siteUrl}${page.href}`.replace(/\/+$/, '')} />
         <meta property="og:locale" content={page.language.replace('-', '_')} />
         <meta name="twitter:card" content="summary" />
         <meta name="twitter:title" content={page.node.name} />
-        <meta name="twitter:description" content={doc.description} />
+        <meta name="twitter:description" content={doc.siteDescription} />
         <link rel="license" href={LICENSE} />
         <link rel="schema.dcterms" href="http://purl.org/dc/terms/" />
         <meta name="dcterms.license" content={LICENSE} />
@@ -66,13 +82,37 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
             Skip to main content
           </a>
         </div>
-        <div id="page" role="main" data-path={JSON.stringify(page.node.pathArray.map(String))}>
-          <Layout page={page} />
-        </div>
+        {page.module ? (
+          <ModuleBody page={page} />
+        ) : (
+          <div id="page" role="main" data-path={JSON.stringify(page.node.pathArray.map(String))}>
+            <Layout page={page} />
+          </div>
+        )}
         <CookieControl policyHref={page.cookiePolicyHref} />
         <script type="application/json" id="exp-react-data" dangerouslySetInnerHTML={{ __html: jsonForScript({ doc, page }) }} />
         {doc.clientScript && <script type="module" src={doc.clientScript}></script>}
       </body>
     </html>
+  );
+}
+
+/** media's pagelayout around a module's page (no layout): the header, the page, the footer inside #page. */
+function ModuleBody({ page }: { page: PageData }): ReactElement {
+  return (
+    <>
+      <Header page={page} />
+      <div id="page" role="main">
+        <div id="main" className="main-content-block">
+          {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
+          {page.module?.sitemap && <Sitemap page={page} map={page.module.sitemap} />}
+          {page.module?.tagCloud && <TagCloud cloud={page.module.tagCloud} />}
+          {page.module?.kind === 'login' && page.login && <Login page={page} form={page.login} />}
+          {page.module?.kind === 'profile' && page.profile && <Profile page={page} profile={page.profile} />}
+          {page.module?.kind === 'register' && page.register && <Register page={page} form={page.register} />}
+        </div>
+        <Footer page={page} />
+      </div>
+    </>
   );
 }
