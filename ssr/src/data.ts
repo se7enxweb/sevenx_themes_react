@@ -5,7 +5,7 @@ import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
 import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
-import { resolveVideoThumbs } from './videothumb.js';
+import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
 import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
@@ -55,6 +55,7 @@ function pageQuery(menuIds: number[]): string {
   node(urlAlias: $alias) { id name classIdentifier remoteId published location { id pathString }
     ... on ng_news { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } teaser_image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_gallery { title main_topic { keyword url } tags { keyword url } full_intro: teaser_intro { html } body: description { html } }
+    ... on ng_video { body: description { html } video_type video_identifier }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_blog_post { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
@@ -309,7 +310,7 @@ function galleryImages(node: Raw, config: ServiceConfig): FullData['gallery'] {
   });
 }
 
-function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<string, string> = new Map()): FullData | null {
+function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<string, string> = new Map(), privacyHref: string | null = null): FullData | null {
   const cls = str(node['classIdentifier']) ?? '';
   if (!FULL_VIEWS[cls]) return null;
   const tags = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []).map(obj).filter((t): t is Raw => t !== null).map((t) => ({ name: str(t['keyword']) ?? '', href: tagHref(t['url'], config) }));
@@ -335,8 +336,19 @@ function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<str
       ? { calories: num(node['serving_calories']), fat: num(node['serving_fat']), carbs: num(node['serving_carbohydrates']), protein: num(node['serving_protein']), preparationTime: num(node['preparation_time']) }
       : null,
     gallery: cls === 'ng_gallery' ? galleryImages(node, config) : [],
+    video: cls === 'ng_video' ? fullVideo(node) : null,
+    privacyHref,
     ...categoryChildren(node, config),
   };
+}
+
+/** full_ng_video.tpl: a YouTube id gets media's consent player (an id that is not one gets an empty player). */
+function fullVideo(node: Raw): FullData['video'] {
+  const types = Array.isArray(node['video_type']) ? (node['video_type'] as unknown[]).map((t) => String(t).toLowerCase()) : [];
+  if (types.some((t) => t.includes('vimeo') || t.includes('dailymotion') || t.includes('upload'))) return null;
+  const id = youtubeId(str(node['video_identifier']) ?? '');
+  // the thumbnail is filled in by loadPage (videoThumb, hqdefault)
+  return id ? { id, thumb: '' } : null;
 }
 
 /** The fields a category's children show (standard and listitem views), lean for the API's complexity limit. */
@@ -654,6 +666,7 @@ async function pageExtras(client: ExponentialClient, config: ServiceConfig, alia
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
+  if (siteConfig.privacyPolicyNodeId) menuIds.push(siteConfig.privacyPolicyNodeId);
   // Both queries start together; a page react_media does not render is declined as soon as the node is known,
   // without waiting for its layout (the PHP page then answers with no extra delay).
   const totals = new Map<number, number>();
@@ -701,12 +714,16 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const topics = await topicsPromise.catch(() => null);
   if (topics) extraTags.push(...topics.cacheTags);
   const extras = await pageExtras(client, config, alias, str(node['classIdentifier']) ?? '');
-  const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix));
+  // youtube_player.tpl links the privacy policy with site_url: the main siteaccess's address, no prefix
+  const privacy = siteConfig.privacyPolicyNodeId ? obj(data[`m${siteConfig.privacyPolicyNodeId}`]) : null;
+  const privacyHref = privacy ? `/${(str(privacy['urlAlias']) ?? '').replace(/^\/+/, '')}` : null;
+  const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix), privacyHref);
   if (full && form) {
     full.form = form;
     full.title = str(node['title']) ?? form.title ?? full.title;
   }
   if (full) full.sponsored = extras.sponsored;
+  if (full?.video) full.video.thumb = await videoThumb(full.video.id, config.siteUrl, Date.now(), ownRequestSignature, 'hqdefault');
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config, totals)) }));
   // the showcase tour: a landing page with a full view of its own (content/tour.tsx)
   const tour = str(node['remoteId']) === TOUR_REMOTE_ID ? await loadTour(client, config, alias, siteConfig.exponentialVersion ?? '') : null;
@@ -727,7 +744,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray, introHtml: html(obj(node['topicIntro'])?.['html'], config) },
       layoutType: layout.layout.type ?? '',
       // layout.tpl: description first (a gallery's, from the body: the API numbers header anchors on in a second copy)
-      descriptionHtml: node['classIdentifier'] === 'ng_gallery' && obj(node['body']) ? html(obj(node['body'])?.['html'], config) : extras.intro,
+      // (ng_video: its description, as body, the same way)
+      descriptionHtml: (node['classIdentifier'] === 'ng_gallery' || node['classIdentifier'] === 'ng_video') && obj(node['body']) ? html(obj(node['body'])?.['html'], config) : extras.intro,
       metaIntroHtml: extras.intro,
       breadcrumb,
       full,
