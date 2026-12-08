@@ -54,11 +54,11 @@ async function freePort() {
   return port;
 }
 
-async function withService(site, fn) {
+async function withService(site, fn, extraEnv = {}) {
   const port = await freePort();
   const dir = mkdtempSync(join(tmpdir(), 'ssr-notfound-'));
   const proc = spawn(process.execPath, [new URL('../dist/server.js', import.meta.url).pathname], {
-    env: { ...process.env, EXP_SSR_LISTEN: `127.0.0.1:${port}`, EXP_SSR_SITE_URL: site.url, EXP_SSR_PATH_PREFIX: '/react', EXP_SSR_API_CACHE: 'off', EXP_SSR_WARM: 'off', EXP_SSR_CACHE_DIR: dir, EXP_SSR_LOG: join(dir, 'ssr.log') },
+    env: { ...process.env, EXP_SSR_LISTEN: `127.0.0.1:${port}`, EXP_SSR_SITE_URL: site.url, EXP_SSR_PATH_PREFIX: '/react', EXP_SSR_API_CACHE: 'off', EXP_SSR_WARM: 'off', EXP_SSR_CACHE_DIR: dir, EXP_SSR_LOG: join(dir, 'ssr.log'), ...extraEnv },
     stdio: 'ignore',
   });
   try {
@@ -112,4 +112,23 @@ test('an API without viewResolve in the page query: asked on its own, the chrome
     assert.equal(pages[0].query.includes('viewResolve'), false);
     assert.equal(site.asked.some((a) => a.op === 'ReactMediaChrome'), false);
   });
+});
+
+test('a kept 404 is never served stale: once out of date it is drawn again before the visitor gets it', async () => {
+  const site = await fakeSite(true);
+  await withService(site, async (base) => {
+    const first = await fetch(`${base}/react/no-such-page-stale`);
+    await first.text();
+    assert.equal(first.headers.get('x-exp-ssr-cache'), 'MISS');
+    const fresh = await fetch(`${base}/react/no-such-page-stale`);
+    await fresh.text();
+    assert.equal(fresh.headers.get('x-exp-ssr-cache'), 'HIT');
+    await new Promise((r) => setTimeout(r, 1300));
+    const asked = site.asked.filter((a) => a.op === 'ReactMediaPage').length;
+    const later = await fetch(`${base}/react/no-such-page-stale`);
+    await later.text();
+    assert.equal(later.status, 404);
+    assert.equal(later.headers.get('x-exp-ssr-cache'), 'MISS', 'not the stale copy');
+    assert.equal(site.asked.filter((a) => a.op === 'ReactMediaPage').length, asked + 1, 'asked again before answering');
+  }, { EXP_SSR_CACHE_TTL: '1' });
 });

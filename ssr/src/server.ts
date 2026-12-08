@@ -436,7 +436,9 @@ async function cached(alias: string): Promise<Entry> {
   const entry = pageCache.get(alias);
   const age = entry ? Date.now() - entry.at : Infinity;
   if (entry && age < FRESH_MS) return { ...entry, state: 'HIT' };
-  if (entry) {
+  // an error page is not served stale: the address may have a page by now (a publish, a move), and a visitor must
+  // not get the old 404 at any age; it is drawn again as a page with no copy
+  if (entry && (entry.status ?? 200) === 200) {
     // The last good copy is served at any age (stale-while-revalidate and stale-if-error without an upper bound);
     // one render refreshes it in the background. A visitor never waits for the API when a copy exists.
     render(alias).catch(() => undefined);
