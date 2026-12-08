@@ -34,7 +34,8 @@ is only which pages React answers.
 | Tag cloud (`content/view/tagcloud/<id>`) | React when switched on and the API has `tagCloud`; off on the demo | `enabledModules` |
 | Forgotten password (`user/forgotpassword`) | React when switched on; off on the demo | `enabledModules` |
 | Video pages, contact forms (`ng_contact_form`), any other class | PHP | |
-| `user/login`, `user/register`, `content/search`, tags pages, shop and basket | PHP | |
+| Basket (`shop/basket`, `shop/cart`), wish list, checkout (`shop/userregister`, `confirmorder`, `checkout`, `orderview`) | React for the session, each when switched on | `enabledModules` |
+| Tags pages, the shop's other pages (order list, receipts) | PHP | |
 | Any page with view parameters (`(offset)/12`) or a query string | PHP | |
 | A page whose layout has an unported block | PHP | `RENDERED_BLOCKS` |
 
@@ -57,9 +58,10 @@ and sort orders the API does not give) and contact forms (content attribute ids)
 
 ## The shop and the session basket
 
-The header's cart link uses `basketViewName` (`/shop/cart` on the demo). Rendering the session's basket with React
-(`shop/basket` in `enabledModules`) is **planned**: this build has no basket route, so the basket and all shop pages
-are PHP.
+The header's cart link uses `basketViewName` (`/shop/cart` on the demo). The basket (under `shop/basket` and the
+configured name), the wish list and the checkout steps render with React for the visitor's session, each switched on in
+`enabledModules`; their forms post to the kernel. The payment itself stays with the kernel and the payment gateway:
+a gateway's own pages are drawn by the kernel and shown as they are. See [Architecture](architecture.md#the-checkout).
 
 ## Search and user pages
 

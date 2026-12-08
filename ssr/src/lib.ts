@@ -1,6 +1,6 @@
 /** Pure helpers of the SSR service: no network, no React. Exported on their own (dist/lib.js) for the tests. */
 
-import type { ModuleKind } from './types.js';
+import type { ModuleKind, ShopAccountForm, ShopOrderView, ShopStepView } from './types.js';
 
 export type { ModuleKind };
 
@@ -509,6 +509,8 @@ export function embedAnswer(status: number, shieldHeader: string | null, ok: boo
 export interface ModuleRoute {
   kind: ModuleKind;
   title: string;
+  /** kind orderview: the order of shop/orderview/<id> */
+  orderId?: number;
   /** kind error: what media's error/parts/page.tpl shows */
   error?: SiteError;
 }
@@ -579,6 +581,11 @@ const MODULE_PAGES: Record<string, ModuleRoute> = {
   'shop/cart': { kind: 'basket', title: 'Cart' },
   // a signed-in user's wish list; everyone else gets the PHP page
   'shop/wishlist': { kind: 'wishlist', title: 'Wishlist' },
+  // the checkout (accountForms.shop: the kernel runs the same steps as these PHP views, the forms post to them):
+  // the account form, the order to confirm, the checkout itself (a redirect to the receipt, or the kernel's page)
+  'shop/userregister': { kind: 'userregister', title: 'Enter account information' },
+  'shop/confirmorder': { kind: 'confirmorder', title: 'Confirm order' },
+  'shop/checkout': { kind: 'checkout', title: '' },
   // content/search.tpl of media: the search as view parameters (searchViewPath()), from the API's search.page
   'content/search': { kind: 'search', title: 'Search' },
 };
@@ -590,9 +597,15 @@ export function moduleEnabled(enabled: readonly string[] | undefined, module: st
 
 /** The module page at this address, when it is switched on (site.config.json enabledModules); else PHP draws it. */
 export function moduleRoute(alias: string, enabled: readonly string[] | undefined): ModuleRoute | null {
+  // shop/orderview/<order id>: an order, when the session may see it (switched on as shop/orderview)
+  const order = ORDER_VIEW.exec(alias);
+  if (order) return moduleEnabled(enabled, 'shop/orderview') ? { kind: 'orderview', title: 'Order', orderId: Number(order[1]) } : null;
   if (!Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) || !moduleEnabled(enabled, alias)) return null;
   return MODULE_PAGES[alias] ?? null;
 }
+
+/** shop/orderview/<order id> */
+const ORDER_VIEW = /^shop\/orderview\/([1-9][0-9]{0,9})$/;
 
 /** A visitor with a session (signed in, or a session the kernel started): its forms need the kernel's form token. */
 export function hasSession(cookie: string): boolean {
@@ -643,11 +656,12 @@ export function phpFloat(value: number): string {
 export function moduleSwitchedOff(alias: string, enabled: readonly string[] | undefined): boolean {
   const view = /^content\/view\/(sitemap|tagcloud)\/[1-9][0-9]{0,9}$/.exec(alias);
   if (view) return !moduleEnabled(enabled, `content/view/${view[1]}`);
+  if (alias === 'shop/orderview' || alias.startsWith('shop/orderview/')) return !moduleEnabled(enabled, 'shop/orderview');
   return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) && !moduleEnabled(enabled, alias);
 }
 
 /** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
-export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register', 'basket', 'wishlist'];
+export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register', 'basket', 'wishlist', 'userregister', 'confirmorder', 'checkout', 'orderview'];
 
 /** The kernel's is_logged_in cookie: a signed-in visitor. */
 export function isSignedIn(cookie: string): boolean {
@@ -834,4 +848,109 @@ export function viewParameter(value: string): string {
   else escaped = value.replace(/[~/()%+\\?#\x00-\x1F\x7F]/g, (c) => `~${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
   const raw = encodeURIComponent(escaped).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return raw.replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%3D/g, '=').replace(/%21/g, '!').replace(/%2A/g, '*');
+}
+
+/** What a checkout page draws (accountForms.shop), or where it redirects. */
+export interface CheckoutForms {
+  shopAccount?: ShopAccountForm;
+  shopStep?: ShopStepView;
+  redirect?: string;
+  title?: string;
+}
+
+type ShopRaw = Record<string, unknown>;
+const shopObj = (v: unknown): ShopRaw | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as ShopRaw) : null);
+const shopStr = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+const shopNum = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** The kinds of accountForms.shop and the field each reads. */
+const SHOP_STEP_FIELD: Partial<Record<ModuleKind, string>> = { confirmorder: 'confirmOrder', checkout: 'checkout', orderview: 'orderView' };
+
+/**
+ * What a checkout page draws, from accountForms.shop (pure). The kernel has run the view's own steps by then (the
+ * basket's prices, the confirm order or checkout operation), so every answer the PHP view can draw is drawn here
+ * too: the order, a redirect, the kernel's page ('' for an empty one). Left to PHP: a page the user may not
+ * open (null), an order view the session may not see (the kernel's error page), an order of another account handler
+ * than ez (its own template draws the customer): { pass: reason }. PHP then runs the steps once more, as a reload of
+ * the page would.
+ */
+export function checkoutAnswer(kind: ModuleKind, shop: ShopRaw | null, prefix: string): CheckoutForms | { pass: string } {
+  if (kind === 'userregister') {
+    const a = shopObj(shop?.['account']);
+    if (!a) return { pass: 'checkout: the account form is not open to this user' };
+    const text = (k: string): string => shopStr(a[k]) ?? '';
+    return {
+      shopAccount: {
+        firstName: text('firstName'), lastName: text('lastName'), email: text('email'), street1: text('street1'), street2: text('street2'), zip: text('zip'),
+        city: text('city'), state: text('state'), phone: text('phone'), country: text('country'), comment: text('comment'),
+        countryGroups: (Array.isArray(a['countryGroups']) ? (a['countryGroups'] as unknown[]) : []).flatMap((g) => {
+          const o = shopObj(g);
+          if (!o) return [];
+          const countries = (Array.isArray(o['countries']) ? (o['countries'] as unknown[]) : []).flatMap((c) => {
+            const co = shopObj(c);
+            return co ? [{ alpha2: shopStr(co['alpha2']) ?? '', name: shopStr(co['name']) ?? '', repeated: co['repeated'] === true }] : [];
+          });
+          return [{ label: shopStr(o['label']) ?? '', countries }];
+        }),
+      },
+    };
+  }
+  const field = SHOP_STEP_FIELD[kind];
+  if (!field) return {};
+  const step = shopObj(shop?.[field]);
+  if (!step) return { pass: `checkout: ${kind} is not open to this user` };
+  const path = (Array.isArray(step['path']) ? (step['path'] as unknown[]) : []).filter((t): t is string => typeof t === 'string');
+  const title = path.length > 0 ? (path[path.length - 1] ?? '') : '';
+  const stepKind = shopStr(step['kind']);
+  if (stepKind === 'redirect') {
+    const to = shopStr(step['redirect']);
+    if (!to) return { pass: `checkout: ${kind} redirects nowhere` };
+    return { redirect: to, title };
+  }
+  if (stepKind === 'empty') return { shopStep: { order: null, html: '' }, title };
+  if (stepKind === 'content') return { shopStep: { order: null, html: shopStr(step['html']) ?? '' }, title };
+  if (stepKind === 'order') {
+    const order = shopOrder(shopObj(step['order']), prefix);
+    if (!order) return { pass: `checkout: ${kind} of an order of another account handler` };
+    return { shopStep: { order, html: null }, title };
+  }
+  return { pass: `checkout: ${kind} answers ${stepKind ?? 'nothing'} (the kernel's page)` };
+}
+
+/** accountForms.shop's order (pure); null without the ez account handler's customer. */
+export function shopOrder(o: ShopRaw | null, prefix: string): ShopOrderView | null {
+  const account = shopObj(o?.['account']);
+  if (!o || !account) return null;
+  const text = (r: ShopRaw, k: string): string => shopStr(r[k]) ?? '';
+  const list = (k: string): ShopRaw[] => (Array.isArray(o[k]) ? (o[k] as unknown[]) : []).flatMap((x) => (shopObj(x) ? [shopObj(x) as ShopRaw] : []));
+  return {
+    id: shopNum(o['id']) ?? 0,
+    orderNr: shopNum(o['orderNr']) ?? 0,
+    statusName: text(o, 'statusName'),
+    account: {
+      firstName: text(account, 'firstName'), lastName: text(account, 'lastName'), email: text(account, 'email'), phone: text(account, 'phone'),
+      street1: text(account, 'street1'), street2: text(account, 'street2'), zip: text(account, 'zip'), city: text(account, 'city'),
+      state: text(account, 'state'), country: text(account, 'country'), comment: text(account, 'comment'),
+    },
+    productItems: list('productItems').map((i) => {
+      const alias = shopStr(i['urlAlias']);
+      return {
+        id: shopNum(i['id']) ?? 0,
+        name: text(i, 'name'),
+        href: alias === null ? null : aliasHref(prefix, alias),
+        count: text(i, 'count'), vat: text(i, 'vat'), discount: text(i, 'discount'),
+        priceIncVat: text(i, 'priceIncVat'), totalPriceExVat: text(i, 'totalPriceExVat'), totalPriceIncVat: text(i, 'totalPriceIncVat'),
+        options: (Array.isArray(i['options']) ? (i['options'] as unknown[]) : []).flatMap((x) => {
+          const op = shopObj(x);
+          return op ? [{ name: text(op, 'name'), value: text(op, 'value'), price: text(op, 'price') }] : [];
+        }),
+      };
+    }),
+    orderItems: list('orderItems').map((i) => ({ description: text(i, 'description'), priceExVat: text(i, 'priceExVat'), priceIncVat: text(i, 'priceIncVat') })),
+    productTotalExVat: text(o, 'productTotalExVat'),
+    productTotalIncVat: text(o, 'productTotalIncVat'),
+    totalExVat: text(o, 'totalExVat'),
+    totalIncVat: text(o, 'totalIncVat'),
+    history: list('history').map((h) => ({ modified: text(h, 'modified'), statusName: text(h, 'statusName') })),
+  };
 }

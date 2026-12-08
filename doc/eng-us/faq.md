@@ -45,8 +45,9 @@ See [Layouts and blocks](layouts-and-blocks.md) and [Writing a block](writing-a-
 `curl -sI http://127.0.0.1:7390/react/<alias> | grep -i x-exp-ssr-reason` on the node. See [Recipes](recipes.md).
 
 **Is the shop basket React?**
-Not yet. A basket page rendered from the session is planned (`shop/basket` in `enabledModules`); this build has no
-basket route, so the basket is PHP. `basketViewName` only sets the header's cart link.
+Yes, for the visitor's session: the basket (`shop/basket` and the name of `basketViewName`), the wish list and the
+checkout steps, each switched on in `enabledModules`. Their forms post to the kernel, and the kernel runs the same
+steps as for media's pages.
 
 ## Data and caching
 

@@ -47,8 +47,9 @@ die Seite ablehnen. Siehe [Layouts und Blöcke](layouts-und-bloecke.md) und [Ein
 `curl -sI http://127.0.0.1:7390/react/<alias> | grep -i x-exp-ssr-reason` auf dem Knoten. Siehe [Rezepte](rezepte.md).
 
 **Ist der Warenkorb React?**
-Noch nicht. Eine Warenkorbseite aus der Session ist geplant (`shop/basket` in `enabledModules`); dieser Build hat
-keine Route dafür, der Warenkorb ist also PHP. `basketViewName` setzt nur den Warenkorb-Link im Kopf.
+Ja, für die Sitzung des Besuchers: der Warenkorb (`shop/basket` und der Name aus `basketViewName`), die Wunschliste
+und die Schritte der Kasse, jeweils in `enabledModules` eingeschaltet. Ihre Formulare senden an den Kernel, und der
+Kernel führt dieselben Schritte aus wie für die Seiten von media.
 
 ## Daten und Caching
 

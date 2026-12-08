@@ -46,9 +46,9 @@ Nothing on the page holds a key; the kernel checks every write against the edito
 
 ## Personal content
 
-There is none in React pages today: no "Hello, name", no basket count. The header's user menu links to
-`user/login`, `user/register` and the basket page; all three are PHP pages. A basket page rendered by React is
-planned (`enabledModules` `shop/basket` is reserved for it) but this build has no basket route.
+Only on the pages drawn for one session (sign-in, profile, registration, basket, wish list, checkout): they are
+read with the visitor's cookie and never cached. Every other page is the same for everyone: no "Hello, name", no
+basket count.
 
 ## In your fork
 

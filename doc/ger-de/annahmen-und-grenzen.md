@@ -36,7 +36,8 @@ offen ist nur, welche Seiten React beantwortet.
 | Tag-Cloud (`content/view/tagcloud/<id>`) | React, wenn eingeschaltet und die API `tagCloud` kennt; in der Demo aus | `enabledModules` |
 | Passwort vergessen (`user/forgotpassword`) | React, wenn eingeschaltet; in der Demo aus | `enabledModules` |
 | Videoseiten, Kontaktformulare (`ng_contact_form`), jede andere Klasse | PHP | |
-| `user/login`, `user/register`, `content/search`, Tag-Seiten, Shop und Warenkorb | PHP | |
+| Warenkorb (`shop/basket`, `shop/cart`), Wunschliste, Kasse (`shop/userregister`, `confirmorder`, `checkout`, `orderview`) | React für die Sitzung, jeweils wenn eingeschaltet | `enabledModules` |
+| Tag-Seiten, die übrigen Shop-Seiten (Bestellliste, Belege) | PHP | |
 | Jede Seite mit View-Parametern (`(offset)/12`) oder Query-String | PHP | |
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
 
@@ -62,9 +63,11 @@ Kontaktformulare (Attribut-IDs der Inhalte) bleiben bei PHP. Siehe [Formulare](f
 
 ## Shop und Warenkorb der Session
 
-Der Warenkorb-Link im Kopf nutzt `basketViewName` (`/shop/cart` in der Demo). Den Warenkorb der Session mit React zu
-rendern (`shop/basket` in `enabledModules`) ist **geplant**: Dieser Build hat keine Route dafür, Warenkorb und alle
-Shop-Seiten kommen also von PHP.
+Der Warenkorb-Link im Kopf nutzt `basketViewName` (`/shop/cart` in der Demo). Warenkorb (unter `shop/basket` und dem
+konfigurierten Namen), Wunschliste und die Schritte der Kasse werden für die Sitzung des Besuchers mit React gezeichnet,
+jeweils in `enabledModules` eingeschaltet; ihre Formulare senden an den Kernel. Die Bezahlung selbst bleibt beim Kernel
+und beim Zahlungsanbieter: Dessen Seiten zeichnet der Kernel, sie werden unverändert gezeigt. Siehe
+[Architektur](architektur.md#die-kasse).
 
 ## Suche und Benutzerseiten
 

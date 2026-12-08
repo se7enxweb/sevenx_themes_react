@@ -178,6 +178,10 @@ export interface PageData {
     wishlist?: WishlistView | null;
     /** search: the search page of content/search (module/search.ts) */
     search?: SearchData;
+    /** userregister: the account form of the checkout (accountForms.shop.account) */
+    shopAccount?: ShopAccountForm;
+    /** confirmorder, orderview: the order; checkout (and a workflow's page): the page's content as the kernel drew it */
+    shopStep?: ShopStepView;
   } | null;
   /**
    * The signed-in user of a page drawn for one session (user/edit): the header's user menu and the form token
@@ -224,7 +228,7 @@ export interface DocumentData {
   clientScript: string | null;
 }
 
-export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'search' | 'error';
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'search' | 'error' | 'userregister' | 'confirmorder' | 'checkout' | 'orderview';
 
 /** accountForms.profile.menu with the user's name and the session's form token. */
 export interface AccountChrome {
@@ -313,4 +317,41 @@ export interface SearchData {
   subtrees: number[];
   classGroups: { id: number; name: string; classes: { id: number; name: string; count: number | null; selected: boolean }[] }[];
   hits: SearchHit[];
+}
+
+/** shop/userregister before anything is posted (accountForms.shop.account): the values and the country select. */
+export interface ShopAccountForm {
+  firstName: string;
+  lastName: string;
+  email: string;
+  street1: string;
+  street2: string;
+  zip: string;
+  city: string;
+  state: string;
+  phone: string;
+  country: string;
+  comment: string;
+  countryGroups: { label: string; countries: { alpha2: string; name: string; repeated: boolean }[] }[];
+}
+
+/** An order as shop/confirmorder.tpl and shop/orderview.tpl show it; every amount formatted by the kernel. */
+export interface ShopOrderView {
+  id: number;
+  orderNr: number;
+  statusName: string;
+  account: { firstName: string; lastName: string; email: string; phone: string; street1: string; street2: string; zip: string; city: string; state: string; country: string; comment: string };
+  productItems: { id: number; name: string; href: string | null; count: string; vat: string; discount: string; priceIncVat: string; totalPriceExVat: string; totalPriceIncVat: string; options: { name: string; value: string; price: string }[] }[];
+  orderItems: { description: string; priceExVat: string; priceIncVat: string }[];
+  productTotalExVat: string;
+  productTotalIncVat: string;
+  totalExVat: string;
+  totalIncVat: string;
+  history: { modified: string; statusName: string }[];
+}
+
+/** What a checkout page draws: the order (confirmorder, orderview), or the content the kernel drew (a workflow's page, the checkout's templates; '' for none). */
+export interface ShopStepView {
+  order: ShopOrderView | null;
+  html: string | null;
 }

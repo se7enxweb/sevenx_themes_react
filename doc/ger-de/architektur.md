@@ -36,8 +36,31 @@ Eine Komponente je media-Template, mit den Klassen und dem Markup von media:
 | `user/login.tpl` (mit `user/parts/passkey_login.tpl`) | `src/module/Login.tsx` (für eine Sitzung gezeichnet) |
 | `user/edit.tpl` (das Profil) | `src/module/Profile.tsx` (für eine Sitzung gezeichnet) |
 | `user/register.tpl` (mit den Bearbeitungs-Templates `ezstring`, `ezuser` und `mailpreferences/parts/signup.tpl` von media) | `src/module/Register.tsx` (für eine Sitzung gezeichnet) |
+| `shop/basket.tpl`, `shop/wishlist.tpl` | `src/module/Basket.tsx`, `src/module/Wishlist.tsx` (für eine Sitzung gezeichnet) |
+| `shop/userregister.tpl` (mit `shop/country/edit.tpl`), `shop/confirmorder.tpl`, `shop/orderview.tpl` (mit `shop/accounthandlers/html/ez.tpl`) | `src/module/Checkout.tsx` (für eine Sitzung gezeichnet) |
 | `content/search.tpl` (das `content/front_search_page.tpl` des Kernels), `content/views/search.tpl`, `search/ng_video.tpl`, `navigator/google.tpl` | `src/module/Search.tsx`, `src/module/Navigator.tsx`, Daten: `src/module/search.ts` |
 | `pagelayout/header/user_menu.tpl` (angemeldet) | `src/pagelayout/Header.tsx` (`page.account`) |
+
+### Die Kasse
+
+`shop/userregister`, `shop/confirmorder`, `shop/checkout` und `shop/orderview/<id>` werden ebenfalls für eine Sitzung
+gezeichnet, aus `accountForms { shop }` des Sitzungs-Endpunkts (Kernel 6.0.15 mit `expShopWebSteps`). Das Öffnen dieser
+Seiten bewirkt etwas im Kernel (der Bestätigungsschritt aktualisiert die Preise des Warenkorbs und führt die Operation
+confirmorder des Shops aus, die Kasse die Operation checkout). Deshalb führt der Kernel **denselben Code wie die
+PHP-View** aus (`expShopWebSteps`, das auch die Views aufrufen) und antwortet mit dem, was die View zeichnen würde:
+
+- einer Bestellung (`confirmorder`, `orderview`): `src/module/Checkout.tsx` zeichnet `shop/confirmorder.tpl` und
+  `shop/orderview.tpl` von media; Beträge und Daten formatiert der Kernel wie die Templates;
+- einer Weiterleitung: Der Dienst antwortet mit demselben 302 auf die Adresse, die der Kernel vervollständigt hat
+  (`ezpKernelWeb::moduleRedirectAddress()`: Siteaccess, URL-Alias), z. B. `confirmorder` ohne Bestellung zurück zum
+  Warenkorb, `checkout` zum Beleg;
+- einer Seite, die der Kernel selbst gezeichnet hat (die Seite eines Workflows, „erneut zur Kasse“, eine abgebrochene
+  Kasse, eine leere Kasse): Ihr HTML kommt in `#main`, wie die PHP-View es einsetzt.
+
+Die Formulare (Weiter, Bestätigen, Abbrechen) senden an die Views des Kernels. Eine Bestellansicht, die die Sitzung
+nicht sehen darf, und eine Bestellung eines anderen Account-Handlers als `ez` gehen an PHP (der Schritt läuft dort noch
+einmal, wie beim Neuladen der Seite). Tests bestätigen nie eine echte Bestellung: Sie halten bei der zu bestätigenden
+Bestellung an und brechen sie ab.
 
 ### Seiten, die für eine Sitzung gezeichnet werden
 

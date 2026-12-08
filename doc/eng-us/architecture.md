@@ -36,6 +36,8 @@ One component per media template, with media's class names and markup:
 | `user/login.tpl` (the empty form, with `user/parts/passkey_login.tpl`) | `src/module/Login.tsx` (drawn for one session) |
 | `user/edit.tpl` (the profile) | `src/module/Profile.tsx` (drawn for one session) |
 | `user/register.tpl` (with media's `ezstring`, `ezuser` edit templates and `mailpreferences/parts/signup.tpl`) | `src/module/Register.tsx` (drawn for one session) |
+| `shop/basket.tpl`, `shop/wishlist.tpl` | `src/module/Basket.tsx`, `src/module/Wishlist.tsx` (drawn for one session) |
+| `shop/userregister.tpl` (with `shop/country/edit.tpl`), `shop/confirmorder.tpl`, `shop/orderview.tpl` (with `shop/accounthandlers/html/ez.tpl`) | `src/module/Checkout.tsx` (drawn for one session) |
 | `content/search.tpl` (the kernel's `content/front_search_page.tpl`), `content/views/search.tpl`, `search/ng_video.tpl`, `navigator/google.tpl` | `src/module/Search.tsx`, `src/module/Navigator.tsx`, data: `src/module/search.ts` |
 | `pagelayout/header/user_menu.tpl` (signed in) | `src/pagelayout/Header.tsx` (`page.account`) |
 
@@ -50,8 +52,10 @@ session's form token. Two of them are drawn for one session instead (below).
 
 Each module page and node view is switched on by name in `site.config.json`, `enabledModules` (kept by
 `exp:react:config`), one by one as it passes parity: `content/view/sitemap`, `content/view/tagcloud` (needs the
-kernel's `tagCloud`), `user/forgotpassword`, `shop/basket`. A page left out goes to PHP at once, even when the page
-cache still has a copy of it.
+kernel's `tagCloud`), `user/forgotpassword`, `shop/cart` and `shop/basket` (the basket under both names: the kernel
+serves `shop/basket` and the configured `BasketViewName` with the same view), `shop/wishlist`, `shop/userregister`,
+`shop/confirmorder`, `shop/checkout` and `shop/orderview` (every `shop/orderview/<id>`). A page left out goes to PHP at
+once, even when the page cache still has a copy of it.
 
 The kernel keeps a basket per session. A visitor without a session cookie gets media's empty basket (cached like any
 page). An anonymous visitor with a session gets the session's basket: the service reads it with the visitor's cookie
@@ -62,6 +66,25 @@ user's header and form token (`accountForms { profile }`), which is written into
 ezformtoken writes it into the PHP page. Everything else stays with PHP: a basket with a shipping line (the
 handler's link is not in the API), a wish list without a signed-in session, and any answer of the end point that is
 not what the page needs.
+
+### The checkout
+
+`shop/userregister`, `shop/confirmorder`, `shop/checkout` and `shop/orderview/<id>` are drawn for one session too, from
+`accountForms { shop }` of the session end point (kernel 6.0.15 with `expShopWebSteps`). Opening one of these pages
+does things in the kernel (the confirm order step updates the basket's prices and runs the shop's confirm order
+operation, the checkout runs the checkout operation), so the kernel runs **the same code as the PHP view**
+(`expShopWebSteps`, which the views call too) and answers what the view would draw:
+
+- an order (`confirmorder`, `orderview`): `src/module/Checkout.tsx` draws media's `shop/confirmorder.tpl` and
+  `shop/orderview.tpl`, with every amount and date formatted by the kernel as the templates do;
+- a redirect: the service answers the same 302 to the address the kernel completed (`ezpKernelWeb::moduleRedirectAddress()`:
+  the siteaccess, the URL alias), e.g. `confirmorder` without an order goes back to the basket, `checkout` to the receipt;
+- a page the kernel drew itself (a workflow's page, "check out again", a cancelled checkout, an empty checkout): its
+  HTML goes into `#main` as the PHP view puts it.
+
+The forms (Continue, Confirm, Cancel) post to the kernel's views. An order view the session may not see, and an order
+of another account handler than `ez`, go to PHP (the step runs once more there, as a reload of the page would).
+Tests never confirm a real order: they stop at the order to confirm and cancel it.
 
 ### Pages drawn for one session
 

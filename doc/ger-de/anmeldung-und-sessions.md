@@ -46,10 +46,9 @@ Auf der Seite liegt kein Schlüssel; der Kernel prüft jeden Schreibzugriff gege
 
 ## Persönliche Inhalte
 
-In React-Seiten gibt es heute keine: kein „Hallo, Name“, keine Warenkorb-Anzahl. Das Benutzermenü im Kopf verlinkt
-`user/login`, `user/register` und die Warenkorbseite; alle drei sind PHP-Seiten. Eine von React gerenderte
-Warenkorbseite ist geplant (`enabledModules` `shop/basket` ist dafür reserviert), dieser Build hat aber keine Route
-dafür.
+Nur auf den Seiten, die für eine Sitzung gezeichnet werden (Anmeldung, Profil, Registrierung, Warenkorb,
+Wunschliste, Kasse): Sie werden mit dem Cookie des Besuchers gelesen und nie zwischengespeichert. Jede andere Seite ist
+für alle gleich: kein „Hallo, Name“, keine Warenkorb-Anzahl.
 
 ## Im eigenen Fork
 

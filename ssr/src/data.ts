@@ -3,12 +3,12 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
+import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
-import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
+import type { ShopAccountForm, ShopStepView, AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -752,6 +752,14 @@ export interface SessionForms {
   basket?: BasketView | null;
   /** shop/wishlist: the signed-in user's wish list */
   wishlist?: WishlistView | null;
+  /** shop/userregister: the account form */
+  shopAccount?: ShopAccountForm;
+  /** shop/confirmorder, checkout, orderview: what the page draws */
+  shopStep?: ShopStepView;
+  /** a checkout page whose view redirects: the address (as the kernel completes it) */
+  redirect?: string;
+  /** a checkout page's title (the last text of the view's path; '' for none) */
+  title?: string;
 }
 
 /** The fields of commerce.basket.get and commerce.wishlist.get that media's pages show. */
@@ -760,12 +768,25 @@ const BASKET_FIELDS = `currency vatKnown
   totals { totalIncVat totalExVat shippingIncVat shippingExVat }`;
 const WISHLIST_FIELDS = 'items { id nodeId name count options { name value additionalPrice } }';
 
+/** accountForms.shop: what the checkout pages draw (the kernel runs the same steps as their PHP views). */
+const SHOP_ORDER_FIELDS = `id orderNr statusName account { firstName lastName email phone street1 street2 zip city state country comment }
+  productItems { id name urlAlias count vat discount priceIncVat totalPriceExVat totalPriceIncVat options { name value price } }
+  orderItems { description priceExVat priceIncVat } productTotalExVat productTotalIncVat totalExVat totalIncVat history { modified statusName }`;
+const SHOP_STEP_FIELDS = `kind redirect html path order { ${SHOP_ORDER_FIELDS} }`;
+const SHOP_ACCOUNT_FIELDS = 'firstName lastName email street1 street2 zip city state phone country comment countryGroups { label countries { alpha2 name repeated } }';
+
 const ACCOUNT_CHROME = 'name formToken formTokenField menu { profile edit password basket adminSiteAccess }';
 const PROFILE_FIELDS = `id login email name redirectIfDiscarded ${ACCOUNT_CHROME} links { apiKeysCanCreate apiKeysTotal apiKeysActive twoFactorSetup twoFactorPresent twoFactorActive twoFactorMethod passkeys sessions security bookmarks drafts orders pendingList notifications shop basketCount }`;
 
 /** The accountForms query of a page kind. */
 /** signedIn: the visitor is signed in (the basket then also reads the user's header and form token). */
-export function sessionFormsQuery(kind: ModuleKind, signedIn = true): string {
+export function sessionFormsQuery(kind: ModuleKind, signedIn = true, orderId = 0): string {
+  // the checkout pages: the header and form token of a signed-in user too (profile is null for anyone else)
+  const chrome = `profile { ${ACCOUNT_CHROME} }`;
+  if (kind === 'userregister') return `query ReactMediaShopAccount { accountForms { shop { account { ${SHOP_ACCOUNT_FIELDS} } } ${chrome} } }`;
+  if (kind === 'confirmorder') return `query ReactMediaShopConfirmOrder { accountForms { shop { confirmOrder { ${SHOP_STEP_FIELDS} } } ${chrome} } }`;
+  if (kind === 'checkout') return `query ReactMediaShopCheckout { accountForms { shop { checkout { ${SHOP_STEP_FIELDS} } } ${chrome} } }`;
+  if (kind === 'orderview') return `query ReactMediaShopOrderView { accountForms { shop { orderView(orderId: ${Math.trunc(orderId)}) { ${SHOP_STEP_FIELDS} } } ${chrome} } }`;
   if (kind === 'register') return 'query ReactMediaRegisterForm { accountForms { register { attributes { id classAttributeId identifier name dataType classIdentifier } errorMessage mailCategories { identifier name description doubleOptIn } requireConfirmEmail socialLogin } } }';
   if (kind === 'login') return 'query ReactMediaLoginForm { accountForms { login { passkeyOptions rememberMe canRegister socialLogin } } }';
   // the session's basket (the web session's own, through the session end point) and the header of a signed-in user
@@ -779,7 +800,7 @@ export function sessionFormsQuery(kind: ModuleKind, signedIn = true): string {
  * cookie, so the kernel session stays the only truth (the challenge is issued into it, the token is its own). Never
  * cached. A refusal or an answer without accountForms throws NotMine: the page is left to PHP.
  */
-export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, cookie: string, fetchImpl: typeof fetch = fetch, signedIn = true): Promise<SessionForms> {
+export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, cookie: string, fetchImpl: typeof fetch = fetch, signedIn = true, orderId = 0): Promise<SessionForms> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (cookie !== '') headers['Cookie'] = cookie;
   const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
@@ -789,7 +810,7 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
   const res = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ query: sessionFormsQuery(kind, signedIn) }),
+    body: JSON.stringify({ query: sessionFormsQuery(kind, signedIn, orderId) }),
     redirect: 'manual',
     signal: AbortSignal.timeout(config.timeoutMs),
   });
@@ -850,7 +871,15 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
     account,
     setCookies,
     ...(await shopForms(kind, body.data ?? {}, config, fetchImpl)),
+    ...checkoutForms(kind, obj(forms['shop']), config.prefix),
   };
+}
+
+/** accountForms.shop as the checkout page draws it (lib.ts checkoutAnswer); what PHP must draw instead: NotMine. */
+function checkoutForms(kind: ModuleKind, shop: Raw | null, prefix: string): CheckoutForms {
+  const answer = checkoutAnswer(kind, shop, prefix);
+  if ('pass' in answer) throw new NotMine(answer.pass);
+  return answer;
 }
 
 /** The URL aliases of the products' nodes (media links each product at its alias), from the API, read anonymously. */
