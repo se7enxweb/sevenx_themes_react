@@ -212,6 +212,8 @@ test('metaDescription: media meta.tpl (tags to spaces, simplify, shorten(160))',
   const d = metaDescription(long, 'Site');
   assert.ok(d.endsWith('...'));
   assert.equal(d, (' ' + 'word '.repeat(60)).replace(/\s+/g, ' ').slice(0, 157).trim() + '...');
+});
+
 test('basketViewName: the configured token, else basket', () => {
   assert.equal(basketViewName('cart'), 'cart');
   assert.equal(basketViewName(' buyer '), 'buyer');
