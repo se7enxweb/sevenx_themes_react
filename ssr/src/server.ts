@@ -18,7 +18,8 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, moduleRoute, nodeViewRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
+import { hasSession, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
+import { getSiteConfig } from './siteconfig.js';
 import { themeAssets } from './theme.js';
 import type { DocumentData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
@@ -125,7 +126,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   // lib.ts moduleRoute(); a visitor with a session gets those from PHP, whose forms carry the session's form token.
   const t0 = performance.now();
   const signedIn = hasSession(req.headers.cookie ?? '');
-  if (signedIn && moduleRoute(parsed.alias)) return pass(res, rid, 'session form', url.pathname);
+  if (moduleSwitchedOff(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'module switched off', url.pathname);
+  if (signedIn && moduleRoute(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'session form', url.pathname);
   try {
     // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
     // too, marked private; the editor then works in the browser with the visitor's own session.
@@ -191,8 +193,9 @@ const inflight = new Map<string, Promise<Entry>>();
 
 async function produce(alias: string): Promise<Entry> {
   try {
-    const route = moduleRoute(alias);
-    const nodeView = route ? null : nodeViewRoute(alias);
+    const enabledModules = getSiteConfig().enabledModules;
+    const route = moduleRoute(alias, enabledModules);
+    const nodeView = route ? null : nodeViewRoute(alias, enabledModules);
     const [loaded, theme] = await Promise.all([
       route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias),
       themeAssets(config.siteUrl, config.prefix, null),
