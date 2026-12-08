@@ -74,5 +74,6 @@
   ],
   "enabledModules": [
     "content/view/sitemap"
-  ]
+  ],
+  "basketViewName": "cart"
 }
