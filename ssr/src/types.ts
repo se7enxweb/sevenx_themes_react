@@ -84,6 +84,8 @@ export interface FullData {
   /** The page's absolute address, for the share buttons. */
   shareUrl: string;
   /** ng_recipe: the nutrition box (content/parts/full_recipe_info.tpl); null fields are empty. */
+  /** content/parts/main_topic.tpl: a sponsored item's disclosure, shown instead of its main topic. */
+  sponsored?: string | null;
   recipe: { calories: number | null; fat: number | null; carbs: number | null; protein: number | null; preparationTime: number | null } | null;
   /** ng_gallery: the slides of its swiper (image children, i1320). */
   gallery: { src: string; alt: string }[];
@@ -123,6 +125,8 @@ export interface PageData {
 export interface DocumentData {
   title: string;
   description: string;
+  /** og:description and twitter:description: always the site's description, as media's head writes them. */
+  siteDescription: string;
   canonical: string;
   siteUrl: string;
   stylesheets: string[];

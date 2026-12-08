@@ -304,9 +304,10 @@ function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<str
 const LEAN_IMAGE = `alt ${IMAGE('i480', 'u480')} u400: url(alias: "i400") u320: url(alias: "i320")`;
 const CHILD_SELECTION = [
   'classIdentifier name urlAlias location { id }',
-  `... on ng_article { authors { name urlAlias } image { ${LEAN_IMAGE} } teaser_intro { html } }`,
-  `... on ng_blog_post { authors { name urlAlias } publish_date teaser_image { ${LEAN_IMAGE} } }`,
-  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } image { ${LEAN_IMAGE} } }`,
+  `... on ng_article { authors { name urlAlias } teaser_image { ${LEAN_IMAGE} } image { ${LEAN_IMAGE} } teaser_intro { html } }`,
+  `... on ng_blog_post { authors { name urlAlias } publish_date teaser_image { ${LEAN_IMAGE} } image { ${LEAN_IMAGE} } }`,
+  // content/parts/item_image.tpl: the teaser image first, else the image
+  `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } teaser_image { ${LEAN_IMAGE} } image { ${LEAN_IMAGE} } }`,
 ].join(' ');
 // media's full_ng_category.tpl lists them newest first (sort_by published, descending), whatever the category's own sorting
 const CHILDREN_QUERY = `query ReactMediaChildren($alias: String!) { node(urlAlias: $alias) {
@@ -346,14 +347,22 @@ async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, 
  * layout.tpl's hidden description: the page's teaser_intro, asked on its own for the page's class, because not every
  * installation's class has that field (a query naming a missing field fails whole); a class without it has none.
  */
-async function pageIntro(client: ExponentialClient, config: ServiceConfig, alias: string, cls: string): Promise<string | null> {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return null;
-  try {
-    const r = await client.execute<Raw>(`query ReactMediaPageIntro($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { teaser_intro { html } } } }`, { alias });
-    return html(obj(obj(r.data?.['node'])?.['teaser_intro'])?.['html'], config);
-  } catch {
-    return null;
+async function pageExtras(client: ExponentialClient, config: ServiceConfig, alias: string, cls: string): Promise<{ intro: string | null; sponsored: string | null }> {
+  const none = { intro: null, sponsored: null };
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return none;
+  // content/parts/main_topic.tpl: a sponsored article shows its disclosure instead of the main topic; not every class
+  // has that field (nor teaser_intro), so the fuller question falls back to the smaller one
+  for (const fields of ['teaser_intro { html } sponsored_content_disclosure', 'teaser_intro { html }']) {
+    try {
+      const r = await client.execute<Raw>(`query ReactMediaPageExtras($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { ${fields} } } }`, { alias });
+      const n = obj(r.data?.['node']);
+      const sponsored = (str(n?.['sponsored_content_disclosure']) ?? '').trim();
+      return { intro: html(obj(n?.['teaser_intro'])?.['html'], config), sponsored: sponsored === '' ? null : sponsored };
+    } catch {
+      /* the next, smaller question */
+    }
   }
+  return none;
 }
 
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
@@ -393,7 +402,9 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   if (!layout.layout) throw new NotMine('no layout for the page');
   const topics = await topicsPromise.catch(() => null);
   if (topics) extraTags.push(...topics.cacheTags);
+  const extras = await pageExtras(client, config, alias, str(node['classIdentifier']) ?? '');
   const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix));
+  if (full) full.sponsored = extras.sponsored;
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config, totals)) }));
   const declined = layoutDeclineReason(zones, full !== null);
   if (declined) throw new NotMine(declined);
@@ -434,7 +445,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray, introHtml: html(obj(node['topicIntro'])?.['html'], config) },
       layoutType: layout.layout.type ?? '',
       // layout.tpl: description first (a gallery's, from the body: the API numbers header anchors on in a second copy)
-      descriptionHtml: node['classIdentifier'] === 'ng_gallery' && obj(node['body']) ? html(obj(node['body'])?.['html'], config) : await pageIntro(client, config, alias, str(node['classIdentifier']) ?? ''),
+      descriptionHtml: node['classIdentifier'] === 'ng_gallery' && obj(node['body']) ? html(obj(node['body'])?.['html'], config) : extras.intro,
       breadcrumb,
       full,
       zones,

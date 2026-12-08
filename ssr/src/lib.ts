@@ -411,6 +411,17 @@ export function topicPaths(data: unknown, prefix: string): Map<string, string> {
  * The header anchors of rich text as media writes them: the API names them after the field (eztoc794_1), media's
  * attribute_view_gui without it (eztoc1, eztoc1_2; ezxmltags/header.tpl). The API's anchors always carry the field id.
  */
+/**
+ * pagelayout/head/meta.tpl's description from an intro's HTML: tags replaced by spaces, whitespace collapsed
+ * (simplify), then eZ's shorten(160): a longer text is cut to 157 characters, trimmed, and ends with "...".
+ */
+export function metaDescription(html: string | null, fallback: string): string {
+  if (!html) return fallback;
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  if (text.trim() === '') return fallback;
+  return text.length > 160 ? `${text.slice(0, 157).trim()}...` : text;
+}
+
 export function tocAnchors(h: string): string {
   return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
 }

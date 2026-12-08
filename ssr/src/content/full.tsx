@@ -41,18 +41,31 @@ function SocialShare({ full, id }: { full: FullData; id?: string }): ReactElemen
   );
 }
 
+/** content/parts/main_topic.tpl: a sponsored item's disclosure, else its main topic. */
+function Eyebrow({ full }: { full: FullData }): ReactElement | null {
+  if (full.sponsored) {
+    return (
+      <div className="full-page-eyebrow">
+        <span className="important-notice">{full.sponsored}</span>
+      </div>
+    );
+  }
+  if (!full.mainTopic) return null;
+  return (
+    <div className="full-page-eyebrow">
+      <a className="main-topic" href={full.mainTopic.href}>
+        {full.mainTopic.name}
+      </a>
+    </div>
+  );
+}
+
 function Article({ full }: { full: FullData }): ReactElement {
   return (
     <article className={`view-type view-type-full ${full.classSlug}${full.classIdentifier === 'ng_blog_post' ? ' vf1' : ''}`}>
       <header className="full-page-header">
         <div className="container">
-          {full.mainTopic && (
-            <div className="full-page-eyebrow">
-              <a className="main-topic" href={full.mainTopic.href}>
-                {full.mainTopic.name}
-              </a>
-            </div>
-          )}
+          <Eyebrow full={full} />
           <h1 className="full-page-title">
             <span className="exp_string-field">{full.title}</span>
           </h1>
@@ -111,13 +124,7 @@ export function FullHeader({ full, name }: { full: FullData; name: string }): Re
   return (
     <header className="full-page-header">
       <div className="container">
-        {full.mainTopic && (
-          <div className="full-page-eyebrow">
-            <a className="main-topic" href={full.mainTopic.href}>
-              {full.mainTopic.name}
-            </a>
-          </div>
-        )}
+        <Eyebrow full={full} />
         <h1 className="full-page-title">
           <span className="exp_string-field">{name}</span>
         </h1>
@@ -307,13 +314,7 @@ function Gallery({ full }: { full: FullData }): ReactElement {
     <div className="view-type view-type-full ng-gallery">
       <header className="full-page-header">
         <div className="container">
-          {full.mainTopic && (
-            <div className="full-page-eyebrow">
-              <a className="main-topic" href={full.mainTopic.href}>
-                {full.mainTopic.name}
-              </a>
-            </div>
-          )}
+          <Eyebrow full={full} />
           <h1 className="full-page-title">
             <span className="exp_string-field">{full.title}</span>
           </h1>

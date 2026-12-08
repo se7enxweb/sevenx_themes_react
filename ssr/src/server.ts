@@ -8,6 +8,7 @@
  * EXP_SSR_API_CACHE_TTL. Purges: EXP_SSR_WEBHOOK_SECRET switches on the kernel's webhooks at POST /_ssr/webhook.
  */
 
+import { getSiteConfig } from './siteconfig.js';
 import { ownRequestSignature } from './selfsign.js';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFile, type WriteStream } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -19,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadPage, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { parseRequestPath, readConfig, redirectBody } from './lib.js';
+import { parseRequestPath, readConfig, redirectBody, metaDescription } from './lib.js';
 import { themeAssets } from './theme.js';
 import type { DocumentData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
@@ -193,7 +194,8 @@ async function produce(alias: string): Promise<Entry> {
     const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
     const doc: DocumentData = {
       title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
-      description: 'An Exponential multisite installation',
+      description: metaDescription(page.descriptionHtml, getSiteConfig().siteDescription || 'An Exponential multisite installation'),
+      siteDescription: getSiteConfig().siteDescription || 'An Exponential multisite installation',
       // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix
       canonical: `${config.siteUrl}/${alias}`,
       siteUrl: config.siteUrl,

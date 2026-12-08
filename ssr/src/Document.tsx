@@ -34,12 +34,12 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
         <meta property="og:site_name" content={page.siteName} />
         <meta property="og:type" content="website" />
         <meta property="og:title" content={page.node.name} />
-        <meta property="og:description" content={doc.description} />
+        <meta property="og:description" content={doc.siteDescription} />
         <meta property="og:url" content={`${doc.siteUrl}${page.href}`.replace(/\/+$/, '')} />
         <meta property="og:locale" content={page.language.replace('-', '_')} />
         <meta name="twitter:card" content="summary" />
         <meta name="twitter:title" content={page.node.name} />
-        <meta name="twitter:description" content={doc.description} />
+        <meta name="twitter:description" content={doc.siteDescription} />
         <link rel="license" href={LICENSE} />
         <link rel="schema.dcterms" href="http://purl.org/dc/terms/" />
         <meta name="dcterms.license" content={LICENSE} />
