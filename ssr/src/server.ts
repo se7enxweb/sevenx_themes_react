@@ -20,7 +20,8 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, SESSION_KINDS, type ModuleRoute } from './lib.js';
+import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
@@ -56,8 +57,15 @@ const ASSET_PREFIX = `${config.prefix}/_ssr/`;
 function declineReason(req: IncomingMessage, url: URL): string | null {
   if (req.method !== 'GET' && req.method !== 'HEAD') return 'method';
   if ((req.headers['x-exp-ssr'] ?? '') === 'off') return 'off';
-  if (url.search !== '') return 'query';
+  // a query string is media's own business, except on the search page, which never reads one (an old
+  // ?SearchText= link opens the empty search page there)
+  if (url.search !== '' && !isSearchPath(url.pathname)) return 'query';
   return null;
+}
+
+function isSearchPath(pathname: string): boolean {
+  const p = parseRequestPath(pathname, config.prefix);
+  return p !== null && takesViewParameters(p.alias);
 }
 
 function pass(res: ServerResponse, rid: string, reason: string, path: string): void {
@@ -122,7 +130,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (reason) return pass(res, rid, reason, url.pathname);
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
-  if (Object.keys(parsed.viewParameters).length > 0) return pass(res, rid, 'view parameters', url.pathname);
+  // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
+  const viewPath = takesViewParameters(parsed.alias) ? searchViewPath(parsed.viewParameters) : '';
+  if (Object.keys(parsed.viewParameters).length > 0 && !takesViewParameters(parsed.alias)) return pass(res, rid, 'view parameters', url.pathname);
   // The front page and the classes of FULL_VIEWS; loadPage declines every other page (NotMine). The module pages of
   // lib.ts moduleRoute(); a visitor with a session gets those from PHP, whose forms carry the session's form token.
   const t0 = performance.now();
@@ -136,7 +146,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   try {
     // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
     // too, marked private; the editor then works in the browser with the visitor's own session.
-    const entry = await cached(parsed.alias);
+    const entry = takesViewParameters(parsed.alias) ? await cachedSearch(parsed.alias, viewPath) : await cached(parsed.alias);
     if (entry.pass !== undefined) return pass(res, rid, entry.pass, url.pathname);
     if (entry.redirect !== undefined) {
       // as media's redirect_to_site_root() answers: eZHTTPTool::redirect()'s 302 and its body
@@ -198,7 +208,7 @@ const MAX_ENTRIES = 2000;
 const pageCache = new Map<string, Entry>();
 const inflight = new Map<string, Promise<Entry>>();
 
-async function produce(alias: string): Promise<Entry> {
+async function produce(alias: string, viewPath = ''): Promise<Entry> {
   try {
     const enabledModules = getSiteConfig().enabledModules;
     const route = moduleRoute(alias, enabledModules);
@@ -206,9 +216,16 @@ async function produce(alias: string): Promise<Entry> {
     // the head is read while the page loads, but a page that is not ours goes to PHP without waiting for it
     const themePromise = themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT);
     themePromise.catch(() => undefined);
+    const searchPromise = route?.kind === 'search' ? loadSearch(client, config, viewPath) : Promise.resolve(null);
+    searchPromise.catch(() => undefined);
     const loaded = await (route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias));
+    const found = await searchPromise;
     const theme = await themePromise;
     const { page, cacheTags } = loaded;
+    if (found && page.module) {
+      page.module.search = found.search;
+      cacheTags.push(...found.cacheTags.filter((t) => !cacheTags.includes(t)));
+    }
     // a node's view (sitemap, tag cloud) has the head of the node's own page: its title and canonical address
     const pageAlias = 'nodeAlias' in loaded ? loaded.nodeAlias : alias;
     const doc: DocumentData = {
@@ -226,7 +243,7 @@ async function produce(alias: string): Promise<Entry> {
     const html = `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
     return { at: Date.now(), html, tags: cacheTags, language: page.language };
   } catch (e) {
-    if (e instanceof NotMine) return { at: Date.now(), pass: e.message };
+    if (e instanceof NotMine || e instanceof SearchDeclined) return { at: Date.now(), pass: e.message };
     if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
     throw e;
   }
@@ -361,6 +378,34 @@ const WAIT_MS = Number(process.env['EXP_SSR_RENDER_WAIT_MS'] ?? 3500);
 /** How long the media head may take to read (EXP_SSR_HEAD_TIMEOUT_MS, default 3000). */
 const HEAD_TIMEOUT = Number(process.env['EXP_SSR_HEAD_TIMEOUT_MS'] ?? 3000);
 
+/**
+ * Search pages: one per search, so a cache of their own, in memory only (never written to disk, never warmed, never
+ * rendered again by a purge, which empties it): fresh for EXP_SSR_CACHE_TTL like the others, then rendered again
+ * while the visitor waits, as media's search page is never cached either.
+ */
+const SEARCH_MAX = 200;
+const searchCache = new Map<string, Entry>();
+const searchInflight = new Map<string, Promise<Entry>>();
+
+async function cachedSearch(alias: string, viewPath: string): Promise<Entry> {
+  const key = `${alias}${viewPath}`;
+  const entry = searchCache.get(key);
+  if (entry && Date.now() - entry.at < FRESH_MS) return { ...entry, state: 'HIT' };
+  let p = searchInflight.get(key);
+  if (!p) {
+    p = produce(alias, viewPath)
+      .then((e) => {
+        searchCache.delete(key);
+        searchCache.set(key, e);
+        if (searchCache.size > SEARCH_MAX) searchCache.delete(searchCache.keys().next().value as string);
+        return e;
+      })
+      .finally(() => searchInflight.delete(key));
+    searchInflight.set(key, p);
+  }
+  return { ...(await p), state: 'MISS' };
+}
+
 async function cached(alias: string): Promise<Entry> {
   const entry = pageCache.get(alias);
   const age = entry ? Date.now() - entry.at : Infinity;
@@ -391,7 +436,8 @@ async function cached(alias: string): Promise<Entry> {
  * renders them again: until the new render is there, the old copy is still served.
  */
 function purge(tags: string[]): number {
-  let n = 0;
+  let n = searchCache.size;
+  searchCache.clear();
   const all = purgesAll(tags);
   for (const [alias, entry] of pageCache) {
     if (all || (entry.tags ?? []).some((t) => tags.includes(t))) {
@@ -433,7 +479,7 @@ function linkedAliases(html: string): string[] {
   const re = new RegExp(`href="(${config.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/[^"#?]*)?)"`, 'g');
   for (const m of html.matchAll(re)) {
     const p = parseRequestPath(m[1] ?? '', config.prefix);
-    if (p && Object.keys(p.viewParameters).length === 0 && !p.alias.startsWith('_ssr') && !/\.[a-z0-9]{2,4}$/i.test(p.alias)) out.add(p.alias);
+    if (p && Object.keys(p.viewParameters).length === 0 && !takesViewParameters(p.alias) && !p.alias.startsWith('_ssr') && !/\.[a-z0-9]{2,4}$/i.test(p.alias)) out.add(p.alias);
   }
   return [...out];
 }
