@@ -6,11 +6,11 @@
  * site), EXP_SSR_SITEACCESS (react), EXP_SSR_PATH_PREFIX (/react), EXP_SSR_LOG (file; default stdout).
  */
 
-import { createReadStream, createWriteStream, existsSync, readFileSync, type WriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFile, type WriteStream } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { loadPage, makeClient, NotMine } from './data.js';
@@ -90,6 +90,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       /* no body: everything */
     }
     const n = purge(tags);
+    warmUp().catch(() => undefined);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ purged: n }));
     return;
@@ -171,6 +172,41 @@ async function produce(alias: string): Promise<Entry> {
   }
 }
 
+/**
+ * The page cache survives a restart: every good render is written to EXP_SSR_CACHE_DIR (default: the installation's
+ * var/react-ssr-cache) and read back at start, so a restarted service answers from its last copies at once.
+ */
+const CACHE_DIR = process.env['EXP_SSR_CACHE_DIR'] || join(here, '..', '..', '..', '..', 'var', 'react-ssr-cache');
+function cacheFile(alias: string): string {
+  return join(CACHE_DIR, `${createHash('sha1').update(`${config.siteaccess}|${alias}`).digest('hex')}.json`);
+}
+function persist(alias: string, entry: Entry): void {
+  const { pending: _p, state: _s, ...data } = entry;
+  writeFile(cacheFile(alias), JSON.stringify({ alias, ...data }), () => undefined);
+}
+function restoreCache(): number {
+  let n = 0;
+  try {
+    mkdirSync(CACHE_DIR, { recursive: true });
+    for (const f of readdirSync(CACHE_DIR)) {
+      if (!f.endsWith('.json')) continue;
+      try {
+        const d = JSON.parse(readFileSync(join(CACHE_DIR, f), 'utf8')) as Entry & { alias: string };
+        if (typeof d.alias === 'string' && (d.html || d.pass !== undefined)) {
+          const { alias, ...entry } = d;
+          pageCache.set(alias, entry);
+          n++;
+        }
+      } catch {
+        /* a broken file: rendered again on demand */
+      }
+    }
+  } catch {
+    /* no cache folder: a cold start */
+  }
+  return n;
+}
+
 /** One render per address at a time; concurrent requests wait for it. */
 function render(alias: string): Promise<Entry> {
   let p = inflight.get(alias);
@@ -179,6 +215,7 @@ function render(alias: string): Promise<Entry> {
       pageCache.delete(alias);
       pageCache.set(alias, entry);
       if (pageCache.size > MAX_ENTRIES) pageCache.delete(pageCache.keys().next().value as string);
+      persist(alias, entry);
       return entry;
     }).finally(() => inflight.delete(alias));
     inflight.set(alias, p);
@@ -193,27 +230,25 @@ async function cached(alias: string): Promise<Entry> {
   const entry = pageCache.get(alias);
   const age = entry ? Date.now() - entry.at : Infinity;
   if (entry && age < FRESH_MS) return { ...entry, state: 'HIT' };
-  if (entry && age < STALE_MS) {
+  if (entry) {
+    // The last good copy is served at any age (stale-while-revalidate and stale-if-error without an upper bound);
+    // one render refreshes it in the background. A visitor never waits for the API when a copy exists.
     render(alias).catch(() => undefined);
     return { ...entry, state: 'STALE' };
-  }
-  if (entry) {
-    // Older than the stale window: try a fresh render for a moment; when it fails or is slow, the old copy is still
-    // better than PHP's answer after a timeout (the render goes on and replaces it when it is done).
-    const fresh = render(alias);
-    const timeout = new Promise<null>((ok) => setTimeout(() => ok(null), WAIT_MS).unref());
-    const got = await Promise.race([fresh.catch(() => null), timeout]);
-    return got ? { ...got, state: 'MISS' } : { ...entry, state: 'STALE' };
   }
   return { ...(await render(alias)), state: 'MISS' };
 }
 
-/** Drops the pages that showed any of these cache tags (all pages without tags). Loopback only: the front never sends POST here. */
+/**
+ * Marks the pages that showed any of these cache tags (all pages without tags) as out of date and renders them again:
+ * until the new render is there, the old copy is still served. Loopback only: the front never sends POST here.
+ */
 function purge(tags: string[]): number {
   let n = 0;
   for (const [alias, entry] of pageCache) {
     if (tags.length === 0 || (entry.tags ?? []).some((t) => tags.includes(t))) {
-      pageCache.delete(alias);
+      entry.at = 0;
+      render(alias).catch(() => undefined);
       n++;
     }
   }
@@ -259,6 +294,8 @@ async function warmUp(): Promise<void> {
   }
 }
 setInterval(() => warmUp().catch(() => undefined), REWARM_MS).unref();
+// the front page of the siteaccess every 60 seconds (EXP_SSR_FRONT_SECONDS), whatever else happens
+setInterval(() => render('').catch(() => undefined), Number(process.env['EXP_SSR_FRONT_SECONDS'] ?? 60) * 1000).unref();
 
 const server = createServer((req, res) => {
   handle(req, res).catch((e: unknown) => {
@@ -270,8 +307,9 @@ const server = createServer((req, res) => {
 });
 server.keepAliveTimeout = 65_000;
 server.listen(config.port, config.host, () => {
+  const restored = restoreCache();
   warmUp().catch(() => undefined);
-  line({ event: 'listening', version: VERSION, host: config.host, port: config.port, siteaccess: config.siteaccess, prefix: config.prefix, site: config.siteUrl, client: CLIENT });
+  line({ event: 'listening', restored, version: VERSION, host: config.host, port: config.port, siteaccess: config.siteaccess, prefix: config.prefix, site: config.siteUrl, client: CLIENT });
 });
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, () => {
