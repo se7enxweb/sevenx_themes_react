@@ -315,7 +315,14 @@ function Slide({ item }: { item: Item }): ReactElement {
 }
 
 /* Swiper is loaded in the browser only, on the first gallery that needs it (media's swiper/bundle, 11.2.10). */
-type SwiperInstance = { destroy: (deleteInstance?: boolean, cleanStyles?: boolean) => void; controller: { control: unknown } };
+type SwiperInstance = { destroy: (deleteInstance?: boolean, cleanStyles?: boolean) => void; update: () => void; controller: { control: unknown } };
+
+/**
+ * On media's page Swiper starts before the images are there and lays the slider out again when they arrive (its
+ * resize observer), which writes the wrapper's translate. Here the images are often there first: the same update,
+ * once, so the wrapper ends in the same state (its translate makes it a layer of its own, which the pixels show).
+ */
+const settle = (s: SwiperInstance): void => s.update();
 type SwiperClass = new (el: HTMLElement, options: Record<string, unknown>) => SwiperInstance;
 const loadSwiper = (): Promise<SwiperClass> => import('swiper/bundle').then((m) => m.default as unknown as SwiperClass);
 
@@ -365,6 +372,7 @@ export function GallerySlider({ block }: { block: BlockData }): ReactElement | n
           slidesPerView: 1.2,
           breakpoints: { 1199: { slidesPerView: 1, spaceBetween: 30 } },
         });
+        settle(swiper);
       })
       .catch((e: unknown) => console.warn('react_media: slider', e));
     return () => {
@@ -463,6 +471,7 @@ export function ThumbGallery({ block }: { block: BlockData }): ReactElement | nu
         const galleryThumbs = new Swiper(thumbs, { loop, spaceBetween: 10, centeredSlides: true, slidesPerView: '4', touchRatio: 0.2, slideToClickedSlide: true });
         galleryTop.controller.control = galleryThumbs;
         galleryThumbs.controller.control = galleryTop;
+        settle(galleryTop);
         made.push(galleryTop, galleryThumbs);
       })
       .catch((e: unknown) => console.warn('react_media: thumb gallery', e));
