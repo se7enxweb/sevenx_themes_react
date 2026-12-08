@@ -92,10 +92,13 @@ fest im Code. Siehe [Mehrsprachigkeit](mehrsprachigkeit.md).
   Rendering.
 - Der Seiten-Cache gilt je Prozess und je Knoten; bei mehreren Knoten jeden Knoten leeren (ein Webhook-Endpunkt je
   Knoten).
-- `EXP_SSR_CACHE_STALE` und `EXP_SSR_RENDER_WAIT_MS` werden gelesen, wirken in diesem Build aber nicht: Eine veraltete
-  Kopie wird in jedem Alter ausgeliefert.
-- Angemeldete Besucher bekommen die gecachte anonyme Seite, markiert als `private, no-store`; persönliche Inhalte
-  rendert React nicht.
+- `EXP_SSR_CACHE_STALE` wird gelesen, wirkt in diesem Build aber nicht: Eine veraltete Kopie wird in jedem Alter
+  ausgeliefert.
+- Eine Seite ohne Kopie wartet höchstens `EXP_SSR_RENDER_WAIT_MS` (3,5 s) auf ihr Rendering; eine langsamere
+  beantwortet dieses eine Mal PHP, und das fertige Rendering bedient den nächsten Besucher.
+- Angemeldete Besucher bekommen die gecachten anonymen Inhaltsseiten, markiert als `private, no-store`. Die einzigen
+  persönlichen Seiten, die React zeichnet (der Warenkorb der Sitzung, die Merkliste eines angemeldeten Benutzers sowie
+  Anmeldung, Profil und Registrierung, wenn eingeschaltet), werden für eine Anfrage gezeichnet und nie gecacht.
 
 ## Performance-Budget
 

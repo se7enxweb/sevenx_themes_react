@@ -84,10 +84,12 @@ There is no i18n library in the service. Each siteaccess (language) needs its ow
 - A purge marks pages out of date; until the warm-up renders them again, the old copy is served. Publishes reach
   visitors within seconds with the webhook, otherwise within the API cache TTL (60 s) plus a render.
 - The page cache is per process and per node; with several nodes, purge each node (one webhook end point per node).
-- `EXP_SSR_CACHE_STALE` and `EXP_SSR_RENDER_WAIT_MS` are read but have no effect in this build: a stale copy is
-  served at any age.
-- Signed-in visitors get the cached anonymous page marked `private, no-store`; personal content is not rendered by
-  React.
+- `EXP_SSR_CACHE_STALE` is read but has no effect in this build: a stale copy is served at any age.
+- A page with no copy yet waits at most `EXP_SSR_RENDER_WAIT_MS` (3.5 s) for its render; a slower one is answered by
+  PHP that once, and the finished render serves the next visitor.
+- Signed-in visitors get the cached anonymous content pages marked `private, no-store`. The only personal pages React
+  draws (the session's basket, a signed-in user's wish list, and the sign-in, profile and registration pages when
+  switched on) are drawn for one request and never cached.
 
 ## Performance budget
 

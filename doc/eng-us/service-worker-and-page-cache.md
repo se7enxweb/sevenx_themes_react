@@ -12,10 +12,17 @@ how they interact and how to tell which one served a page.
 
 - **Fresh** for `EXP_SSR_CACHE_TTL` seconds (60). A fresh copy answers with `X-Exp-SSR-Cache: HIT`.
 - **Stale** after that, at any age: the old copy answers at once (`STALE`) while one render refreshes it in the
-  background. A visitor never waits for the API when a copy exists. (`EXP_SSR_CACHE_STALE` and
-  `EXP_SSR_RENDER_WAIT_MS` are read but have no effect in this build.)
-- **Missing**: the request waits for the render (`MISS`). Concurrent requests for the same address share one render
-  (`inflight`).
+  background. A visitor never waits for the API when a copy exists. (`EXP_SSR_CACHE_STALE` is read but has no
+  effect in this build.)
+- **Missing**: the request waits for the render (`MISS`), at most `EXP_SSR_RENDER_WAIT_MS` (3500 ms). After that PHP
+  answers this visitor (`X-Exp-SSR-Reason: render takes longer than 3500 ms`) while the render goes on and is kept
+  for the next request. Concurrent requests for the same address share one render (`inflight`).
+- Media's page head, which every page links, is read in at most `EXP_SSR_HEAD_TIMEOUT_MS` (3000 ms), once for all
+  pages that wait; a failed read falls back to the last good head, or the page goes to PHP.
+- Search pages have a cache of their own: in memory only, 200 searches, fresh for `EXP_SSR_CACHE_TTL`, then
+  rendered again while the visitor waits; emptied by every purge, never written to disk or warmed.
+- Pages drawn for one session (the session's basket, a signed-in user's wish list, the sign-in, profile and
+  registration pages) are never cached: they are drawn on every request and sent `private, no-store`.
 - At most 2000 entries; the oldest is dropped first.
 - Every good render is written as a JSON file to `EXP_SSR_CACHE_DIR` (default `var/react-ssr-cache` of the
   installation) and read back at start, so a restarted service answers from its last copies at once.

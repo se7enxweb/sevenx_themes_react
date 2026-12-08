@@ -38,7 +38,7 @@ curl -sI http://127.0.0.1:7390/react/recipes
 HTTP/1.1 501 Not Implemented
 X-Exp-SSR: pass
 X-Accel-Redirect: @exp_ssr_php
-X-Exp-SSR-Reason: not ported: ng_video
+X-Exp-SSR-Reason: switched off: ng_recipe
 Cache-Control: no-store
 ```
 
@@ -56,6 +56,13 @@ Velocity through their node engine. An error while rendering answers `503` with 
 | `no content at the address`, `no layout for the page` | the API found no node, or no layout |
 | `block not ported: <definition>[/<view type>]`, `full view not ported` | the layout has a block React does not draw |
 | `empty dynamic collection`, `paged collection without total` | the API cannot answer a collection as media shows it |
+| `siteaccess <name>` | served at the site root: an address of another siteaccess of the installation (`siteaccesses`) |
+| `render takes longer than <n> ms` | no copy yet and the render takes longer than `EXP_SSR_RENDER_WAIT_MS`; it goes on and is kept for the next request |
+| `media head unavailable: <why>` | media's page head could not be read within `EXP_SSR_HEAD_TIMEOUT_MS`, and there is no earlier one |
+| `contact form: <why>` | a contact form whose fields the API does not give (`Content.formFields`) |
+| `session basket: <why>`, `session wish list: <why>` | a basket with a shipping line, or no answer from the session end point |
+| `signed in`, `not signed in`, `no session yet`, `no account` ... | a page drawn for one session that this visitor gets from PHP (see [Auth and sessions](auth-and-sessions.md)) |
+| `vimeo or dailymotion video`, `no search.page`, `a hit ...` | a search page media draws with data the API does not give |
 | `error` | the render failed (API timeout, error) |
 
 The PHP answer is marked `X-Exp-Render: php-fallback` (see [Switching and comparing](switch-and-compare.md)).

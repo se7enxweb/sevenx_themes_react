@@ -70,7 +70,9 @@ curl -s http://127.0.0.1:7390/_ssr/health
 
 ## Pitfalls
 
-- `EXP_SSR_CACHE_STALE` and `EXP_SSR_RENDER_WAIT_MS` are read but have no effect in this build.
+- `EXP_SSR_CACHE_STALE` is read but has no effect in this build. `EXP_SSR_RENDER_WAIT_MS` (3500) does: a page with
+  no copy yet that takes longer to render is answered by PHP while the render goes on, so a slow new query shows up
+  as `render takes longer than 3500 ms` in `X-Exp-SSR-Reason`, not as a slow page.
 - With several web nodes, each node has its own page cache; the API answers in Valkey need one purge only.
 - A purge marks pages; it does not render them all at once. Expect the old copy for a few seconds after a publish.
 
