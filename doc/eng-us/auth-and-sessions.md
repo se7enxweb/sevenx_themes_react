@@ -23,13 +23,20 @@ repository or the browser bundle.
 
 ## Signed-in visitors
 
-The kernel signs people in on its own pages (`user/login` stays with PHP). After that, the browser sends the session
-cookie with every request:
+The kernel signs people in (the sign-in page is PHP's unless `user/login` is switched on, and every post goes to the
+kernel). After that, the browser sends the session cookie with every request:
 
 - **Content pages** are still served by React, from the same cache, but marked `Cache-Control: private, no-store`
   so no shared cache keeps the copy.
-- **Module pages** React draws (the forgotten password form) go to PHP for a visitor with a session
-  (`X-Exp-SSR-Reason: session form`), so the form carries the session's form token.
+- **The forgotten password form and the search page** go to PHP for a visitor with a session
+  (`X-Exp-SSR-Reason: session form`): the form carries the session's form token, and the hits follow the visitor's
+  read rights.
+- **Pages drawn for one session** (`SESSION_KINDS` in `ssr/src/lib.ts`): the basket, a signed-in user's wish list,
+  and, when switched on, `user/login`, `user/edit` and `user/register`. `renderSession()` in `ssr/src/server.ts` reads
+  them from `<prefix>/graphql/query` **with the visitor's own cookie** (the call carries the service's own-request
+  signature), writes the session's form token into every POST form, passes the kernel's `Set-Cookie` on, and answers
+  `private, no-store`, never cached. A visitor the page does not fit (a signed-in visitor on the sign-in page, a
+  visitor who is not signed in on the profile or wish list) gets PHP (`signed in`, `not signed in`, `no session yet`).
 - `hasSession()` in `ssr/src/lib.ts` decides: a cookie named `eZSESSID...` or `is_logged_in`.
 
 ## Editors
@@ -46,9 +53,10 @@ Nothing on the page holds a key; the kernel checks every write against the edito
 
 ## Personal content
 
-There is none in React pages today: no "Hello, name", no basket count. The header's user menu links to
-`user/login`, `user/register` and the basket page; all three are PHP pages. A basket page rendered by React is
-planned (`enabledModules` `shop/basket` is reserved for it) but this build has no basket route.
+Cached pages hold none: no "Hello, name", no basket count. Personal content appears only on the pages drawn for one
+session (above): the session's basket, the wish list, and the profile with the header's signed-in user menu
+(`page.account`). The header's user menu links to `user/login`, `user/register` and the basket page; the basket is
+React, the two user pages are React only when switched on.
 
 ## In your fork
 
@@ -61,7 +69,7 @@ planned (`enabledModules` `shop/basket` is reserved for it) but this build has n
 ## Pitfalls
 
 - A cookie check in Node is a routing hint, not a permission check.
-- Passkeys and two-factor sign-in are features of the kernel's login page; keep that page on PHP.
+- Passkeys and two-factor sign-in belong to the kernel's session. React's sign-in page asks the session end point for the passkey challenge with the visitor's cookie and posts to the kernel; the second step (two-factor) stays on PHP.
 
 ## See also
 

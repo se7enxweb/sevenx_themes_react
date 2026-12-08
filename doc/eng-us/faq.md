@@ -29,13 +29,17 @@ Visitors see the same site. See [Assumptions and limitations](assumptions-and-li
 ## Pages
 
 **Which pages are React today?**
-The front page, landing pages, topics, articles, blog posts, news, recipes, categories, galleries; author pages
-redirect as in media; the site map view. Everything else is PHP media. The switches are `enabledTypes` and
-`enabledModules` in `ssr/site.config.json`.
+The front page, landing pages, topics, articles, blog posts, news, recipes, categories, galleries, videos, contact
+forms and the showcase tour; author pages redirect as in media; the site map and tag cloud views, the search page,
+the forgotten password form, the basket, a signed-in user's wish list, and the 404 page. Everything else is PHP media.
+The switches are `enabledTypes` and `enabledModules` in `ssr/site.config.json`. See
+[Assumptions and limitations](assumptions-and-limitations.md) for the full table.
 
 **Why is the login page not React?**
-Each display of `user/login` issues a new passkey challenge and depends on the session (redirect address, sign-up
-button). Registration, search and contact forms have similar reasons. See [Forms](forms.md).
+It can be: `user/login`, `user/edit` and `user/register` are drawn for one session with the visitor's own cookie
+(the passkey challenge, the form token and the draft account come from the session end point). They are off in the
+shipped file because they need a kernel with `accountForms`; add them to `enabledModules` once yours has it. See
+[Forms](forms.md).
 
 **Why does a whole landing page go to PHP because of one block?**
 A page is rendered either completely as media renders it or not at all. A block React does not know declines the page.
@@ -45,8 +49,10 @@ See [Layouts and blocks](layouts-and-blocks.md) and [Writing a block](writing-a-
 `curl -sI http://127.0.0.1:7390/react/<alias> | grep -i x-exp-ssr-reason` on the node. See [Recipes](recipes.md).
 
 **Is the shop basket React?**
-Not yet. A basket page rendered from the session is planned (`shop/basket` in `enabledModules`); this build has no
-basket route, so the basket is PHP. `basketViewName` only sets the header's cart link.
+Yes, under the basket's view name (`shop/cart` or `shop/basket` in `enabledModules`; `basketViewName` gives the
+header's cart link). A visitor without a session gets media's empty basket; a visitor with one gets the session's
+basket, drawn for that request with the visitor's cookie and never cached. A basket with a shipping line, checkout and
+the other shop pages are PHP.
 
 ## Data and caching
 

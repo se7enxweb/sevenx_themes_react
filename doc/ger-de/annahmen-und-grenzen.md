@@ -2,7 +2,7 @@
 
 > Stufe: Fortgeschritten · [Alle Leitfäden](index.md)
 
-Eine ehrliche Liste dessen, was react_media über die Site annimmt und was es noch nicht kann, Stand Version 0.0.1.4.
+Eine ehrliche Liste dessen, was react_media über die Site annimmt und was es noch nicht kann, Stand Version 0.0.1.7.
 Alles, was hier nicht als React aufgeführt ist, liefert das PHP-Design media aus. Die Site ist also immer vollständig;
 offen ist nur, welche Seiten React beantwortet.
 
@@ -31,13 +31,18 @@ offen ist nur, welche Seiten React beantwortet.
 | Startseite (`ng_frontpage`), Landingpages (`ng_landing_page`), Themen (`ng_topic`) | React, wenn jeder Block portiert ist | `LAYOUT_PAGES` |
 | Artikel, Blogbeitrag, Nachricht (`ng_article`, `ng_blog_post`, `ng_news`) | React | `FULL_VIEWS` |
 | Kategorie (`ng_category`), Rezept (`ng_recipe`), Galerie (`ng_gallery`) | React | `FULL_VIEWS` |
+| Video (`ng_video`), Kontaktformular (`ng_contact_form`, braucht `Content.formFields` der API) | React | `FULL_VIEWS` |
+| Die Showcase-Tour (die Landingpage mit der Remote-ID `showcase-s1-tour`) | React | `ssr/src/content/tour.tsx` |
 | Autor (`ng_person`) | React antwortet mit der Weiterleitung von media zur Site-Wurzel | `REDIRECT_TO_ROOT` |
-| Sitemap eines Knotens (`content/view/sitemap/<id>`) | React (eingeschaltet) | `enabledModules` |
-| Tag-Cloud (`content/view/tagcloud/<id>`) | React, wenn eingeschaltet und die API `tagCloud` kennt; in der Demo aus | `enabledModules` |
-| Passwort vergessen (`user/forgotpassword`) | React, wenn eingeschaltet; in der Demo aus | `enabledModules` |
-| Videoseiten, Kontaktformulare (`ng_contact_form`), jede andere Klasse | PHP | |
-| `user/login`, `user/register`, `content/search`, Tag-Seiten, Shop und Warenkorb | PHP | |
-| Jede Seite mit View-Parametern (`(offset)/12`) oder Query-String | PHP | |
+| Sitemap eines Knotens (`content/view/sitemap/<id>`) | React (eingeschaltet); ihre `(offset)`-Seiten PHP | `enabledModules` |
+| Tag-Cloud (`content/view/tagcloud/<id>`) | React (eingeschaltet), braucht `tagCloud` der API | `enabledModules` |
+| Suche (`content/search`, mit ihren View-Parametern) | React (eingeschaltet), braucht `search.page` der API; PHP für Besucher mit Session | `enabledModules` |
+| Passwort vergessen (`user/forgotpassword`) | React (eingeschaltet); PHP für Besucher mit Session | `enabledModules` |
+| Warenkorb (`shop/cart`, `shop/basket`), Merkliste (`shop/wishlist`) | React (eingeschaltet): ohne Session der leere Warenkorb von media, der Warenkorb der Session und die Merkliste eines angemeldeten Benutzers für eine Sitzung gezeichnet | `enabledModules` |
+| 404-Seite einer Adresse, zu der nichts passt, oder eines nicht verfügbaren Inhalts | React, mit der Fehlerseite und dem Status von media | immer |
+| `user/login`, `user/edit`, `user/register` | React, wenn eingeschaltet (braucht `accountForms` der API); in der ausgelieferten Datei aus | `enabledModules` |
+| Das Bearbeitungsformular (`content/edit`), Tag-Seiten, Kasse und andere Shop-Seiten, jede andere Klasse | PHP | |
+| Jede andere Seite mit View-Parametern (`(offset)/12`) oder mit Query-String | PHP | |
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
 
 Blöcke, die React rendert: `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button`, `list`
@@ -54,22 +59,28 @@ die Anker seines Inhaltsverzeichnisses). Ziel sind 99,9 %.
 
 ## Formulare
 
-React zeichnet nur Formulare, die nichts aus einer Session brauchen; sie senden mit den Feldnamen von media an den
-Kernel, jede Antwort ist also eine PHP-Seite. Besucher mit Session-Cookie bekommen sie von PHP, deren Formulare das
-Formular-Token der Session tragen. Anmeldung (bei jeder Anzeige eine neue Passkey-Challenge), Registrierung
-(Attribut-IDs eines Kontoentwurfs), Suche (Klassen-IDs und Sortierungen, die die API nicht liefert) und
-Kontaktformulare (Attribut-IDs der Inhalte) bleiben bei PHP. Siehe [Formulare](formulare.md).
+React zeichnet das Formular „Passwort vergessen“, die Suchseite, das Kontaktformular, den Warenkorb, die Merkliste und
+(wenn eingeschaltet) Anmeldung, Profil und Registrierung. Jedes Formular sendet mit den Feldnamen von media an den
+Kernel, jede Antwort nach dem Absenden ist also eine PHP-Seite. Formulare, die die Session brauchen (Warenkorb,
+Merkliste, Benutzerseiten), werden für eine Anfrage mit dem Formular-Token der Session gezeichnet; das Formular
+„Passwort vergessen“ und die Suchseite gehen für Besucher mit Session an PHP. Siehe [Formulare](formulare.md).
 
 ## Shop und Warenkorb der Session
 
-Der Warenkorb-Link im Kopf nutzt `basketViewName` (`/shop/cart` in der Demo). Den Warenkorb der Session mit React zu
-rendern (`shop/basket` in `enabledModules`) ist **geplant**: Dieser Build hat keine Route dafür, Warenkorb und alle
-Shop-Seiten kommen also von PHP.
+Der Warenkorb-Link im Kopf nutzt `basketViewName` (`/shop/cart` in der Demo), und die Warenkorbseite antwortet unter
+diesem Ansichtsnamen (`shop/cart` oder `shop/basket` in `enabledModules`). Ohne das Sitzungs-Cookie des Kernels ist sie
+der leere Warenkorb von media, gecacht wie jede Seite; mit ihm liest der Dienst den Warenkorb der Session mit dem Cookie
+des Besuchers vom Sitzungs-Endpunkt und zeichnet ihn nur für diese Anfrage. Ein Warenkorb mit Versandzeile geht an PHP
+(der Link des Handlers ist nicht in der API). Die Merkliste eines angemeldeten Benutzers (`shop/wishlist`) wird genauso
+gezeichnet. Kasse und die anderen Shop-Seiten kommen von PHP.
 
 ## Suche und Benutzerseiten
 
-`content/search` und alle `user/*`-Seiten außer dem Formular „Passwort vergessen“ kommen von PHP. Suchfeld und
-Benutzermenü im Kopf sind React, verlinken oder senden aber an diese PHP-Seiten.
+`content/search` ist React, wenn eingeschaltet, so wie media die Seite zeichnet, aus `search.page` der API; Besucher
+mit Session bekommen PHP, denn die Treffer folgen ihren Leserechten. `user/forgotpassword` ist React. `user/login`,
+`user/edit` und `user/register` sind im Code fertig, in der ausgelieferten Datei aber aus: Sie brauchen einen Kernel
+mit `accountForms` und für die Anmeldeseite die Richtlinie `graphql/query` für die Rolle Anonymous. Jede andere
+`user/*`-Seite kommt von PHP.
 
 ## Bearbeiten
 

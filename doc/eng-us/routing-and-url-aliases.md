@@ -26,8 +26,9 @@ with no code change.
 ## What goes to PHP
 
 The service renders only `GET` and `HEAD` requests inside `EXP_SSR_PATH_PREFIX` with no query string, no
-`X-Exp-SSR: off` header and no view parameters. Everything else is answered with `501`, `X-Exp-SSR: pass` and a
-reason, and the front serves the PHP media design:
+`X-Exp-SSR: off` header and no view parameters (the search page is the exception: its search is view parameters, and
+it ignores a query string as media does). Everything else is answered with `501`, `X-Exp-SSR: pass` and a reason,
+and the front serves the PHP media design:
 
 ```bash
 curl -sI 'http://127.0.0.1:7390/react/fitness/(offset)/12' | grep -i reason
@@ -37,8 +38,12 @@ curl -sI 'http://127.0.0.1:7390/react/recipes?page=2' | grep -i reason
 ```
 
 Module pages (`user/login`, `content/search`, `shop/...`) have no node, so `loadPage()` declines them
-(`no content at the address`). The few the service draws itself are switched on in `site.config.json`
-`enabledModules`: `user/forgotpassword`, `content/view/sitemap` and `content/view/tagcloud`.
+(`no content at the address`). The ones the service draws itself are listed in `MODULE_PAGES` in `ssr/src/lib.ts`
+and switched on by name in `site.config.json` `enabledModules`: `content/view/sitemap`, `content/view/tagcloud`,
+`content/search`, `user/forgotpassword`, `shop/cart`, `shop/basket`, `shop/wishlist` in the shipped file, and
+`user/login`, `user/edit`, `user/register` when the kernel has `accountForms`. One left out goes to PHP at once
+(`module switched off`). The edit form (`content/edit/...`) goes to PHP for every visitor, before any API call
+(`edit form`). An address that matches nothing gets media's 404 page, drawn by React with its status.
 
 ## Links inside the siteaccess
 
