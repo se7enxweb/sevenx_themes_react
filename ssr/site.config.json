@@ -73,7 +73,8 @@
     "ng_gallery"
   ],
   "enabledModules": [
-    "content/view/sitemap"
+    "content/view/sitemap",
+    "user/forgotpassword"
   ],
   "basketViewName": "cart"
 }
