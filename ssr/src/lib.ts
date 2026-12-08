@@ -646,6 +646,15 @@ export function moduleSwitchedOff(alias: string, enabled: readonly string[] | un
   return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) && !moduleEnabled(enabled, alias);
 }
 
+/**
+ * The kernel's edit form (content/edit/<object id>[/<version>[/<language>[/<from language>]]], and content/edit on its
+ * own): a form of one session, bound to its draft and form token. It stays the PHP design's, as media's content/edit/edit.tpl,
+ * and is handed to PHP before any API lookup, so an edit address never costs a render, a cache entry or a warm-up.
+ */
+export function isEditAddress(alias: string): boolean {
+  return /^content\/edit(?:\/|$)/.test(alias);
+}
+
 /** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
 export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register', 'basket', 'wishlist'];
 

@@ -3,6 +3,11 @@
 Die Administration bleibt, wie sie ist (admin4l): jeder Inhalt, jedes Layout und jede Einstellung wird dort
 bearbeitet; Vorschau und Versionsansicht funktionieren wie bei media.
 
+Das Bearbeitungsformular der Site (`<Präfix>/content/edit/<Objekt-ID>`)
+ist auch auf einer react_media-Site das PHP-Formular von media: der SSR-Dienst gibt jede `content/edit`-Adresse an
+PHP weiter, bevor er etwas nachschlägt (Grund `edit form`). Formular, Entwurf, Veröffentlichen, Speichern und
+Verwerfen funktionieren genau wie bei media, und die Seite wird nie gecacht.
+
 ## Direkt auf der Seite bearbeiten
 
 Auf der Site selbst anmelden (Benutzermenü, Anmelden). Auf einer Seite, die Sie bearbeiten dürfen, erscheint die

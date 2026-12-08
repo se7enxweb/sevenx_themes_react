@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -130,6 +130,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (reason) return pass(res, rid, reason, url.pathname);
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
+  // the edit form is PHP's for everyone (a signed-in editor's draft and form token; the sign-in or 403 page otherwise)
+  if (isEditAddress(parsed.alias)) return pass(res, rid, 'edit form', url.pathname);
   // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
   const viewPath = takesViewParameters(parsed.alias) ? searchViewPath(parsed.viewParameters) : '';
   if (Object.keys(parsed.viewParameters).length > 0 && !takesViewParameters(parsed.alias)) return pass(res, rid, 'view parameters', url.pathname);

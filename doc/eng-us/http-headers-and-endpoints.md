@@ -50,6 +50,7 @@ Velocity through their node engine. An error while rendering answers `503` with 
 |---|---|
 | `method`, `off`, `query`, `outside prefix`, `view parameters` | the request itself is PHP's |
 | `module switched off`, `session form` | a module page not in `enabledModules`, or a visitor with a session |
+| `edit form` | the kernel's edit form (`content/edit/...`), for every visitor; answered before any API call and never cached |
 | `switched off: <class>`, `held back: <reason>` | `enabledTypes` or `holdAliases` in `site.config.json` |
 | `not ported: <class>` | no component for the class |
 | `no content at the address`, `no layout for the page` | the API found no node, or no layout |
