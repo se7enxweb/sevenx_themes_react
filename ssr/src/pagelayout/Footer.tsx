@@ -56,7 +56,7 @@ export function Footer({ page }: { page: PageData }): ReactElement {
           <a href={page.cookiePolicyHref} className="js-open-ng-cc d-block my-2">Cookie settings</a>
           <div>
             <div className="exp_richtext-field">
-              <p>This demo site is built on Exponential 6.0.15+ and Exponential Layouts.</p>
+              <p>{page.footerNotice}</p>
             </div>
           </div>
           <address>

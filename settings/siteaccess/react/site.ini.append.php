@@ -11,7 +11,10 @@
 [SiteAccessSettings]
 PathPrefix=fit-healthy
 
+# sevenx_themes_media's interface strings, then sevenx_themes_react's: a translation loaded later wins, so the footer
+# line naming React replaces media's own (sevenx_themes_media's settings list it again; a repeat keeps the first place).
 [RegionalSettings]
 TranslationExtensions[]=sevenx_themes_media
+TranslationExtensions[]=sevenx_themes_react
 
 */ ?>

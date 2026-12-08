@@ -55,5 +55,6 @@
   "footerLinksRemoteId": "media-o-footer-links",
   "homeNodeId": 89,
   "cookiePolicyNodeId": 91,
-  "privacyPolicyNodeId": 90
+  "privacyPolicyNodeId": 90,
+  "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React"
 }

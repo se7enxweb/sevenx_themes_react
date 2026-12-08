@@ -54,6 +54,8 @@ $config = array(
     'homeNodeId' => $home,
     'cookiePolicyNodeId' => (int)$get( $menu, 'SiteInfo', 'CookiePolicyID', 0 ),
     'privacyPolicyNodeId' => (int)$get( $menu, 'SiteInfo', 'PrivacyPolicyID', 0 ),
+    // the footer line as the siteaccess translates it (react_media's translation names React)
+    'footerNotice' => ezpI18n::tr( 'design/media/pagelayout', 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.' ),
 );
 $json = json_encode( $config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "\n";
 if ( $options['dry-run'] )

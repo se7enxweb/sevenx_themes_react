@@ -24,6 +24,8 @@ export interface SiteConfig {
   homeNodeId: number;
   cookiePolicyNodeId?: number;
   privacyPolicyNodeId?: number;
+  /** The footer line, as the siteaccess translates it (exp:react:config). */
+  footerNotice?: string;
 }
 
 const FILE = process.env['EXP_SSR_SITE_CONFIG'] || join(dirname(fileURLToPath(import.meta.url)), '..', 'site.config.json');

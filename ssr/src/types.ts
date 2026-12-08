@@ -97,6 +97,7 @@ export interface PageData {
   footerLinks: MenuItem[];
   social: { facebook: string | null; twitter: string | null; instagram: string | null; linkedin: string | null };
   cookiePolicyHref: string;
+  footerNotice: string;
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */

@@ -262,6 +262,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       social: { facebook: str(obj(siteInfo['facebook'])?.['url']), twitter: str(obj(siteInfo['twitter'])?.['url']), instagram: str(obj(siteInfo['instagram'])?.['url']), linkedin: str(obj(siteInfo['linkedin'])?.['url']) },
       // media links the cookie policy with ezroot (no siteaccess prefix)
       cookiePolicyHref: '/cookie-policy#cookie-settings',
+      footerNotice: siteConfig.footerNotice ?? 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.',
     },
     cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags])],
   };
