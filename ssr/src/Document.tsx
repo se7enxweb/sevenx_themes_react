@@ -13,6 +13,7 @@ import { Basket } from './module/Basket.js';
 import { Login } from './module/Login.js';
 import { Profile } from './module/Profile.js';
 import { Register } from './module/Register.js';
+import { EditForm } from './module/EditForm.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
 import { Footer } from './pagelayout/Footer.js';
 import { Header } from './pagelayout/Header.js';
@@ -100,7 +101,8 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
           </div>
         )}
         <CookieControl policyHref={page.cookiePolicyHref} />
-        <script type="application/json" id="exp-react-data" dangerouslySetInnerHTML={{ __html: jsonForScript({ doc, page }) }} />
+        {/* the edit form's inside is not repeated in the data: client.tsx takes it from the document */}
+        <script type="application/json" id="exp-react-data" dangerouslySetInnerHTML={{ __html: jsonForScript({ doc, page: page.editForm ? { ...page, editForm: { ...page.editForm, wrapperHtml: '' } } : page }) }} />
         {doc.clientScript && <script type="module" src={doc.clientScript}></script>}
       </body>
     </html>
@@ -124,6 +126,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
           {page.module?.kind === 'profile' && page.profile && <Profile page={page} profile={page.profile} />}
           {page.module?.kind === 'register' && page.register && <Register page={page} form={page.register} />}
           {page.module?.kind === 'search' && <Search page={page} />}
+          {page.module?.kind === 'edit' && page.editForm && <EditForm form={page.editForm} />}
         </div>
         <Footer page={page} />
       </div>

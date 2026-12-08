@@ -8,6 +8,16 @@ media's PHP form on a react_media site too: the SSR service hands every `content
 looks anything up (reason `edit form`), so the form, its draft, Publish, Store and Discard work exactly as on media,
 and the page is never cached.
 
+With `content/edit` in `enabledModules` (site.config.json), React draws the form of a signed-in editor's own draft
+(`<prefix>/content/edit/<object id>/<version>/<language>`, where the kernel goes once it has opened the draft) for the
+classes it ports, the HTML box (`ng_htmlbox`: text line, text block, metadata) first. The form is media's, field for
+field; it posts to the kernel's `content/edit` with the same names, buttons and form token, so publishing, storing,
+discarding, validation errors and workflows stay the kernel's. What it shows comes from the API operation
+`editorial.drafts.form` (the set `editorial`, switched on for the react siteaccess), read with the editor's own
+session on every request and never cached. Every other class or datatype, a draft another user holds the edit lock
+of, a translation and any visitor without a session get media's PHP form, with the reason (`edit form: <class> not
+ported`, `edit form: locked`, ...).
+
 ## Editing in place
 
 Sign in on the site itself (the user menu, Sign in). On a page you may edit, the editor bar appears:

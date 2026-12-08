@@ -3,9 +3,10 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
+import { adminHref, aliasHref, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError, type EditFormAddress } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
+import { EDIT_FORM_FIELDS, type ApiForm } from './module/editform/api.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
 import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
@@ -977,4 +978,50 @@ function profileLinks(l: Raw): ProfileData['links'] {
     shop: b('shop'),
     basketCount: num(l['basketCount']) ?? 0,
   };
+}
+
+/** The draft's edit form (editorial.drafts.form) and the signed-in user's header, read as the visitor. */
+export interface EditFormAnswer {
+  form: ApiForm;
+  account: AccountChrome | null;
+  setCookies: string[];
+}
+
+/** The session query of an edit form address. */
+export function editFormQuery(address: EditFormAddress): string {
+  return `query ReactMediaEditForm { editorialDraftsForm(objectId: ${Math.trunc(address.objectId)}, version: ${Math.trunc(address.version)}, language: ${JSON.stringify(address.language)}) { ${EDIT_FORM_FIELDS} } accountForms { profile { ${ACCOUNT_CHROME} } } }`;
+}
+
+/**
+ * Reads the edit form of the visitor's own draft from the session end point with the visitor's cookie: the kernel
+ * checks the session, content/edit, that the draft is the visitor's, and takes the edit lock as opening the PHP page
+ * does. Never cached. A refusal, an error or an answer without the form throws NotMine: the page is left to PHP.
+ */
+export async function loadEditForm(config: ServiceConfig, address: EditFormAddress, cookie: string, fetchImpl: typeof fetch = fetch): Promise<EditFormAnswer> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: cookie };
+  const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
+  const self = ownRequestSignature(endpoint, 'POST');
+  if (self) headers['X-Exp-Self'] = self;
+  const res = await fetchImpl(endpoint, { method: 'POST', headers, body: JSON.stringify({ query: editFormQuery(address) }), redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
+  if (res.status !== 200) throw new NotMine(`edit form: session end point ${res.status}`);
+  const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
+  const form = obj(body.data?.['editorialDraftsForm']);
+  if (!form || (body.errors && body.errors.length > 0)) throw new NotMine('edit form: no form from the API');
+  const profile = obj(obj(body.data?.['accountForms'])?.['profile']);
+  const account: AccountChrome | null = profile
+    ? {
+        name: str(profile['name']) ?? '',
+        contentId: num(profile['id']) ?? 0,
+        formToken: str(profile['formToken']),
+        formTokenField: str(profile['formTokenField']) ?? 'ezxform_token',
+        menu: {
+          profile: obj(profile['menu'])?.['profile'] === true,
+          edit: obj(profile['menu'])?.['edit'] === true,
+          password: obj(profile['menu'])?.['password'] === true,
+          basket: obj(profile['menu'])?.['basket'] === true,
+          adminHref: adminHref(str(obj(profile['menu'])?.['adminSiteAccess'])),
+        },
+      }
+    : null;
+  return { form: form as unknown as ApiForm, account, setCookies: typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [] };
 }

@@ -50,7 +50,8 @@ und Velocity über ihre Node-Anbindung. Ein Fehler beim Rendern antwortet mit `5
 |---|---|
 | `method`, `off`, `query`, `outside prefix`, `view parameters` | die Anfrage selbst gehört PHP |
 | `module switched off`, `session form` | eine Modulseite, die nicht in `enabledModules` steht, oder Besucher mit Session |
-| `edit form` | das Bearbeitungsformular des Kernels (`content/edit/...`), für alle Besucher; vor jeder API-Anfrage beantwortet und nie gecacht |
+| `edit form` | das Bearbeitungsformular des Kernels (`content/edit/...`): Öffnen eines Entwurfs, eine Übersetzung, View-Parameter und jede Bearbeitungsadresse, solange `content/edit` nicht in `enabledModules` steht; vor jeder API-Anfrage beantwortet und nie gecacht |
+| `edit form: <Grund>` | das Formular eines Entwurfs, das React zeichnen würde, an PHP übergeben: `not signed in`, `<Klasse> not ported`, `<Datentyp> not ported`, `locked` (ein anderer Benutzer hält die Bearbeitungssperre), `<Feld> hidden`, `not translatable field`, `no form token`, `no page from the API`, `no metadata state`, `no form from the API`, `session end point <Status>` |
 | `switched off: <class>`, `held back: <reason>` | `enabledTypes` oder `holdAliases` in `site.config.json` |
 | `not ported: <class>` | keine Komponente für die Klasse |
 | `no content at the address`, `no layout for the page` | die API fand keinen Knoten oder kein Layout |

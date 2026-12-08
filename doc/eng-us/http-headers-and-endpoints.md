@@ -50,7 +50,8 @@ Velocity through their node engine. An error while rendering answers `503` with 
 |---|---|
 | `method`, `off`, `query`, `outside prefix`, `view parameters` | the request itself is PHP's |
 | `module switched off`, `session form` | a module page not in `enabledModules`, or a visitor with a session |
-| `edit form` | the kernel's edit form (`content/edit/...`), for every visitor; answered before any API call and never cached |
+| `edit form` | the kernel's edit form (`content/edit/...`): opening a draft, a translation, view parameters, and every edit address while `content/edit` is not in `enabledModules`; answered before any API call and never cached |
+| `edit form: <reason>` | the edit form of a draft React would draw, left to PHP: `not signed in`, `<class> not ported`, `<datatype> not ported`, `locked` (another user holds the edit lock), `<field> hidden`, `not translatable field`, `no form token`, `no page from the API`, `no metadata state`, `no form from the API`, `session end point <status>` |
 | `switched off: <class>`, `held back: <reason>` | `enabledTypes` or `holdAliases` in `site.config.json` |
 | `not ported: <class>` | no component for the class |
 | `no content at the address`, `no layout for the page` | the API found no node, or no layout |
