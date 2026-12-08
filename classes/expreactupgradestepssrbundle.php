@@ -79,15 +79,7 @@ class expReactUpgradeStepSsrBundle extends expUpgradeBaseStep
         $archive = $work . '/' . $name;
         if ( file_put_contents( $archive, $data ) === false )
             throw new RuntimeException( "cannot write $archive" );
-        try
-        {
-            $tar = new PharData( $archive );
-            $tar->extractTo( $work . '/x', null, true );
-        }
-        catch ( Exception $e )
-        {
-            throw new RuntimeException( "cannot unpack $name: " . $e->getMessage() );
-        }
+        self::unpack( $archive, $work . '/x' );
         if ( !is_file( $work . '/x/dist/server.js' ) )
             throw new RuntimeException( "$name holds no dist/server.js" );
 
@@ -102,6 +94,59 @@ class expReactUpgradeStepSsrBundle extends expUpgradeBaseStep
             "ssr/dist of $version put in place ($name, SHA-256 $got as pinned)",
             'restart the SSR service of the site (vcc node restart <site>, or systemctl restart exp-react-ssr@<user>) so it runs the new build',
         );
+    }
+
+    /**
+     * Unpacks a .tar.gz into $to. The system tar when there is one; else PharData, with the phar stream wrapper the
+     * kernel keeps unregistered put back only for the unpacking (and removed again after it).
+     *
+     * @param string $archive
+     * @param string $to
+     */
+    public static function unpack( $archive, $to )
+    {
+        if ( !is_dir( $to ) && !mkdir( $to, 0700, true ) )
+            throw new RuntimeException( "cannot create $to" );
+        $tar = self::systemTar();
+        if ( $tar !== '' )
+        {
+            exec( escapeshellarg( $tar ) . ' -xzf ' . escapeshellarg( $archive ) . ' -C ' . escapeshellarg( $to ) . ' 2>&1', $out, $code );
+            if ( $code !== 0 )
+                throw new RuntimeException( 'cannot unpack ' . basename( $archive ) . ': ' . implode( ' ', $out ) );
+            return;
+        }
+        if ( !class_exists( 'PharData' ) )
+            throw new RuntimeException( 'cannot unpack ' . basename( $archive ) . ': no tar program and no phar extension' );
+        $restored = false;
+        if ( !in_array( 'phar', stream_get_wrappers(), true ) )
+            $restored = stream_wrapper_restore( 'phar' );
+        try
+        {
+            $data = new PharData( $archive );
+            $data->extractTo( $to, null, true );
+        }
+        catch ( Exception $e )
+        {
+            throw new RuntimeException( 'cannot unpack ' . basename( $archive ) . ': ' . $e->getMessage() );
+        }
+        finally
+        {
+            if ( $restored )
+                stream_wrapper_unregister( 'phar' );
+        }
+    }
+
+    /**
+     * @return string the tar program, or '' when there is none (or exec() is disabled)
+     */
+    protected static function systemTar()
+    {
+        if ( !function_exists( 'exec' ) || in_array( 'exec', array_map( 'trim', explode( ',', (string)ini_get( 'disable_functions' ) ) ), true ) )
+            return '';
+        foreach ( array( '/usr/bin/tar', '/bin/tar', '/usr/local/bin/tar' ) as $tar )
+            if ( is_file( $tar ) && is_executable( $tar ) )
+                return $tar;
+        return '';
     }
 
     /**

@@ -18,7 +18,7 @@ jobs:
   extension:
     uses: se7enxweb/.github/.github/workflows/extension-ci.yml@main
     with:
-      test-command: php tests/parity-dom-test.php
+      test-command: php tests/parity-dom-test.php && php tests/ssr-bundle-unpack-test.php
 
   metadata:
     name: Version and license metadata
