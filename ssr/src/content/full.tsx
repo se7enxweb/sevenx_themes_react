@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import { phpUrlencode } from '../lib.js';
 import { ItemView } from './views.js';
+import { ContactForm } from './ContactForm.js';
 import type { FullData } from '../types.js';
 
 function Html({ html, className }: { html: string; className?: string }): ReactElement {
@@ -337,6 +338,7 @@ export const FULL_VIEWS: Record<string, (props: { full: FullData; href: string }
   ng_blog_post: Article,
   ng_category: Category,
   ng_recipe: Recipe,
+  ng_contact_form: ContactForm,
 };
 
 export function FullView({ full, href }: { full: FullData | null; href: string }): ReactElement | null {

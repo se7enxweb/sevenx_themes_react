@@ -91,6 +91,42 @@ export interface FullData {
   pageSize: number;
   childView: string;
   columns: string;
+  /** ng_contact_form: the form (content/views/payload/ng_contact_form.tpl). */
+  form?: ContactFormData | null;
+}
+
+/** An input of a form: a field of the content as `formFields(all: true)` of the API gives it. */
+export interface FormInput {
+  identifier: string;
+  attributeId: number;
+  name: string;
+  datatype: string;
+  required: boolean;
+  rows: number | null;
+  value: string;
+  checked: boolean;
+}
+
+/** What full_ng_contact_form.tpl and the payload ng_contact_form.tpl print. */
+export interface ContactFormData {
+  /** The title field (the page title; else the content's name). */
+  title: string | null;
+  /** `<siteaccess>/content/action` */
+  action: string;
+  nodeId: number;
+  objectId: number;
+  /** The full intro and the body as media prints them: the stored text without tags (HTML). */
+  introText: string | null;
+  bodyText: string | null;
+  /** sender_first_name, sender_last_name, sender_email, sender_message: those the class has. */
+  senders: FormInput[];
+  /** The hidden field named by honeypot_field_name, posted under the id of honeypot_field_name itself. */
+  honeypot: { name: string; label: string; attributeId: number } | null;
+  /** The consent checkboxes and their labels (HTML). */
+  gdpr: { input: FormInput; labelHtml: string } | null;
+  newsletter: { input: FormInput; labelHtml: string } | null;
+  /** The referer collector: its attribute id and the value media writes (the page's address in quotes). */
+  referer: { attributeId: number; value: string } | null;
 }
 
 export interface PageData {

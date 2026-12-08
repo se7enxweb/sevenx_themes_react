@@ -31,6 +31,7 @@ Eine Komponente je media-Template, mit den Klassen und dem Markup von media:
 | `explayouts/layout.tpl`, `zone.tpl`, `block/*.tpl` | `src/explayouts/Layout.tsx` |
 | `content/views/<view>/<class>.tpl` (Eintragsansichten) | `src/content/views.tsx` |
 | `node/view/full/full_<class>.tpl` | `src/content/full.tsx` (`FULL_VIEWS`) |
+| `full_ng_contact_form.tpl`, `content/views/payload/ng_contact_form.tpl`, `content/datatype/collect/*.tpl` | `src/content/ContactForm.tsx`: sendet an `content/action` des Kernels mit den Feldnamen von media (IDs aus `Content.formFields` der API), per `fetch()` wie das Formular-Skript von media, als normales Absenden, wenn der Request Shield seine Browserprüfung verlangt, und ohne JavaScript |
 
 Einen Seitentyp portieren: seine Felder in die Abfrage in `src/data.ts`, seine Komponente in `FULL_VIEWS`,
 `npm run build`, mit `exp:react:parity` vergleichen, dann ausliefern.

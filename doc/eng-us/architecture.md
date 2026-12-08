@@ -30,6 +30,7 @@ One component per media template, with media's class names and markup:
 | `explayouts/layout.tpl`, `zone.tpl`, `block/*.tpl` | `src/explayouts/Layout.tsx` |
 | `content/views/<view>/<class>.tpl` (item views) | `src/content/views.tsx` |
 | `node/view/full/full_<class>.tpl` | `src/content/full.tsx` (`FULL_VIEWS`) |
+| `full_ng_contact_form.tpl`, `content/views/payload/ng_contact_form.tpl`, `content/datatype/collect/*.tpl` | `src/content/ContactForm.tsx`: posts to the kernel's `content/action` with media's field names (ids from the API's `Content.formFields`), by `fetch()` like media's embed form script, a normal post when the request shield asks for its browser check, and without JavaScript |
 
 To port a page type: add its fields to the query in `src/data.ts`, its component to `FULL_VIEWS`, run
 `npm run build`, compare with `exp:react:parity`, then deploy.

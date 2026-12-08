@@ -406,3 +406,25 @@ export function topicPaths(data: unknown, prefix: string): Map<string, string> {
   for (const f of found.sort((a, b) => a.id - b.id)) if (!map.has(f.keyword)) map.set(f.keyword, f.href);
   return map;
 }
+
+/**
+ * PHP's strip_tags() on a field's stored text (`$attribute.data_text|strip_tags`, as media prints rich text in a form):
+ * the tags, processing instructions and comments go, the text stays as it is stored (entities included: it is HTML).
+ */
+export function stripTags(stored: string): string {
+  return stored.replace(/<\?[\s\S]*?\?>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '');
+}
+
+/** The answer of the embed form's fetch(): what the script does with it (media's utilities/form/submit.js). */
+export type EmbedAnswer = 'challenge' | 'page' | 'fragment' | 'failed';
+
+/**
+ * The request shield's browser check (429 with X-RS: challenge ...) is passed by a normal form post; a whole page (the
+ * result page content/collectedinfo the kernel redirects to) is opened; a fragment (the form with its messages) takes
+ * the form's place.
+ */
+export function embedAnswer(status: number, shieldHeader: string | null, ok: boolean, text: string | null): EmbedAnswer {
+  if (status === 429 && /challenge/i.test(shieldHeader ?? '')) return 'challenge';
+  if (!ok) return 'failed';
+  return /^\s*(<!doctype|<html)/i.test(text ?? '') ? 'page' : 'fragment';
+}
