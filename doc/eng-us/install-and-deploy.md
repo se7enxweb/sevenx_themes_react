@@ -44,6 +44,9 @@ Three ways to run it:
 
 Health: `GET http://127.0.0.1:7390/_ssr/health`.
 
+The page cache, the cache of API answers (in Valkey with `EXP_SSR_VALKEY_URL`) and the kernel's webhook that purges
+them (`EXP_SSR_WEBHOOK_SECRET`): [Caching and purging](caching-and-purging.md).
+
 ## How requests are routed
 
 `GET` and `HEAD` requests below the prefix go to Node. Node answers a page it renders with
