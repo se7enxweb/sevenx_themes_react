@@ -182,7 +182,7 @@ export function phpUrlencode(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, '+');
 }
 
-export type ModuleKind = 'forgotpassword';
+export type ModuleKind = 'forgotpassword' | 'basket';
 
 /** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
 export interface ModuleRoute {
@@ -199,6 +199,8 @@ export interface ModuleRoute {
  */
 const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
+  // without a session there is no basket: media's empty basket (with one, the PHP page)
+  'shop/basket': { kind: 'basket', title: 'Cart' },
 };
 
 export function moduleRoute(alias: string): ModuleRoute | null {

@@ -31,6 +31,7 @@ One component per media template, with media's class names and markup:
 | `content/views/<view>/<class>.tpl` (item views) | `src/content/views.tsx` |
 | `node/view/full/full_<class>.tpl` | `src/content/full.tsx` (`FULL_VIEWS`) |
 | `user/forgotpassword.tpl` (the empty form) | `src/module/ForgotPassword.tsx` (`moduleRoute()` in `src/lib.ts`) |
+| `shop/basket.tpl` (the empty basket, a visitor without a session) | `src/module/Basket.tsx` |
 
 ## Pages of modules
 
@@ -40,6 +41,9 @@ around them (menus, footer links, site info) and `Document` draws them with medi
 Their forms post to the kernel with media's action, field names and buttons, so they work without JavaScript and
 every answer is the PHP page. A visitor with a session cookie gets them from PHP, whose forms then carry the
 session's form token.
+
+The kernel keeps a basket per session, so a visitor without a session cookie has none: `shop/basket` is media's
+empty basket for them, and the PHP page for everyone else.
 
 Only forms that need nothing from a session or from data the API does not give are drawn here. These stay with PHP:
 

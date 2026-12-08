@@ -104,7 +104,7 @@ export interface PageData {
   cookiePolicyHref: string;
   footerNotice: string;
   /** A page of a module (lib.ts moduleRoute), drawn without a layout; null for content. */
-  module: { kind: 'forgotpassword'; title: string } | null;
+  module: { kind: 'forgotpassword' | 'basket'; title: string } | null;
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */
