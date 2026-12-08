@@ -17,6 +17,9 @@ function obj(v: unknown): Raw | null {
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null;
 }
 
+/** Items per query: about 135 of the API's complexity each (the image fields in several aliases), under its 1000. */
+const SHOWCASE_ITEMS_PER_QUERY = 5;
+
 /** Every block of the blocks, children included. */
 function walk(blocks: readonly BlockData[]): BlockData[] {
   return blocks.flatMap((b) => [b, ...walk(b.children)]);
@@ -40,14 +43,17 @@ export async function resolveShowcase(client: ExponentialClient, config: Service
   const ids = [...new Set(items.map((i) => i.locationId))];
   if (ids.length === 0) return;
   const language = getSiteConfig().language || 'en-US';
-  let data: Raw | null = null;
+  const products = mine.some((b) => b.definition === 'product_highlight');
+  // the API refuses a query above its complexity limit (1000): a few items per query, all at once
+  const chunks: number[][] = [];
+  for (let i = 0; i < ids.length; i += SHOWCASE_ITEMS_PER_QUERY) chunks.push(ids.slice(i, i + SHOWCASE_ITEMS_PER_QUERY));
+  const data: Raw = {};
   try {
-    const r = await client.execute<Raw>(showcaseQuery(ids, mine.some((b) => b.definition === 'product_highlight')));
-    data = obj(r.data);
+    const answers = await Promise.all(chunks.map((c) => client.execute<Raw>(showcaseQuery(c, products))));
+    for (const r of answers) Object.assign(data, obj(r.data) ?? {});
   } catch (e) {
     throw new ShowcaseDeclined(`showcase items: ${e instanceof Error ? e.message : String(e)}`);
   }
-  if (!data) throw new ShowcaseDeclined('showcase items: no answer');
   const byId = new Map<number, ShowcaseItem>();
   for (const id of ids) {
     const raw = obj(data[`l${id}`]);
