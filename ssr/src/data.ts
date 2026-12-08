@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
+import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, kernelErrorPage, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
@@ -172,6 +172,32 @@ function toBlock(block: LayoutBlock, config: ServiceConfig, totals: Map<number, 
 }
 
 export class NotMine extends Error {}
+
+/** An address media answers with one of its error pages (lib.ts kernelErrorPage), which react_media draws too. */
+export class ErrorPage extends Error {
+  constructor(readonly error: SiteError) {
+    super(`error page ${error.code}: ${error.details[0]?.[1] ?? ''}`);
+  }
+}
+
+const VIEW_RESOLVE = 'query ReactMediaResolve($path: String!) { viewResolve(path: $path) { kind status kernelError } }';
+
+/**
+ * Why there is no content at the address, as the site answers it (view.resolve): an error page media draws
+ * (ErrorPage), or anything else, left to PHP (NotMine): a redirect, a module, a location the reader may not read,
+ * or an installation whose API does not tell (the view set off, or a kernel without kernelError).
+ */
+async function whyNoContent(client: ExponentialClient, alias: string): Promise<Error> {
+  try {
+    const r = await client.execute<Raw>(VIEW_RESOLVE, { path: `/${alias}` });
+    const v = obj(r.data?.['viewResolve']);
+    const kind = str(v?.['kind']) ?? '';
+    const page = kernelErrorPage(kind, num(v?.['kernelError']), alias);
+    return page ? new ErrorPage(page) : new NotMine(`no content at the address (${kind || 'unresolved'})`);
+  } catch {
+    return new NotMine('no content at the address (view.resolve unavailable)');
+  }
+}
 
 /** A page media answers with a redirect; the service sends the same redirect. */
 export class Redirect extends Error {
@@ -415,7 +441,7 @@ export async function loadModulePage(client: ExponentialClient, config: ServiceC
       full: null,
       zones: [],
       ...buildChrome(data, config, menuIds, [], 0),
-      module: { kind: route.kind, title: route.title },
+      module: { kind: route.kind, title: route.title, ...(route.error ? { error: route.error } : {}) },
     },
     cacheTags: [...new Set(base.cacheTags)],
   };
@@ -571,7 +597,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const base = await client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
   const data = base.data ?? {};
   const node = obj(data['node']);
-  if (!node) throw new NotMine('no content at the address');
+  if (!node) throw await whyNoContent(client, alias);
   const held = siteConfig.holdAliases?.[alias];
   if (held !== undefined) throw new NotMine(`held back: ${held}`);
   const cls = str(node['classIdentifier']) ?? '';

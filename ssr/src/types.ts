@@ -1,6 +1,7 @@
 /** The data of one page: everything the components render, serializable, sent to the browser for hydration. */
 
 import type { TourData } from './content/tour.js';
+import type { SiteError } from './lib.js';
 
 export interface ImageData {
   src: string;
@@ -128,7 +129,7 @@ export interface PageData {
   /** The basket page's view name (/shop/<name>), from shop.ini [BasketSettings] BasketViewName. */
   basketViewName: string;
   /** A page of a module (lib.ts moduleRoute, nodeViewRoute), drawn without a layout; null for content. */
-  module: { kind: ModuleKind | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData } | null;
+  module: { kind: ModuleKind | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData; error?: SiteError } | null;
   /**
    * The signed-in user of a page drawn for one session (user/edit): the header's user menu and the form token
    * ezformtoken writes into every POST form of the page. Absent or null on every page drawn for anyone.
@@ -174,7 +175,7 @@ export interface DocumentData {
   clientScript: string | null;
 }
 
-export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register';
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'error';
 
 /** accountForms.profile.menu with the user's name and the session's form token. */
 export interface AccountChrome {

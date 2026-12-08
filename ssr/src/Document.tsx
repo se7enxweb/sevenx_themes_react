@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
 import { aliasHref, jsonForScript } from './lib.js';
+import { ErrorPage } from './module/ErrorPage.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
 import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
@@ -110,6 +111,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
           {page.module?.kind === 'login' && page.login && <Login page={page} form={page.login} />}
           {page.module?.kind === 'profile' && page.profile && <Profile page={page} profile={page.profile} />}
           {page.module?.kind === 'register' && page.register && <Register page={page} form={page.register} />}
+          {page.module?.kind === 'error' && page.module.error && <ErrorPage page={page} error={page.module.error} />}
         </div>
         <Footer page={page} />
       </div>
