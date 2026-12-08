@@ -44,7 +44,7 @@ datepicker, autosave). `exp::compat` hält `$.ez()` auf Basis von `Exp.io` am Le
 - **Der Packer für CSS.** React-Seiten verwenden die Stylesheets von media genau so, wie der Packer sie bündelt. Der
   react-Siteaccess schaltet den Packer sogar ein (`settings/siteaccess/react/ezjscore.ini.append.php`,
   `Packer=enabled`).
-- **Serverfunktionen für PHP-Seiten und die Administration.** Alles, was bei PHP bleibt (Suche, Anmeldung, Shop,
+- **Serverfunktionen für PHP-Seiten und die Administration.** Alles, was bei PHP bleibt (Kasse, Bearbeitungsformular, Antworten nach dem Absenden,
   Administration), behält seinen ezjscore- und expui-Code unverändert.
 - **Das Rechtemodell.** Eine Serverfunktion prüft Richtlinien (`RequirePolicy`, `FunctionList`); die GraphQL-API tut
   dasselbe für jedes Feld. Nichts in React umgeht den Kernel.
