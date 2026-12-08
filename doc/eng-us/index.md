@@ -21,6 +21,7 @@ Pick the page for the stack you know; each one maps its ideas to this extension.
 | Astro and islands | [from-astro.md](from-astro.md) |
 | Plain JavaScript, no framework | [from-vanilla-js.md](from-vanilla-js.md) |
 | jQuery | [from-jquery.md](from-jquery.md) |
+| ezjscore and Exponential UI (expui): server functions, the packer, `$.ez()`, `Exp.io` | [from-ezjscore-expui.md](from-ezjscore-expui.md) |
 | Server templates only (Twig, Smarty, Exponential TPL) | [from-server-templates.md](from-server-templates.md) |
 | Vue | [from-vue.md](from-vue.md) |
 | Svelte | [from-svelte.md](from-svelte.md) |
