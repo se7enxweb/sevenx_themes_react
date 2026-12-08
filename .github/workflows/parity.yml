@@ -1,0 +1,235 @@
+name: Parity
+
+# The parity proof of react_media: a whole Exponential site with the demo content (site package
+# sevenx_multisite_react: the media multisite with this extension and the design react_media) is installed from the
+# kernel's main branch, this commit of the extension replaces the one Composer installed, the SSR service is started,
+# and exp:react:parity compares each page of a page set as PHP media renders it and as the SSR service renders it.
+# The job fails when a page is below PARITY_MIN percent (normalized DOM of the body), or is not rendered by Node.
+#
+# The site is installed as the kernel's own CI does it (Install a site on ... in its workflows: Composer, then
+# bin/php/install.php with --apply --no-crontab, then PHP's built-in server), one job per database engine. The kernel
+# reads the GraphQL API through tests/ci/php-server-router.php, which sends /api/ to index_rest.php.
+#
+# The SSR service runs with the cache of API answers in Valkey (a service container) and the kernel's webhook:
+# the end point is registered with exp:graphql:webhooks and a signed ping must reach POST /_ssr/webhook.
+
+on:
+  push:
+    branches: [main]
+    paths: ['ssr/**', 'design/**', 'classes/**', 'bin/**', 'settings/**', 'tests/ci/**', '.github/workflows/parity.yml']
+  pull_request:
+    paths: ['ssr/**', 'design/**', 'classes/**', 'bin/**', 'settings/**', 'tests/ci/**', '.github/workflows/parity.yml']
+  schedule:
+    - cron: '17 3 * * *'   # nightly, 03:17 UTC: the kernel's main moves on its own
+  workflow_dispatch:
+    inputs:
+      min:
+        description: 'Lowest body similarity that passes, in percent'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+env:
+  # the version Composer gives the kernel's root package (as in the kernel's own CI)
+  COMPOSER_ROOT_VERSION: dev-main
+  PARITY_MIN: ${{ inputs.min || '99' }}
+  SITE: ${{ github.workspace }}/site
+  SITE_URL: http://127.0.0.1:8080
+  SSR_URL: http://127.0.0.1:7390
+  ADMIN_PASSWORD: Ci-React-Parity-2026
+
+jobs:
+  parity:
+    name: Parity on ${{ matrix.label }}${{ matrix.todo && ' (to do)' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # The 7 database engines of Exponential. SQLite runs; the others are to do: each needs its server as a service
+        # container and the --db-* options of its "Install a site" step in the kernel's workflows (phpunit.yml:
+        # phpunit-db for mysql, pgsql and mongodb, cluster-oracle, sqlserver, firebird), copied into the step below.
+        include:
+          - { db: sqlite, label: SQLite, todo: false, install: '--db=sqlite' }
+          - { db: mysql, label: MySQL, todo: true, install: '' }
+          - { db: pgsql, label: PostgreSQL, todo: true, install: '' }
+          - { db: mongodb, label: MongoDB, todo: true, install: '' }
+          - { db: oracle, label: Oracle, todo: true, install: '' }
+          - { db: sqlserver, label: SQL Server, todo: true, install: '' }
+          - { db: firebird, label: Firebird, todo: true, install: '' }
+    services:
+      valkey:
+        image: valkey/valkey:8
+        ports: ['6379:6379']
+        options: --health-cmd "valkey-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+
+    steps:
+      - name: To do
+        if: matrix.todo
+        run: echo "::notice title=Parity on ${{ matrix.label }}::not set up yet; the job passes without testing anything (see the matrix comment in parity.yml)"
+
+      - name: Checkout the kernel (main)
+        if: ${{ !matrix.todo }}
+        uses: actions/checkout@v4
+        with:
+          repository: se7enxweb/exponential
+          ref: main
+          path: site
+
+      - name: Checkout this extension
+        if: ${{ !matrix.todo }}
+        uses: actions/checkout@v4
+        with:
+          path: ext
+
+      - name: Setup PHP
+        if: ${{ !matrix.todo }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: dom, libxml, mbstring, pcre, json, iconv, reflection, session, spl, simplexml, gd, intl, xsl, curl, zlib, pdo, pdo_sqlite, sqlite3, pcntl, posix, zip, opcache
+          ini-values: memory_limit=2G, date.timezone=UTC
+          coverage: none
+          tools: composer:v2
+
+      - name: Setup Node.js
+        if: ${{ !matrix.todo }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Composer
+        if: ${{ !matrix.todo }}
+        working-directory: site
+        run: |
+          for attempt in 1 2 3; do
+            composer install --prefer-dist --no-progress --no-interaction --ignore-platform-req=php --ignore-platform-req=ext-mongodb && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep $((attempt * 15))
+          done
+          cp config.php-RECOMMENDED config.php
+
+      - name: This commit of sevenx_themes_react
+        if: ${{ !matrix.todo }}
+        run: |
+          rm -rf "$SITE/extension/sevenx_themes_react"
+          mkdir -p "$SITE/extension/sevenx_themes_react"
+          cp -a ext/. "$SITE/extension/sevenx_themes_react/"
+          rm -rf "$SITE/extension/sevenx_themes_react/.git"
+          cd "$SITE" && php bin/php/ezpgenerateautoloads.php -s -e
+
+      - name: Install the site (sevenx_multisite_react) on ${{ matrix.label }}
+        if: ${{ !matrix.todo }}
+        working-directory: site
+        run: |
+          # the help manuals would be built for half an hour in the background: the CI site builds none
+          mkdir -p settings/override
+          printf '<?php /* #?ini charset="utf-8"?\n[ManualSettings]\nBuildOnInstall=disabled\n*/ ?>\n' > settings/override/exphelp.ini.append.php
+          php bin/php/install.php ${{ matrix.install }} --package=sevenx_multisite_react --url="$SITE_URL" \
+            --password="$ADMIN_PASSWORD" --title="React parity" --apply --no-crontab
+          cat var/log/sevenx_themes_react-install.log 2>/dev/null || true
+          grep '^SiteDesign=' settings/siteaccess/site/site.ini.append.php
+          # the package's installer builds the SSR service; build it here when it did not
+          if [ ! -f extension/sevenx_themes_react/ssr/dist/server.js ]; then
+            (cd extension/sevenx_themes_react/ssr && npm run deps && npm run build)
+          fi
+
+      - name: Start PHP's built-in server
+        if: ${{ !matrix.todo }}
+        working-directory: site
+        run: |
+          PHP_CLI_SERVER_WORKERS=8 php -d max_execution_time=0 -S 127.0.0.1:8080 -t . extension/sevenx_themes_react/tests/ci/php-server-router.php >var/log/php-server.log 2>&1 &
+          for i in $(seq 1 40); do curl -s -o /dev/null "$SITE_URL/" && break; sleep 0.5; done
+          code=$(curl -s -o front.html -w '%{http_code}' --max-time 120 "$SITE_URL/")
+          echo "PHP front page: $code"; test "$code" = 200
+          code=$(curl -s -o graphql.json -w '%{http_code}' --max-time 60 -H 'Content-Type: application/json' -H 'X-Siteaccess: site' \
+            -d '{"query":"{ node(urlAlias: \"\") { name } }"}' "$SITE_URL/api/graphql")
+          echo "GraphQL: $code $(head -c 300 graphql.json)"; test "$code" = 200
+
+      - name: Register the kernel's webhook for the SSR service
+        if: ${{ !matrix.todo }}
+        working-directory: site
+        run: |
+          out=$(php bin/php/console exp:graphql:webhooks --add=react_ssr --url="$SSR_URL/_ssr/webhook" \
+            --events=publish,update,trash,delete,move,hide,reveal,clear,layout.publish --apply 2>&1)
+          echo "$out" | sed -E 's/[0-9a-f]{64}/<secret>/g'
+          secret=$(echo "$out" | grep -oE '[0-9a-f]{64}' | head -1)
+          test -n "$secret"
+          echo "::add-mask::$secret"
+          echo "EXP_SSR_WEBHOOK_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Start the SSR service (API answers in Valkey)
+        if: ${{ !matrix.todo }}
+        working-directory: site
+        env:
+          EXP_SSR_LISTEN: 127.0.0.1:7390
+          EXP_SSR_SITE_URL: ${{ env.SITE_URL }}
+          EXP_SSR_SITEACCESS: site
+          EXP_SSR_PATH_PREFIX: ''
+          EXP_SSR_API_TIMEOUT_MS: '60000'
+          EXP_SSR_VALKEY_URL: redis://127.0.0.1:6379/0
+          EXP_SSR_LOG: ${{ github.workspace }}/site/var/log/ssr.log
+        run: |
+          node extension/sevenx_themes_react/ssr/dist/server.js > var/log/ssr-stdout.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf -o /dev/null "$SSR_URL/_ssr/health" && break; sleep 0.5; done
+          curl -sf "$SSR_URL/_ssr/health"; echo
+
+      - name: The webhook's signed ping reaches the service
+        if: ${{ !matrix.todo }}
+        working-directory: site
+        run: |
+          php bin/php/console exp:graphql:webhooks --test=react_ssr --apply
+          grep '"event":"webhook"' var/log/ssr.log
+          grep -q '"event":"webhook","status":204' var/log/ssr.log
+
+      - name: Parity (body similarity at least ${{ env.PARITY_MIN }} %)
+        if: ${{ !matrix.todo }}
+        working-directory: site
+        run: |
+          # the page set: the front page, two categories, and the first article of the first category
+          urls=("$SITE_URL/" "$SITE_URL/fitness" "$SITE_URL/recipes")
+          article=$(curl -s --max-time 120 -H 'X-Exp-SSR: off' "$SITE_URL/fitness" | grep -oE 'href="/fitness/[a-z0-9-]+"' | head -1 | sed -E 's/href="([^"]+)"/\1/')
+          [ -n "$article" ] && urls+=("$SITE_URL$article")
+          args=(); for u in "${urls[@]}"; do args+=("--url=$u"); done
+          # a first pass warms the caches (the first render after an install waits for cold kernel caches)
+          php extension/sevenx_themes_react/bin/php/reactparity.php "${args[@]}" --ssr="$SSR_URL" --min=0 > /dev/null || true
+          set +e
+          php extension/sevenx_themes_react/bin/php/reactparity.php "${args[@]}" --ssr="$SSR_URL" --min="$PARITY_MIN" --json > parity.json
+          rc=$?
+          set -e
+          php -r '$r = json_decode(file_get_contents("parity.json"), true) ?: [];
+            foreach ($r as $row) printf("%-50s %s %s %-10s body %6.2f %%  head %6.2f %%%s\n", $row["url"], $row["statusMedia"], $row["statusReact"], $row["renderedBy"],
+              $row["body"]["similarity"], $row["head"]["similarity"], $row["pass"] ? "" : "  FAIL (only in media: " . implode(" ", array_slice($row["onlyMedia"], 0, 5)) . ")");'
+          {
+            echo "### Parity on ${{ matrix.label }} (at least $PARITY_MIN %)"; echo
+            echo "| Page | PHP | Node | Rendered by | Body | Head |"; echo "|---|---|---|---|---|---|"
+            php -r 'foreach (json_decode(file_get_contents("parity.json"), true) ?: [] as $r) printf("| %s | %s | %s | %s | %.2f %% | %.2f %% |\n", parse_url($r["url"], PHP_URL_PATH), $r["statusMedia"], $r["statusReact"], $r["renderedBy"], $r["body"]["similarity"], $r["head"]["similarity"]);'
+          } >> "$GITHUB_STEP_SUMMARY"
+          php -r 'foreach (json_decode(file_get_contents("parity.json"), true) ?: [] as $r) if ($r["renderedBy"] !== "react-ssr") { fwrite(STDERR, "not rendered by Node: {$r["url"]}\n"); exit(1); }'
+          exit $rc
+
+      - name: Cache counters
+        if: ${{ !matrix.todo && always() }}
+        run: curl -s "$SSR_URL/_ssr/health" || true
+
+      - name: Logs
+        if: ${{ !matrix.todo && failure() }}
+        working-directory: site
+        run: |
+          tail -n 100 var/log/ssr.log var/log/ssr-stdout.log var/log/error.log var/log/setup.log var/log/php-server.log 2>/dev/null || true
+
+      - name: Parity report
+        if: ${{ !matrix.todo && always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-${{ matrix.db }}
+          path: |
+            site/parity.json
+            site/var/log/ssr.log
+          if-no-files-found: ignore
