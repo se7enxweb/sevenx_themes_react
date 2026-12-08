@@ -168,6 +168,28 @@ function Standard({ item, view, withIntro }: { item: Item; view: string; withInt
       </Article>
     );
   }
+  if (item.classIdentifier === 'image') {
+    // standard/image.tpl: the camera icon, the i480 with the name as alt, an h2 title
+    return (
+      <Article item={item} view={view} level="vl1">
+        <i className="icon-camera article-icon" aria-hidden="true"></i>
+        <figure className="image">
+          {item.image && (
+            <a href={item.href} title={item.name}>
+              <img src={item.image.src} loading="lazy" alt={item.name} className="exp_image-field" />
+            </a>
+          )}
+        </figure>
+        <header className="article-header">
+          <h2 className="title">
+            <a href={item.href}>
+              <span className="exp_string-field">{item.name}</span>
+            </a>
+          </h2>
+        </header>
+      </Article>
+    );
+  }
   if (item.classIdentifier === 'ng_gallery') {
     // standard/ng_gallery.tpl: the camera icon, the first image's i480, the title (no info)
     return (

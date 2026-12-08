@@ -359,3 +359,8 @@ export function videoPreview(video: { type: string; identifier: string; poster: 
   if (video.poster) return 'poster';
   return video.identifier !== '' ? 'youtube' : null;
 }
+
+/** layout_title(): a block's heading with the {{ topic_tag }} placeholder of imported layouts set to the page's name. */
+export function layoutTitle(title: string, pageName: string): string {
+  return title.replace(/\{\{\s*topic_tag\s*\}\}/g, pageName);
+}

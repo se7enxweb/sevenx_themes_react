@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, siteHref, totalPages, withBlockTotals } from '../dist/lib.js';
+import { aliasHref, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, siteHref, totalPages, withBlockTotals } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -160,4 +160,10 @@ test('videoType and videoPreview: the preview media\'s video views write', () =>
   assert.equal(videoPreview({ type: '', identifier: 'abc', poster: '/p.jpg' }), 'poster');
   assert.equal(videoPreview({ type: '', identifier: 'abc', poster: null }), 'youtube');
   assert.equal(videoPreview({ type: 'vimeo', identifier: '', poster: null }), null);
+});
+
+test('layoutTitle: the topic_tag placeholder of imported titles', () => {
+  assert.equal(layoutTitle('Latest articles in {{ topic_tag }}', 'Workout'), 'Latest articles in Workout');
+  assert.equal(layoutTitle('Latest {{topic_tag}} and {{ topic_tag }}', 'Run'), 'Latest Run and Run');
+  assert.equal(layoutTitle('Plain', 'X'), 'Plain');
 });

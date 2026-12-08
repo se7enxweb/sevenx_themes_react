@@ -26,6 +26,8 @@ export const ITEM_SELECTION = [
   '... on ng_gallery { teaser_intro { html } location { children(classes: ["image"], limit: 1) { edges { node { ... on image { image { u320: url(alias: "i320") u480: url(alias: "i480") } } } } } } }',
   `... on ng_banner { link { url } image { ${IMAGE_FIELDS} } }`,
   '... on ng_htmlbox { html_code }',
+  // standard/image.tpl: the image's i480
+  `... on image { image { ${IMAGE_FIELDS} } }`,
 ].join(' ');
 
 /** Children per page of a category, as media's ng_query('subtree') pages them. */
@@ -40,6 +42,7 @@ function pageQuery(menuIds: number[]): string {
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_blog_post { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
+    ... on ng_topic { topicIntro: full_intro { html } }
     ... on ng_recipe { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } serving_calories serving_fat serving_carbohydrates serving_protein preparation_time } }
   siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
   footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
@@ -212,7 +215,7 @@ function totalsClient(client: ExponentialClient, totals: Map<number, number>): P
  * Classes whose page is their layout alone (no full view of their own in the layout). A landing page whose layout the
  * API cannot answer as media shows it is declined by layoutDeclineReason().
  */
-export const LAYOUT_PAGES = new Set(['ng_frontpage', 'ng_landing_page']);
+export const LAYOUT_PAGES = new Set(['ng_frontpage', 'ng_landing_page', 'ng_topic']);
 
 /** A tag's address in the siteaccess (the API gives the main siteaccess's absolute address). */
 function tagHref(url: unknown, config: ServiceConfig): string {
@@ -349,7 +352,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       href: aliasHref(config.prefix, alias),
       siteName: siteConfig.siteName,
       language: siteConfig.language,
-      node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray },
+      node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray, introHtml: html(obj(node['topicIntro'])?.['html'], config) },
       layoutType: layout.layout.type ?? '',
       descriptionHtml: html(obj(node['pageIntro'])?.['html'], config),
       breadcrumb,

@@ -100,7 +100,8 @@ export interface PageData {
   href: string;
   siteName: string;
   language: string;
-  node: { locationId: number; contentId: number; name: string; classIdentifier: string; pathArray: number[] };
+  /** introHtml: the full intro of a topic (content/parts/topic_header.tpl). */
+  node: { locationId: number; contentId: number; name: string; classIdentifier: string; pathArray: number[]; introHtml?: string | null };
   layoutType: string;
   /** layout.tpl's hidden page description: the first of description, teaser_intro and intro that has content. */
   descriptionHtml: string | null;
