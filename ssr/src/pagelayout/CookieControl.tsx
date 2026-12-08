@@ -29,8 +29,13 @@ export function CookieControl({ policyHref }: { policyHref: string }): ReactElem
   const [settings, setSettings] = useState(false);
   // is-open is what slides the banner in (exp-cookie-consent.css); media's script adds it a frame after unhiding
   const [shown, setShown] = useState(false);
+  // media's script, once it runs: the YouTube row is shown (exp-youtube-consent.js registers its handler on every
+  // page), and every "Cookie settings" link names the banner it opens (aria-controls)
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     if (storedChoice() === null || window.location.hash === '#cookie-settings') setOpen(true);
+    setReady(true);
+    document.querySelectorAll('.js-open-ng-cc').forEach((a) => a.setAttribute('aria-controls', 'exp-cc'));
   }, []);
   useEffect(() => {
     document.documentElement.classList.toggle('exp-cc-open', open);
@@ -81,7 +86,7 @@ export function CookieControl({ policyHref }: { policyHref: string }): ReactElem
                 </div>
                 <p id="exp-cc-cat-necessary-text">The session cookie for signing in and for forms, the cookie that keeps this choice, and the copies of pages you visited that let them open faster. They stay on because the website needs them; you can delete them in your browser settings at any time.</p>
               </li>
-              <li className="exp-cc-category" data-exp-cc-category="youtube" hidden>
+              <li className="exp-cc-category" data-exp-cc-category="youtube" hidden={!ready}>
                 <div className="exp-cc-category-head">
                   <input type="checkbox" id="exp-cc-cat-youtube" aria-describedby="exp-cc-cat-youtube-text" />
                   <label htmlFor="exp-cc-cat-youtube">Embedded videos (YouTube)</label>
