@@ -2,7 +2,7 @@
 // for what their items read and when the page goes to PHP, dist/render.js for the markup media's templates write).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasUserForm, imageSrc, layoutDeclineReason, phpNumber, productPrice, showcaseItemDecline, showcaseQuery, showcaseView, toShowcaseItem, unportedBlock, ShowcaseDeclined } from '../dist/lib.js';
+import { SHOWCASE_ITEMS_PER_QUERY, showcaseQueries, hasUserForm, imageSrc, layoutDeclineReason, phpNumber, productPrice, showcaseItemDecline, showcaseQuery, showcaseView, toShowcaseItem, unportedBlock, ShowcaseDeclined } from '../dist/lib.js';
 import { renderDocument } from '../dist/render.js';
 
 const config = { siteUrl: 'https://www.example.com', prefix: '/react' };
@@ -47,6 +47,18 @@ test('showcaseQuery: one node per location, the product fields only when asked',
   assert.doesNotMatch(q, /on product/);
   assert.match(showcaseQuery([323], true), /\.\.\. on product \{ product_number .* images: image \{ \.\.\. on image/);
   assert.match(showcaseQuery([323], true), /price \{ incVat vatPercent hasDiscount discountPercent discountIncVat \}/);
+});
+
+test('showcaseQueries: a page with many items stays under the API\'s query complexity limit (1000)', () => {
+  const ids = Array.from({ length: 23 }, (_, i) => 100 + i);
+  const qs = showcaseQueries(ids, true);
+  assert.equal(qs.length, Math.ceil(23 / SHOWCASE_ITEMS_PER_QUERY));
+  // about 135 per item (2160 for 16 on alpha): at most 5 items per query stays near 700
+  assert.ok(SHOWCASE_ITEMS_PER_QUERY * 135 <= 800);
+  for (const q of qs) assert.ok((q.match(/: node\(id: /g) ?? []).length <= SHOWCASE_ITEMS_PER_QUERY);
+  const all = qs.join(' ');
+  for (const id of ids) assert.match(all, new RegExp(`l${id}: node\\(id: ${id}\\)`));
+  assert.deepEqual(showcaseQueries([], false), []);
 });
 
 test('imageSrc: relative, the on-demand alias address inside the siteaccess', () => {

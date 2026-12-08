@@ -4,7 +4,7 @@
  */
 
 import type { ExponentialClient } from '@exponentialcms/client';
-import { ShowcaseDeclined, showcaseItemDecline, showcaseQuery, showcaseView, toShowcaseItem, type ServiceConfig, type ShowcaseItem } from './lib.js';
+import { ShowcaseDeclined, showcaseItemDecline, showcaseQueries, showcaseView, toShowcaseItem, type ServiceConfig, type ShowcaseItem } from './lib.js';
 import { getSiteConfig } from './siteconfig.js';
 import type { BlockData, Item } from './types.js';
 import { videoThumb, type Signer } from './videothumb.js';
@@ -17,8 +17,8 @@ function obj(v: unknown): Raw | null {
   return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null;
 }
 
-/** Items per query: about 135 of the API's complexity each (the image fields in several aliases), under its 1000. */
-const SHOWCASE_ITEMS_PER_QUERY = 5;
+/** Queries in flight at once (lib.ts showcaseQueries() splits the items). */
+const SHOWCASE_PARALLEL = 4;
 
 /** Every block of the blocks, children included. */
 function walk(blocks: readonly BlockData[]): BlockData[] {
@@ -44,13 +44,14 @@ export async function resolveShowcase(client: ExponentialClient, config: Service
   if (ids.length === 0) return;
   const language = getSiteConfig().language || 'en-US';
   const products = mine.some((b) => b.definition === 'product_highlight');
-  // the API refuses a query above its complexity limit (1000): a few items per query, all at once
-  const chunks: number[][] = [];
-  for (let i = 0; i < ids.length; i += SHOWCASE_ITEMS_PER_QUERY) chunks.push(ids.slice(i, i + SHOWCASE_ITEMS_PER_QUERY));
+  // the API refuses a query above its complexity limit (1000): a few items per query, SHOWCASE_PARALLEL at a time
+  const queries = showcaseQueries(ids, products);
   const data: Raw = {};
   try {
-    const answers = await Promise.all(chunks.map((c) => client.execute<Raw>(showcaseQuery(c, products))));
-    for (const r of answers) Object.assign(data, obj(r.data) ?? {});
+    for (let i = 0; i < queries.length; i += SHOWCASE_PARALLEL) {
+      const answers = await Promise.all(queries.slice(i, i + SHOWCASE_PARALLEL).map((q) => client.execute<Raw>(q)));
+      for (const r of answers) Object.assign(data, obj(r.data) ?? {});
+    }
   } catch (e) {
     throw new ShowcaseDeclined(`showcase items: ${e instanceof Error ? e.message : String(e)}`);
   }

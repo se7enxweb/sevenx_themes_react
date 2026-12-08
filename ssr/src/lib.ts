@@ -939,6 +939,19 @@ const GALLERY_FIELDS = [
 const PRODUCT_FIELDS =
   '... on product { product_number short_description { html } images: image { ... on image { image { p770: url(alias: "i770") p770w: width(alias: "i770") p770h: height(alias: "i770") } } } price { incVat vatPercent hasDiscount discountPercent discountIncVat } additional_options { __typename } }';
 
+/**
+ * Items per query. One item costs about 135 of the API's query complexity (its image fields in several aliases; 2160
+ * for 16 items), and the API refuses more than 1000: five stay near 700.
+ */
+export const SHOWCASE_ITEMS_PER_QUERY = 5;
+
+/** The queries of the items, SHOWCASE_ITEMS_PER_QUERY locations each. */
+export function showcaseQueries(locationIds: readonly number[], products: boolean): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < locationIds.length; i += SHOWCASE_ITEMS_PER_QUERY) out.push(showcaseQuery(locationIds.slice(i, i + SHOWCASE_ITEMS_PER_QUERY), products));
+  return out;
+}
+
 /** The query of the items, by location id (only the product part when the page has a product highlight). */
 export function showcaseQuery(locationIds: readonly number[], products: boolean): string {
   const fields = products ? `${GALLERY_FIELDS} ${PRODUCT_FIELDS}` : GALLERY_FIELDS;
