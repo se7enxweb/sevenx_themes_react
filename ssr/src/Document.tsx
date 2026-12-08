@@ -6,6 +6,8 @@ import { aliasHref, jsonForScript } from './lib.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
 import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
+import { Login } from './module/Login.js';
+import { Profile } from './module/Profile.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
 import { Footer } from './pagelayout/Footer.js';
 import { Header } from './pagelayout/Header.js';
@@ -34,6 +36,9 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
   return (
     <html lang={page.language}>
       <head>
+        {/* ezformtoken's head marks of a signed-in user's page (csrf-param, csrf-token) */}
+        {page.account?.formToken && <meta name="csrf-param" content={page.account.formTokenField} />}
+        {page.account?.formToken && <meta name="csrf-token" id={`${page.account.formTokenField}_js`} title={page.account.formToken} content={page.account.formToken} />}
         <meta charSet="utf-8" />
         <title>{doc.title}</title>
         <meta name="generator" content="Exponential powered by 7x" />
@@ -101,6 +106,8 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
           {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
           {page.module?.sitemap && <Sitemap page={page} map={page.module.sitemap} />}
           {page.module?.tagCloud && <TagCloud cloud={page.module.tagCloud} />}
+          {page.module?.kind === 'login' && page.login && <Login page={page} form={page.login} />}
+          {page.module?.kind === 'profile' && page.profile && <Profile page={page} profile={page.profile} />}
         </div>
         <Footer page={page} />
       </div>

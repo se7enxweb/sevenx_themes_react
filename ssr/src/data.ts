@@ -3,11 +3,11 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
+import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
-import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, SitemapData, TagCloudData, ZoneData } from './types.js';
+import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, SitemapData, TagCloudData, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -623,5 +623,106 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       module: null,
     },
     cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags, ...extraTags])],
+  };
+}
+
+/** What a page drawn for one session reads from the session end point (accountForms), and the cookies it set. */
+export interface SessionForms {
+  login: LoginForm | null;
+  profile: ProfileData | null;
+  account: AccountChrome | null;
+  /** The Set-Cookie headers of the kernel's answer (a session it started for the passkey challenge), for the browser. */
+  setCookies: string[];
+}
+
+const ACCOUNT_CHROME = 'name formToken formTokenField menu { profile edit password basket adminSiteAccess }';
+const PROFILE_FIELDS = `id login email name redirectIfDiscarded ${ACCOUNT_CHROME} links { apiKeysCanCreate apiKeysTotal apiKeysActive twoFactorSetup twoFactorPresent twoFactorActive twoFactorMethod passkeys sessions security bookmarks drafts orders pendingList notifications shop basketCount }`;
+
+/** The accountForms query of a page kind. */
+export function sessionFormsQuery(kind: ModuleKind): string {
+  if (kind === 'login') return 'query ReactMediaLoginForm { accountForms { login { passkeyOptions rememberMe canRegister socialLogin } } }';
+  return `query ReactMediaProfile { accountForms { profile { ${PROFILE_FIELDS} } } }`;
+}
+
+/**
+ * Reads accountForms from the session end point (<prefix>/graphql/query) as the visitor: with the visitor's own
+ * cookie, so the kernel session stays the only truth (the challenge is issued into it, the token is its own). Never
+ * cached. A refusal or an answer without accountForms throws NotMine: the page is left to PHP.
+ */
+export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, cookie: string, fetchImpl: typeof fetch = fetch): Promise<SessionForms> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (cookie !== '') headers['Cookie'] = cookie;
+  const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
+  // the request shield lets the installation's own signed calls through; the kernel's rules still apply in full
+  const self = ownRequestSignature(endpoint, 'POST');
+  if (self) headers['X-Exp-Self'] = self;
+  const res = await fetchImpl(endpoint, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ query: sessionFormsQuery(kind) }),
+    redirect: 'manual',
+    signal: AbortSignal.timeout(config.timeoutMs),
+  });
+  if (res.status !== 200) throw new NotMine(`session end point ${res.status}`);
+  const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
+  const forms = obj(body.data?.['accountForms']);
+  if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine('no accountForms');
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  const login = obj(forms['login']);
+  const profile = obj(forms['profile']);
+  const account: AccountChrome | null = profile
+    ? {
+        name: str(profile['name']) ?? '',
+        contentId: num(profile['id']) ?? 0,
+        formToken: str(profile['formToken']),
+        formTokenField: str(profile['formTokenField']) ?? 'ezxform_token',
+        menu: {
+          profile: obj(profile['menu'])?.['profile'] === true,
+          edit: obj(profile['menu'])?.['edit'] === true,
+          password: obj(profile['menu'])?.['password'] === true,
+          basket: obj(profile['menu'])?.['basket'] === true,
+          adminHref: adminHref(str(obj(profile['menu'])?.['adminSiteAccess'])),
+        },
+      }
+    : null;
+  return {
+    login: login
+      ? { passkeyOptions: str(login['passkeyOptions']), rememberMe: login['rememberMe'] === true, canRegister: login['canRegister'] === true, socialLogin: login['socialLogin'] === true }
+      : null,
+    profile: profile
+      ? {
+          id: num(profile['id']) ?? 0,
+          login: str(profile['login']) ?? '',
+          email: str(profile['email']) ?? '',
+          name: str(profile['name']) ?? '',
+          redirectIfDiscarded: str(profile['redirectIfDiscarded']),
+          links: profileLinks(obj(profile['links']) ?? {}),
+        }
+      : null,
+    account,
+    setCookies,
+  };
+}
+
+function profileLinks(l: Raw): ProfileData['links'] {
+  const b = (k: string): boolean => l[k] === true;
+  return {
+    apiKeysCanCreate: b('apiKeysCanCreate'),
+    apiKeysTotal: num(l['apiKeysTotal']) ?? 0,
+    apiKeysActive: num(l['apiKeysActive']) ?? 0,
+    twoFactorSetup: b('twoFactorSetup'),
+    twoFactorPresent: b('twoFactorPresent'),
+    twoFactorActive: b('twoFactorActive'),
+    twoFactorMethod: str(l['twoFactorMethod']),
+    passkeys: b('passkeys'),
+    sessions: b('sessions'),
+    security: b('security'),
+    bookmarks: b('bookmarks'),
+    drafts: b('drafts'),
+    orders: b('orders'),
+    pendingList: b('pendingList'),
+    notifications: b('notifications'),
+    shop: b('shop'),
+    basketCount: num(l['basketCount']) ?? 0,
   };
 }

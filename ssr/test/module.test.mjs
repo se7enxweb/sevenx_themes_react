@@ -1,15 +1,19 @@
 // The module pages the service renders itself, and the visitors it leaves them to PHP for (dist/lib.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hasSession, moduleRoute, parseRequestPath } from '../dist/lib.js';
+import { adminHref, hasSession, isSignedIn, moduleRoute, parseRequestPath, SESSION_KINDS } from '../dist/lib.js';
 
-const ON = ['user/forgotpassword'];
+const ON = ['user/forgotpassword', 'user/login', 'user/edit'];
 
-test('moduleRoute: only the forgotten password form', () => {
+test('moduleRoute: the forgotten password form, the sign-in form and the profile, each when switched on', () => {
   assert.deepEqual(moduleRoute('user/forgotpassword', ON), { kind: 'forgotpassword', title: 'Forgot password' });
+  assert.deepEqual(moduleRoute('user/login', ON), { kind: 'login', title: 'Login' });
+  assert.deepEqual(moduleRoute('user/edit', ON), { kind: 'profile', title: 'User profile' });
+  assert.equal(moduleRoute('user/login', ['user/forgotpassword']), null);
+  assert.deepEqual(SESSION_KINDS, ['login', 'profile']);
   assert.equal(moduleRoute(parseRequestPath('/react/user/forgotpassword/', '/react').alias, ON)?.kind, 'forgotpassword');
   // a session, a challenge, ids the API does not give: PHP
-  for (const a of ['user/login', 'user/register', 'content/search', 'shop/basket', 'shop/wishlist', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
+  for (const a of ['user/login/x', 'user/edit/14', 'user/register', 'content/search', 'shop/basket', 'shop/wishlist', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
     assert.equal(moduleRoute(a, [...ON, a]), null, a);
   }
 });
@@ -28,4 +32,21 @@ test('hasSession: the kernel session cookie or the signed-in marker', () => {
   assert.equal(hasSession('a=1; eZSESSIDreact=abc'), true);
   assert.equal(hasSession('is_logged_in=true'), true);
   assert.equal(hasSession('xis_logged_in=true'), false);
+});
+
+test('isSignedIn: only the kernel marker of a signed-in session', () => {
+  assert.equal(isSignedIn(''), false);
+  assert.equal(isSignedIn('eZSESSID=abc'), false);
+  assert.equal(isSignedIn('is_logged_in=true'), true);
+  assert.equal(isSignedIn('a=1; is_logged_in=true; b=2'), true);
+  assert.equal(isSignedIn('is_logged_in=false'), false);
+  assert.equal(isSignedIn('xis_logged_in=true'), false);
+});
+
+test('adminHref: a siteaccess name under URI matching, nothing else', () => {
+  assert.equal(adminHref('admin4l'), '/admin4l/');
+  assert.equal(adminHref(null), null);
+  assert.equal(adminHref(''), null);
+  assert.equal(adminHref('//evil.example'), null);
+  assert.equal(adminHref('admin/../x'), null);
 });

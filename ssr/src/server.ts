@@ -18,11 +18,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, makeClient, NotMine, Redirect } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody } from './lib.js';
+import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, SESSION_KINDS, type ModuleRoute } from './lib.js';
 import { themeAssets } from './theme.js';
-import type { DocumentData } from './types.js';
+import type { DocumentData, PageData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
 
 const VERSION = '0.0.1.0';
@@ -128,7 +128,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const t0 = performance.now();
   const signedIn = hasSession(req.headers.cookie ?? '');
   if (moduleSwitchedOff(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'module switched off', url.pathname);
-  if (signedIn && moduleRoute(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'session form', url.pathname);
+  const route = moduleRoute(parsed.alias, getSiteConfig().enabledModules);
+  if (route && SESSION_KINDS.includes(route.kind)) return renderSession(req, res, rid, url.pathname, parsed.alias, route);
+  if (signedIn && route) return pass(res, rid, 'session form', url.pathname);
   try {
     // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
     // too, marked private; the editor then works in the browser with the visitor's own session.
@@ -222,6 +224,65 @@ async function produce(alias: string): Promise<Entry> {
     if (e instanceof NotMine) return { at: Date.now(), pass: e.message };
     if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
     throw e;
+  }
+}
+
+type Theme = Awaited<ReturnType<typeof themeAssets>>;
+
+/** A module's page drawn for one session, with the head produce() gives a module's page. */
+function renderDocument(alias: string, page: PageData, isModule: boolean, theme: Theme): string {
+  const siteDescription = getSiteConfig().siteDescription || 'An Exponential multisite installation';
+  const doc: DocumentData = {
+    title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
+    description: metaDescription(page.descriptionHtml, siteDescription),
+    siteDescription,
+    // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix (a module's page:
+    // the site's front page, as media's pagelayout writes it)
+    canonical: isModule ? `${config.siteUrl}/` : `${config.siteUrl}/${alias}`,
+    siteUrl: config.siteUrl,
+    stylesheets: theme.stylesheets,
+    headScripts: theme.headScripts,
+    clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
+  };
+  return `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
+}
+
+/**
+ * A page drawn for one session (lib.ts SESSION_KINDS: user/login, user/edit): what it shows comes from the session
+ * end point with the visitor's own cookie (a passkey challenge issued into the visitor's session, the session's form
+ * token, the account), so it is drawn on every request, never kept, and the kernel's Set-Cookie goes to the browser.
+ * The sign-in form of a signed-in visitor and the profile of a visitor who is not signed in stay with PHP (its form
+ * carries the token; it sends to the sign-in page). The forms post to the kernel; a second sign-in step stays there.
+ */
+async function renderSession(req: IncomingMessage, res: ServerResponse, rid: string, path: string, alias: string, route: ModuleRoute): Promise<void> {
+  const cookie = req.headers.cookie ?? '';
+  const signedIn = isSignedIn(cookie);
+  if (route.kind === 'login' && signedIn) return pass(res, rid, 'signed in', path);
+  if (route.kind === 'profile' && !signedIn) return pass(res, rid, 'not signed in', path);
+  const t0 = performance.now();
+  try {
+    const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
+    if (route.kind === 'login' && !forms.login) return pass(res, rid, 'no sign-in form', path);
+    if (route.kind === 'profile' && !forms.profile) return pass(res, rid, 'no profile', path);
+    const html = renderDocument(alias, { ...page, login: forms.login, profile: forms.profile, account: forms.account }, true, theme);
+    stats.rendered++;
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Exp-Render': 'react-ssr',
+      'X-Exp-SSR-Cache': 'BYPASS',
+      'X-Request-Id': rid,
+      'Cache-Control': 'private, no-store',
+      'Content-Language': page.language,
+      ...(forms.setCookies.length > 0 ? { 'Set-Cookie': forms.setCookies } : {}),
+    });
+    res.end(req.method === 'HEAD' ? undefined : html);
+    line({ rid, path, status: 200, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
+  } catch (e) {
+    if (e instanceof NotMine) return pass(res, rid, e.message, path);
+    stats.errors++;
+    line({ rid, path, status: 503, error: e instanceof Error ? e.message : String(e) });
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'X-Exp-SSR': 'pass', 'X-Accel-Redirect': '@exp_ssr_php', 'X-Exp-SSR-Reason': 'error', 'X-Request-Id': rid, 'Cache-Control': 'no-store' });
+    res.end('error\n');
   }
 }
 
