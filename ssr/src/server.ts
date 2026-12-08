@@ -18,7 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage } from './data.js';
 import { Document } from './Document.js';
 import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, SESSION_KINDS, type ModuleRoute } from './lib.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
@@ -156,17 +156,20 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       return;
     }
     stats.rendered++;
-    res.writeHead(200, {
+    const status = entry.status ?? 200;
+    res.writeHead(status, {
       'Content-Type': 'text/html; charset=utf-8',
       'X-Exp-Render': 'react-ssr',
       'X-Exp-SSR-Cache': entry.state ?? 'MISS',
       'X-Request-Id': rid,
       'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '),
-      'Cache-Control': signedIn ? 'private, no-store' : 'public, max-age=60',
+      // an error page as media sends it: never kept by a browser or a shared cache
+      'Cache-Control': status !== 200 ? 'no-cache, must-revalidate' : signedIn ? 'private, no-store' : 'public, max-age=60',
+      ...(status !== 200 ? { Expires: 'Mon, 26 Jul 1997 05:00:00 GMT', Pragma: 'no-cache' } : {}),
       'Content-Language': entry.language ?? 'en-US',
     });
     res.end(req.method === 'HEAD' ? undefined : entry.html);
-    line({ rid, path: url.pathname, status: 200, ms: Math.round(performance.now() - t0), cache: entry.state ?? 'MISS' });
+    line({ rid, path: url.pathname, status, ms: Math.round(performance.now() - t0), cache: entry.state ?? 'MISS' });
   } catch (e) {
     // media's head can't be read: PHP answers at once (not kept, so the next request tries again)
     if (e instanceof ThemeUnavailable) return pass(res, rid, `media head unavailable: ${e.message}`, url.pathname);
@@ -187,6 +190,8 @@ interface Entry {
   pass?: string;
   /** the Location of a page media redirects (ng_person) */
   redirect?: string;
+  /** an error page's HTTP status (404); 200 when not set */
+  status?: number;
   state?: 'HIT' | 'STALE' | 'MISS';
   pending?: Promise<void>;
 }
@@ -200,8 +205,19 @@ const inflight = new Map<string, Promise<Entry>>();
 
 async function produce(alias: string): Promise<Entry> {
   try {
+    return await renderPage(alias, null);
+  } catch (e) {
+    // an address media answers with one of its error pages: the same page, with its status
+    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error });
+    throw e;
+  }
+}
+
+/** The page of the address; `error`: media's error page for it instead (ErrorPage), with its status. */
+async function renderPage(alias: string, error: ModuleRoute | null): Promise<Entry> {
+  try {
     const enabledModules = getSiteConfig().enabledModules;
-    const route = moduleRoute(alias, enabledModules);
+    const route = error ?? moduleRoute(alias, enabledModules);
     const nodeView = route ? null : nodeViewRoute(alias, enabledModules);
     // the head is read while the page loads, but a page that is not ours goes to PHP without waiting for it
     const themePromise = themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT);
@@ -224,7 +240,7 @@ async function produce(alias: string): Promise<Entry> {
       clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
     };
     const html = `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
-    return { at: Date.now(), html, tags: cacheTags, language: page.language };
+    return { at: Date.now(), html, tags: cacheTags, language: page.language, ...(error?.error ? { status: error.error.status } : {}) };
   } catch (e) {
     if (e instanceof NotMine) return { at: Date.now(), pass: e.message };
     if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
@@ -310,6 +326,8 @@ function cacheFile(alias: string): string {
   return join(CACHE_DIR, `${createHash('sha1').update(`${config.siteaccess}|${alias}`).digest('hex')}.json`);
 }
 function persist(alias: string, entry: Entry): void {
+  // error pages stay in memory only: any address can ask for one, and the folder must not grow with them
+  if (entry.status !== undefined && entry.status !== 200) return;
   const { pending: _p, state: _s, ...data } = entry;
   writeFile(cacheFile(alias), JSON.stringify({ alias, ...data }), () => undefined);
 }
@@ -461,7 +479,9 @@ async function warmUp(): Promise<void> {
   try {
     const front = needsRender('') ? await render('').catch(() => null) : (pageCache.get('') ?? null);
     const crawl = (a: string) => !NOT_CRAWLED.test(a);
-    const aliases = new Set<string>([...pageCache.keys(), ...(front?.html ? linkedAliases(front.html) : [])].filter(crawl));
+    // error pages are not kept warm: any address can ask for one, and the next visit renders it again anyway
+    const known = [...pageCache].filter(([, e]) => e.status === undefined || e.status === 200).map(([k]) => k);
+    const aliases = new Set<string>([...known, ...(front?.html ? linkedAliases(front.html) : [])].filter(crawl));
     aliases.delete('');
     const queue = [...aliases];
     let rendered = 0;

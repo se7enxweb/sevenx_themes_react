@@ -1,7 +1,7 @@
 /** The data of one page: everything the components render, serializable, sent to the browser for hydration. */
 
 import type { TourData } from './content/tour.js';
-import type { BasketView, WishlistView } from './lib.js';
+import type { BasketView, SiteError, WishlistView } from './lib.js';
 
 export interface ImageData {
   src: string;
@@ -168,6 +168,8 @@ export interface PageData {
   module: {
     kind: ModuleKind | 'sitemap' | 'tagcloud';
     title: string;
+    /** error: media's error page (lib.ts kernelErrorPage) */
+    error?: SiteError;
     sitemap?: SitemapData;
     tagCloud?: TagCloudData;
     /** basket: the session's basket (null: empty, as for a visitor without a session) */
@@ -220,7 +222,7 @@ export interface DocumentData {
   clientScript: string | null;
 }
 
-export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist';
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'error';
 
 /** accountForms.profile.menu with the user's name and the session's form token. */
 export interface AccountChrome {
