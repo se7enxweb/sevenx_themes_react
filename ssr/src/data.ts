@@ -424,7 +424,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     return [{ id: num(obj(n['location'])?.['id']) ?? 0, name: str(n['name']) ?? '', href: url.startsWith('http') ? url : siteHref(config.prefix, url), active: false }];
   });
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
-  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks)))]);
+  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl, ownRequestSignature), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks)))]);
   return {
     page: {
       prefix: config.prefix,

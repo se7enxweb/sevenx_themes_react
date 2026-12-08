@@ -8,6 +8,7 @@
  * EXP_SSR_API_CACHE_TTL. Purges: EXP_SSR_WEBHOOK_SECRET switches on the kernel's webhooks at POST /_ssr/webhook.
  */
 
+import { ownRequestSignature } from './selfsign.js';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFile, type WriteStream } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
@@ -189,7 +190,7 @@ const inflight = new Map<string, Promise<Entry>>();
 
 async function produce(alias: string): Promise<Entry> {
   try {
-    const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null)]);
+    const [{ page, cacheTags }, theme] = await Promise.all([loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
     const doc: DocumentData = {
       title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
       description: 'An Exponential multisite installation',

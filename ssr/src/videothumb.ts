@@ -6,7 +6,9 @@
  */
 import { videoPreview } from './lib.js';
 import type { BlockData } from './types.js';
-import { ownRequestSignature } from './selfsign.js';
+
+/** Signs the service's own requests (selfsign.ts, handed in by the server: this module is also in the browser bundle). */
+export type Signer = (url: string, method: string) => string | null;
 
 const SIZE = 'mqdefault';
 export const VIDEO_PLACEHOLDER = '/extension/sevenx_themes_media/design/media/images/video-placeholder.svg';
@@ -16,10 +18,10 @@ const shippedThumbPath = (id: string): string => `/extension/sevenx_themes_media
 const known = new Map<string, { path: string; until: number }>();
 const NOT_FOUND_FOR = 10 * 60 * 1000;
 
-async function exists(siteUrl: string, path: string): Promise<boolean> {
+async function exists(siteUrl: string, path: string, sign?: Signer): Promise<boolean> {
   try {
     const url = siteUrl.replace(/\/$/, '') + path;
-    const sig = ownRequestSignature(url, 'HEAD');
+    const sig = sign ? sign(url, 'HEAD') : null;
     const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(3000), headers: { 'User-Agent': 'exp-react-ssr', ...(sig ? { 'X-Exp-Self': sig } : {}) } });
     return r.ok && (r.headers.get('content-type') ?? '').startsWith('image/');
   } catch {
@@ -27,11 +29,11 @@ async function exists(siteUrl: string, path: string): Promise<boolean> {
   }
 }
 
-export async function videoThumb(id: string, siteUrl: string, now = Date.now()): Promise<string> {
+export async function videoThumb(id: string, siteUrl: string, now = Date.now(), sign?: Signer): Promise<string> {
   const k = known.get(id);
   if (k && k.until > now) return k.path;
   for (const path of [youtubeThumbPath(id), shippedThumbPath(id)]) {
-    if (await exists(siteUrl, path)) {
+    if (await exists(siteUrl, path, sign)) {
       known.set(id, { path, until: Infinity });
       return path;
     }
@@ -41,13 +43,13 @@ export async function videoThumb(id: string, siteUrl: string, now = Date.now()):
 }
 
 /** Sets item.video.thumb on every YouTube item of the blocks (and their child blocks). */
-export async function resolveVideoThumbs(blocks: BlockData[], siteUrl: string): Promise<void> {
+export async function resolveVideoThumbs(blocks: BlockData[], siteUrl: string, sign?: Signer): Promise<void> {
   const jobs: Promise<void>[] = [];
   const walk = (bs: BlockData[]) => {
     for (const b of bs) {
       for (const it of b.items) {
         const v = it.video;
-        if (v && videoPreview(v) === 'youtube') jobs.push(videoThumb(v.identifier, siteUrl).then((t) => { v.thumb = t; }));
+        if (v && videoPreview(v) === 'youtube') jobs.push(videoThumb(v.identifier, siteUrl, Date.now(), sign).then((t) => { v.thumb = t; }));
       }
       walk(b.children);
     }
