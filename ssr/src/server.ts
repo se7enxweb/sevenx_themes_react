@@ -18,7 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, type PageChrome } from './data.js';
 import { Document } from './Document.js';
 import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
@@ -225,13 +225,14 @@ async function produce(alias: string, viewPath = ''): Promise<Entry> {
     return await renderPage(alias, null, viewPath);
   } catch (e) {
     // an address media answers with one of its error pages: the same page, with its status
-    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error }, viewPath);
+    // (with the chrome the page's own question already brought, so the error page asks nothing more)
+    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error }, viewPath, e.chrome);
     throw e;
   }
 }
 
 /** The page of the address; `error`: media's error page for it instead (ErrorPage), with its status. */
-async function renderPage(alias: string, error: ModuleRoute | null, viewPath = ''): Promise<Entry> {
+async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '', chrome?: PageChrome): Promise<Entry> {
   try {
     const enabledModules = getSiteConfig().enabledModules;
     const route = error ?? moduleRoute(alias, enabledModules);
@@ -241,7 +242,7 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
     themePromise.catch(() => undefined);
     const searchPromise = route?.kind === 'search' ? loadSearch(client, config, viewPath) : Promise.resolve(null);
     searchPromise.catch(() => undefined);
-    const loaded = await (route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias));
+    const loaded = await (route ? loadModulePage(client, config, alias, route, chrome) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias));
     const found = await searchPromise;
     const theme = await themePromise;
     const { page, cacheTags } = loaded;
