@@ -3,6 +3,7 @@
 import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
 import { aliasHref, jsonForScript, pageWithoutNode } from './lib.js';
+import { ErrorPage } from './module/ErrorPage.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
 import { Search } from './module/Search.js';
 import { Sitemap } from './module/Sitemap.js';
@@ -113,6 +114,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
       <div id="page" role="main">
         <div id="main" className="main-content-block">
           {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
+          {page.module?.kind === 'error' && page.module.error && <ErrorPage page={page} error={page.module.error} />}
           {page.module?.kind === 'basket' && <Basket page={page} />}
           {page.module?.kind === 'wishlist' && <Wishlist page={page} />}
           {page.module?.sitemap && <Sitemap page={page} map={page.module.sitemap} />}

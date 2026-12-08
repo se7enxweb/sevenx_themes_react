@@ -509,6 +509,56 @@ export function embedAnswer(status: number, shieldHeader: string | null, ok: boo
 export interface ModuleRoute {
   kind: ModuleKind;
   title: string;
+  /** kind error: what media's error/parts/page.tpl shows */
+  error?: SiteError;
+}
+
+/** media's error/parts/page.tpl: the one look every error page shares, with what error/kernel/<n>.tpl passes in. */
+export interface SiteError {
+  /** the HTTP status of the page */
+  status: number;
+  code: string;
+  title: string;
+  message: string;
+  search: boolean;
+  actions: Array<'home' | 'sitemap' | 'back'>;
+  /** the "Technical details" box, label and value */
+  details: Array<[string, string]>;
+}
+
+/**
+ * The error page media shows for an address the kernel answers with this kernel error (view.resolve's kernelError),
+ * or null for those react_media leaves to PHP: kernel 1 (the sign-in form carries a passkey challenge of the
+ * visitor's session; signed in, the page names the account), and anything not stated.
+ *   20 error/kernel/20.tpl: nothing at the address; the details name its first part, as the kernel reads it (the module)
+ *    3 error/kernel/3.tpl: a location that is not there
+ */
+export function kernelErrorPage(kind: string, kernelError: number | null, alias: string): SiteError | null {
+  if (kind !== 'notFound') return null;
+  if (kernelError === 20) {
+    const part = alias.split('/')[0] ?? '';
+    return {
+      status: 404,
+      code: '404',
+      title: "We couldn't find that page",
+      message: "The address doesn't match any page on this site. It may have a typo, or the link that brought you here may be out of date.",
+      search: true,
+      actions: ['home', 'sitemap', 'back'],
+      details: [['Error', 'kernel 20 (module not found)'], ...(part !== '' ? [['Address part', part] as [string, string]] : [])],
+    };
+  }
+  if (kernelError === 3) {
+    return {
+      status: 404,
+      code: '404',
+      title: "This page isn't available",
+      message: 'It may have been unpublished, removed or moved. Try a search, or have a look at what else is on the site.',
+      search: true,
+      actions: ['home', 'sitemap', 'back'],
+      details: [['Error', 'kernel 3 (not available)']],
+    };
+  }
+  return null;
 }
 
 /**
