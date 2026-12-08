@@ -71,7 +71,7 @@ Read at run time and read again when the file's modification time changes: no re
 | `basketViewName` | string | yes (`shop.ini [BasketSettings]`) | the header's cart link `/shop/<name>` |
 | `footerNotice` | string | yes (translated) | the footer line |
 | `enabledTypes` | string[] | kept | classes React renders; absent = all it can render |
-| `enabledModules` | string[] | kept | `user/forgotpassword`, `content/view/sitemap`, `content/view/tagcloud` |
+| `enabledModules` | string[] | kept | `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, `content/view/sitemap`, `content/view/tagcloud` |
 | `holdAliases` | `{alias: reason}` | kept | addresses that stay with PHP |
 
 ```bash

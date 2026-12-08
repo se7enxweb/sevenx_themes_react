@@ -36,7 +36,8 @@ offen ist nur, welche Seiten React beantwortet.
 | Tag-Cloud (`content/view/tagcloud/<id>`) | React, wenn eingeschaltet und die API `tagCloud` kennt; in der Demo aus | `enabledModules` |
 | Passwort vergessen (`user/forgotpassword`) | React, wenn eingeschaltet; in der Demo aus | `enabledModules` |
 | Videoseiten, Kontaktformulare (`ng_contact_form`), jede andere Klasse | PHP | |
-| `user/login`, `user/register`, `content/search`, Tag-Seiten, Shop und Warenkorb | PHP | |
+| Anmeldung (`user/login`), Registrierung (`user/register`), Profil (`user/edit`) | React, wenn eingeschaltet, je Session (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
+| Tag-Seiten, Shopseiten außer dem Warenkorb | PHP | |
 | Jede Seite mit View-Parametern (`(offset)/12`) oder Query-String | PHP | |
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
 
@@ -56,9 +57,9 @@ die Anker seines Inhaltsverzeichnisses). Ziel sind 99,9 %.
 
 React zeichnet nur Formulare, die nichts aus einer Session brauchen; sie senden mit den Feldnamen von media an den
 Kernel, jede Antwort ist also eine PHP-Seite. Besucher mit Session-Cookie bekommen sie von PHP, deren Formulare das
-Formular-Token der Session tragen. Anmeldung (bei jeder Anzeige eine neue Passkey-Challenge), Registrierung
-(Attribut-IDs eines Kontoentwurfs), Suche (Klassen-IDs und Sortierungen, die die API nicht liefert) und
-Kontaktformulare (Attribut-IDs der Inhalte) bleiben bei PHP. Siehe [Formulare](formulare.md).
+Formular-Token der Session tragen. Anmeldung, Registrierung und Profil sind die Ausnahme: React zeichnet sie aus dem
+Session-Endpunkt des Kernels mit dem eigenen Cookie des Besuchers, sie tragen also das Formular-Token der Session
+(siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)). Siehe [Formulare](formulare.md).
 
 ## Shop und Warenkorb der Session
 
@@ -68,8 +69,9 @@ Shop-Seiten kommen also von PHP.
 
 ## Suche und Benutzerseiten
 
-`content/search` und alle `user/*`-Seiten außer dem Formular „Passwort vergessen“ kommen von PHP. Suchfeld und
-Benutzermenü im Kopf sind React, verlinken oder senden aber an diese PHP-Seiten.
+`content/search`, `user/forgotpassword`, `user/login`, `user/register` und `user/edit` sind React, wenn
+`enabledModules` sie nennt; alle anderen `user/*`-Seiten sind PHP. Jedes Formular darauf sendet an den Kernel, jede
+Antwort nach dem Absenden ist also eine PHP-Seite.
 
 ## Bearbeiten
 
