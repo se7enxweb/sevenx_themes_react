@@ -26,7 +26,9 @@ import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
 
-const VERSION = '0.0.1.0';
+/** The extension's version (ezinfo.php), put in at build time by vite.server.config.ts. */
+declare const __EXP_REACT_VERSION__: string;
+const VERSION = __EXP_REACT_VERSION__;
 const here = dirname(fileURLToPath(import.meta.url));
 const config = readConfig(process.env);
 const apiCache = readApiCacheConfig(process.env, config.siteaccess);
