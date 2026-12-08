@@ -50,9 +50,14 @@ function chromeQuery(menuIds: number[]): string {
 }`;
 }
 
-function pageQuery(menuIds: number[]): string {
-  return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
-  node(urlAlias: $alias) { id name classIdentifier remoteId published location { id pathString }
+/**
+ * The page of an address, with what is around it; `resolve`: also how the site answers the address (view.resolve), so
+ * an address with no content already carries its error page and the 404 needs no second question.
+ */
+export function pageQuery(menuIds: number[], resolve = true): string {
+  return `query ReactMediaPage($alias: String!, ${resolve ? '$path: String!, ' : ''}$siteInfo: String!, $footerLinks: String!) {
+  ${resolve ? `${RESOLVE_FIELD}: viewResolve(path: $path) { kind status kernelError }
+  ` : ''}node(urlAlias: $alias) { id name classIdentifier remoteId published location { id pathString }
     ... on ng_news { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } teaser_image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_gallery { title main_topic { keyword url } tags { keyword url } full_intro: teaser_intro { html } body: description { html } }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
@@ -173,27 +178,54 @@ function toBlock(block: LayoutBlock, config: ServiceConfig, totals: Map<number, 
 
 export class NotMine extends Error {}
 
+/** The answer to the chrome's fields (chromeFields) and its cache tags, as a page query or the chrome query gives them. */
+export interface PageChrome {
+  data: Raw;
+  cacheTags: string[];
+}
+
 /** An address media answers with one of its error pages (lib.ts kernelErrorPage), which react_media draws too. */
 export class ErrorPage extends Error {
-  constructor(readonly error: SiteError) {
+  /** `chrome`: what is around the page, when the question that found the error already had it (the page query). */
+  constructor(readonly error: SiteError, readonly chrome?: PageChrome) {
     super(`error page ${error.code}: ${error.details[0]?.[1] ?? ''}`);
   }
 }
 
 const VIEW_RESOLVE = 'query ReactMediaResolve($path: String!) { viewResolve(path: $path) { kind status kernelError } }';
 
+/** The alias of view.resolve in the page query. */
+const RESOLVE_FIELD = 'resolve';
+
+/** An address the site answers with content, or not: an error page media draws (ErrorPage), else left to PHP (NotMine). */
+function noContent(v: Raw | null, alias: string, chrome?: PageChrome): Error {
+  const kind = str(v?.['kind']) ?? '';
+  const page = kernelErrorPage(kind, num(v?.['kernelError']), alias);
+  return page ? new ErrorPage(page, chrome) : new NotMine(`no content at the address (${kind || 'unresolved'})`);
+}
+
+/** false once the API refused view.resolve in the page query (a kernel without it): asked on its own from then on. */
+let pageQueryResolves = true;
+
+/** For tests: ask view.resolve in the page query again. */
+export function resetPageQueryResolves(): void {
+  pageQueryResolves = true;
+}
+
+function failsOnResolve(e: unknown): boolean {
+  if (!(e instanceof ExponentialGraphQLError)) return false;
+  return e.message.includes('viewResolve') || e.errors.some((err) => Array.isArray(err.path) && err.path[0] === RESOLVE_FIELD);
+}
+
 /**
  * Why there is no content at the address, as the site answers it (view.resolve): an error page media draws
  * (ErrorPage), or anything else, left to PHP (NotMine): a redirect, a module, a location the reader may not read,
  * or an installation whose API does not tell (the view set off, or a kernel without kernelError).
  */
-async function whyNoContent(client: ExponentialClient, alias: string): Promise<Error> {
+async function whyNoContent(client: ExponentialClient, alias: string, chrome?: PageChrome): Promise<Error> {
   try {
     const r = await client.execute<Raw>(VIEW_RESOLVE, { path: `/${alias}` });
-    const v = obj(r.data?.['viewResolve']);
-    const kind = str(v?.['kind']) ?? '';
-    const page = kernelErrorPage(kind, num(v?.['kernelError']), alias);
-    return page ? new ErrorPage(page) : new NotMine(`no content at the address (${kind || 'unresolved'})`);
+    return noContent(obj(r.data?.['viewResolve']), alias, chrome);
   } catch {
     return new NotMine('no content at the address (view.resolve unavailable)');
   }
@@ -490,10 +522,11 @@ function buildChrome(data: Raw, config: ServiceConfig, menuIds: number[], pathAr
 }
 
 /** A page of a module that react_media draws itself (MODULE_PAGES): the page around it, from the API; the form is static. */
-export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute): Promise<{ page: PageData; cacheTags: string[] }> {
+export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute, chrome?: PageChrome): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
-  const base = await client.execute<Raw>(chromeQuery([...new Set(menuIds)]), { siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
+  // an error page found by the page query: the chrome that query already brought
+  const base = chrome ?? (await client.execute<Raw>(chromeQuery([...new Set(menuIds)]), { siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId }));
   const data = base.data ?? {};
   return {
     page: {
@@ -651,6 +684,19 @@ async function pageExtras(client: ExponentialClient, config: ServiceConfig, alia
   return none;
 }
 
+/** The page query, with view.resolve in it while the API answers it there; without it once the API has refused it. */
+async function askPage(client: ExponentialClient, menuIds: number[], alias: string, siteInfo: string, footerLinks: string): Promise<{ data?: Raw | null; cacheTags: string[] }> {
+  if (pageQueryResolves) {
+    try {
+      return await client.execute<Raw>(pageQuery(menuIds), { alias, path: `/${alias}`, siteInfo, footerLinks });
+    } catch (e) {
+      if (!failsOnResolve(e)) throw e;
+      pageQueryResolves = false;
+    }
+  }
+  return client.execute<Raw>(pageQuery(menuIds, false), { alias, siteInfo, footerLinks });
+}
+
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
@@ -662,10 +708,13 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   // the topic pages, for the main topic's link (ngsite_topic_path)
   const topicsPromise = alias === '' ? Promise.resolve(null) : client.execute<Raw>(TOPICS_QUERY(siteConfig.homeNodeId));
   topicsPromise.catch(() => undefined);
-  const base = await client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
+  const base = await askPage(client, [...new Set(menuIds)], alias, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId);
   const data = base.data ?? {};
   const node = obj(data['node']);
-  if (!node) throw await whyNoContent(client, alias);
+  if (!node) {
+    const chrome = { data, cacheTags: [...base.cacheTags] };
+    throw RESOLVE_FIELD in data ? noContent(obj(data[RESOLVE_FIELD]), alias, chrome) : await whyNoContent(client, alias, chrome);
+  }
   const held = siteConfig.holdAliases?.[alias];
   if (held !== undefined) throw new NotMine(`held back: ${held}`);
   const cls = str(node['classIdentifier']) ?? '';
