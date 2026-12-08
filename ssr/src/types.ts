@@ -32,8 +32,15 @@ export interface Item {
   introHtml: string | null;
   htmlCode: string | null;
   link: string | null;
-  /** thumb: the preview image media's video_thumbnail() would write (stored copy, shipped copy, else the placeholder). */
-  video: { type: string; identifier: string; thumb?: string } | null;
+  /**
+   * type: the video_type selection's text ('' when none); poster: the poster's i480; thumb: the preview image media's
+   * video_thumbnail() would write (stored copy, shipped copy, else the placeholder).
+   */
+  video: { type: string; identifier: string; poster: string | null; thumb?: string } | null;
+  /** The first image child's i480 of a gallery (standard/ng_gallery.tpl). */
+  galleryImage: ImageData | null;
+  /** The keyword of the main topic (overlay/ng_video.tpl). */
+  topic: string | null;
 }
 
 export interface BlockData {
@@ -42,6 +49,10 @@ export interface BlockData {
   viewType: string;
   itemViewType: string;
   placeholder: string | null;
+  /** manual, dynamic (a query) or null (a block without a collection). */
+  collectionType: 'manual' | 'dynamic' | null;
+  /** All items of the collection (paging); null when the API does not give it. */
+  total: number | null;
   parameters: Record<string, string>;
   items: Item[];
   children: BlockData[];

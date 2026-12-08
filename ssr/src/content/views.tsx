@@ -4,7 +4,7 @@
  */
 
 import type { ReactElement, ReactNode } from 'react';
-import { classSlug } from '../lib.js';
+import { classSlug, videoPreview } from '../lib.js';
 import type { ImageData, Item } from '../types.js';
 import { youtubeThumbPath } from '../videothumb.js';
 
@@ -101,8 +101,24 @@ function Banner({ item, view, level }: { item: Item; view: string; level: string
   );
 }
 
-function Overlay({ item, view }: { item: Item; view: string }): ReactElement {
+function Overlay({ item, view }: { item: Item; view: string }): ReactElement | null {
   if (item.classIdentifier === 'ng_banner') return <Banner item={item} view={view} level="vl2" />;
+  if (item.classIdentifier === 'ng_video') {
+    // overlay/ng_video.tpl: nothing without a video
+    if (!item.video) return null;
+    return (
+      <Article item={item} view={view} level="vl2">
+        <i className="icon-play article-icon" aria-hidden="true"></i>
+        <VideoThumb item={item} />
+        <header className="article-header">
+          <h3 className="title">
+            <a href={item.href}>{item.name}</a>
+          </h3>
+          <div className="info">{item.topic !== null && <span>{item.topic}</span>}</div>
+        </header>
+      </Article>
+    );
+  }
   return (
     <Article item={item} view={view} level="vl2">
       <ItemImage item={item} image={item.image} />
@@ -116,12 +132,15 @@ function Overlay({ item, view }: { item: Item; view: string }): ReactElement {
   );
 }
 
+/** The figure of views/{overlay,standard}/ng_video.tpl: the YouTube thumbnail or the poster (videoPreview()). */
 function VideoThumb({ item }: { item: Item }): ReactElement | null {
-  if (!item.video || item.video.type !== 'youtube') return null;
+  if (!item.video) return null;
+  const preview = videoPreview(item.video);
   return (
     <figure className="image">
       <a href={item.href} className="ratio ratio-16x9" title={`Read more about ${item.name}`}>
-        <img src={item.video.thumb ?? youtubeThumbPath(item.video.identifier)} alt="" className="youtube-thumb" />
+        {preview === 'youtube' && <img src={item.video.thumb ?? youtubeThumbPath(item.video.identifier)} alt="" className="youtube-thumb" />}
+        {preview === 'poster' && <img src={item.video.poster ?? ''} loading="lazy" alt="" className="exp_image-field" />}
       </a>
     </figure>
   );
@@ -136,6 +155,7 @@ function Standard({ item, view, withIntro }: { item: Item; view: string; withInt
     );
   }
   if (item.classIdentifier === 'ng_video') {
+    if (!item.video) return <></>;
     return (
       <Article item={item} view={view} level="vl1">
         <i className="icon-play article-icon" aria-hidden="true"></i>
@@ -145,6 +165,31 @@ function Standard({ item, view, withIntro }: { item: Item; view: string; withInt
             <a href={item.href}>{item.name}</a>
           </h3>
         </header>
+      </Article>
+    );
+  }
+  if (item.classIdentifier === 'ng_gallery') {
+    // standard/ng_gallery.tpl: the camera icon, the first image's i480, the title (no info)
+    return (
+      <Article item={item} view={view} level="vl1">
+        <i className="icon-camera article-icon" aria-hidden="true"></i>
+        {item.galleryImage && (
+          <figure className="image">
+            <a href={item.href} title={`Read more about ${item.name}`}>
+              <img src={item.galleryImage.src} loading="lazy" alt="" className="exp_image-field" />
+            </a>
+          </figure>
+        )}
+        <header className="article-header">
+          <h3 className="title">
+            <a href={item.href}>{item.name}</a>
+          </h3>
+        </header>
+        {withIntro && item.introHtml && (
+          <div className="short">
+            <div className="exp_richtext-field" dangerouslySetInnerHTML={{ __html: item.introHtml }} />
+          </div>
+        )}
       </Article>
     );
   }

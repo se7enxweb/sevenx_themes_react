@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
 import { ItemView } from '../content/views.js';
-import { blockClassName, layoutTypeClass, param, siteHref, truthy } from '../lib.js';
+import { blockClassName, buttonClass, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
 import { Header } from '../pagelayout/Header.js';
 import type { BlockData, PageData, ZoneData } from '../types.js';
@@ -66,20 +66,30 @@ function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement 
 /** block/title/*.tpl: the heading level of the tag parameter (h2 by default), the optional icon, an optional link. */
 function Title({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
   const title = param(block.parameters, 'title');
-  const link = param(block.parameters, 'link');
+  // data.ts resolves the link (a node by reference, a URL, an address) into link:href
+  const link = param(block.parameters, 'link:href');
   const Tag = (/^h[1-6]$/.test(param(block.parameters, 'tag')) ? param(block.parameters, 'tag') : 'h2') as 'h1';
   const icon = truthy(param(block.parameters, 'title_icon:enabled')) && param(block.parameters, 'title_icon:css_class') !== '' ? (
     <div className="title-icon">
       <i className={param(block.parameters, 'title_icon:css_class')}></i>
     </div>
   ) : null;
-  const text = param(block.parameters, 'use_link') === '1' && link !== '' ? <a href={siteHref(ctx.page.prefix, link)}>{title}</a> : title;
+  const text = param(block.parameters, 'use_link') === '1' && link !== '' ? <a href={link}>{title}</a> : title;
   return (
     <Tag className="title">
       {icon}
       {text}
     </Tag>
   );
+}
+
+/** block/button.tpl: a link with the style's class, or the text alone without a link (data.ts resolves link:href). */
+function Button({ block }: { block: BlockData }): ReactElement | null {
+  const text = param(block.parameters, 'text') || param(block.parameters, 'label');
+  const href = param(block.parameters, 'link:href');
+  const className = buttonClass(param(block.parameters, 'style'));
+  if (text === '') return null;
+  return href !== '' ? <a href={href} className={className}>{text}</a> : <span className={className}>{text}</span>;
 }
 
 function ListItems({ block, view }: { block: BlockData; view: string }): ReactElement {
@@ -132,23 +142,33 @@ function Grid({ block, rowClass }: { block: BlockData; rowClass?: string }): Rea
   );
 }
 
-/** A paged collection (paged_collections:enabled): media's ajax-collection wrapper and its navigation. */
-function Paged({ block, rowClass, children }: { block: BlockData; rowClass: string | null; children: ReactElement }): ReactElement {
+/**
+ * A paged collection (paged_collections:enabled): media's ajax-collection wrapper and its navigation (list.tpl): the
+ * pages from the collection's total, and the "Load more" link of the next page when there is one.
+ */
+function Paged({ block, rowClass, ctx, children }: { block: BlockData; rowClass: string | null; ctx: Ctx; children: ReactElement }): ReactElement {
   const inner = rowClass === null ? <div className="ajax-container">{children}</div> : children;
+  const pages = totalPages(block.total, block.items.length);
   return (
     <div className="ajax-collection">
       {inner}
-      <nav className="ajax-navigation" data-page="1" data-total-pages="1" data-type={param(block.parameters, 'paged_collections:type')}></nav>
+      <nav className="ajax-navigation" data-page="1" data-total-pages={String(pages)} data-type={param(block.parameters, 'paged_collections:type')}>
+        {pages > 1 ? (
+          <a href="#" className="ajax-load-more" data-page="2" data-block-id={String(block.id)} data-node-id={String(ctx.page.node.locationId)} data-url={siteHref(ctx.page.prefix, '/ezjscore/call/expajaxloadmore::loadMore')} rel="nofollow noopener noreferrer">
+            Load more
+          </a>
+        ) : null}
+      </nav>
     </div>
   );
 }
 
-function List({ block }: { block: BlockData }): ReactElement | null {
+function List({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | null {
   const vt = block.viewType || 'list';
   const paged = truthy(param(block.parameters, 'paged_collections:enabled'));
   if (vt === 'grid_featured') return <GridFeatured block={block} />;
-  if (vt === 'grid') return paged ? <Paged block={block} rowClass="ajax-container row"><Grid block={block} rowClass="ajax-container row" /></Paged> : <Grid block={block} />;
-  if (paged && vt === 'list') return <Paged block={block} rowClass={null}><ListItems block={block} view={block.itemViewType || 'standard'} /></Paged>;
+  if (vt === 'grid') return paged ? <Paged block={block} rowClass="ajax-container row" ctx={ctx}><Grid block={block} rowClass="ajax-container row" /></Paged> : <Grid block={block} />;
+  if (paged && vt === 'list') return <Paged block={block} rowClass={null} ctx={ctx}><ListItems block={block} view={block.itemViewType || 'standard'} /></Paged>;
   if (vt === 'mini') return <ListItems block={{ ...block, items: block.items.filter((i) => i.classIdentifier === 'ng_recipe').slice(0, 6) }} view="mini" />;
   return <ListItems block={block} view={block.itemViewType || 'standard'} />;
 }
@@ -250,13 +270,15 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'title':
       return <Title block={block} ctx={ctx} />;
     case 'list':
-      return <List block={block} />;
+      return <List block={block} ctx={ctx} />;
     case 'gallery':
       return <SushiBar block={block} />;
     case 'column':
       return <Children block={block} placeholder="main" ctx={ctx} />;
     case 'two_columns':
       return <TwoColumns block={block} ctx={ctx} />;
+    case 'button':
+      return <Button block={block} />;
     case 'rich_text':
       return <div dangerouslySetInnerHTML={{ __html: param(block.parameters, 'content') }} />;
     case 'full_view':

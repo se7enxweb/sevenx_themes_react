@@ -181,3 +181,181 @@ export function jsonForScript(value: unknown): string {
 export function phpUrlencode(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, '+');
 }
+
+/** The parts of a layout's blocks that decide whether react_media can render the page as media does. */
+export interface DeclineBlock {
+  definition: string;
+  viewType: string;
+  collectionType: 'manual' | 'dynamic' | null;
+  /** All items of the collection (LayoutBlock.totalCount); null when the API does not say. */
+  total: number | null;
+  parameters: Record<string, string>;
+  items: readonly unknown[];
+  children: readonly DeclineBlock[];
+}
+
+/**
+ * Why a page's layout is left to the PHP design, or null when react_media renders it as media does:
+ * - a full_view block on a page whose class has no full view here (a design override of its own, like a tour page);
+ * - a dynamic collection with no items: an API without the page context (before Exponential's LayoutBlock.totalCount)
+ *   runs a collection that follows the page's location (use current location, exclude current location, content by
+ *   topic) without knowing the page, and answers none, while media renders the page's own items. An empty list
+ *   rendered by PHP costs a little time; a wrong one costs the page.
+ * - a paged dynamic collection without its total: media writes its pages and the "Load more" link from the total.
+ */
+export function layoutDeclineReason(zones: readonly { blocks: readonly DeclineBlock[] }[], hasFullView: boolean): string | null {
+  const walk = (blocks: readonly DeclineBlock[]): string | null => {
+    for (const b of blocks) {
+      const unported = unportedBlock(b.definition, b.viewType);
+      if (unported) return unported;
+      if (b.definition === 'full_view' && !hasFullView) return 'full view not ported';
+      if (b.collectionType === 'dynamic' && b.total === null && b.items.length === 0) return 'empty dynamic collection';
+      if (b.collectionType === 'dynamic' && b.total === null && truthy(param(b.parameters, 'paged_collections:enabled'))) return 'paged collection without total';
+      const inner = walk(b.children);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  for (const z of zones) {
+    const r = walk(z.blocks);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** The layout query of @exponentialcms/layouts with each block's totalCount (Exponential with LayoutBlock.totalCount). */
+export function withBlockTotals(query: string): string {
+  return query.replace(/\bcollectionType\b(?! totalCount)/g, 'collectionType totalCount');
+}
+
+/** Every block's totalCount in a raw layout answer (zones, blocks, children at any depth), by block id. */
+export function blockTotals(data: unknown, into: Map<number, number> = new Map()): Map<number, number> {
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+      return;
+    }
+    if (v === null || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (typeof o['id'] === 'number' && typeof o['totalCount'] === 'number') into.set(o['id'], o['totalCount']);
+    for (const k of ['layout', 'zones', 'blocks', 'children']) if (k in o) walk(o[k]);
+  };
+  walk(data);
+  return into;
+}
+
+/** list.tpl: the pages of a paged collection, its total over the items of the first page (1 without a total). */
+export function totalPages(total: number | null, pageSize: number): number {
+  if (total === null || pageSize <= 0 || total <= pageSize) return 1;
+  return Math.ceil(total / pageSize);
+}
+
+/** A block's link parameter (explayouts' expLayoutsLinkParameter): its type, value, suffix, in either stored shape. */
+export interface BlockLink {
+  type: string;
+  value: string;
+  suffix: string;
+  newWindow: boolean;
+}
+
+export function blockLink(parameters: Record<string, string>): BlockLink {
+  let value = param(parameters, 'link').trim();
+  let type = param(parameters, 'link:link_type');
+  let suffix = param(parameters, 'link:link_suffix');
+  let newWindow = param(parameters, 'link:new_window') === '1';
+  // the shape the reference installation exported: JSON with its own type and suffix
+  if (value.startsWith('{')) {
+    try {
+      const d = JSON.parse(value) as Record<string, unknown>;
+      if (d && typeof d === 'object' && 'link' in d) {
+        value = typeof d['link'] === 'string' ? d['link'].trim() : '';
+        if (type === '' && typeof d['link_type'] === 'string') type = d['link_type'];
+        if (suffix === '' && typeof d['link_suffix'] === 'string') suffix = d['link_suffix'];
+        if (!newWindow) newWindow = d['new_window'] === true;
+      }
+    } catch {
+      /* a plain value */
+    }
+  }
+  return { type, value, suffix: suffix.trim(), newWindow };
+}
+
+/** The node a link value names (exp-remote-location://<remote id>, ezlocation://<node id>), or null. */
+export function linkReference(value: string): { remoteId: string } | { nodeId: number } | null {
+  const r = /^exp-remote-location:\/\/(\S+)$/i.exec(value.trim());
+  if (r && r[1]) return { remoteId: r[1] };
+  const n = /^ezlocation:\/\/(\d+)$/i.exec(value.trim());
+  if (n && n[1]) return { nodeId: Number(n[1]) };
+  return null;
+}
+
+/**
+ * The href of a link as media writes it (expLayoutsLinkParameter::href(), then |ezurl): a mailto: or tel: address, a
+ * URL as given, a path inside the siteaccess, a referenced node at its alias (`resolved`: null when it names none, or
+ * undefined for a reference not looked up). An empty string when there is no link or it would run script.
+ */
+export function linkHref(link: BlockLink, prefix: string, resolved?: string | null): string {
+  if (link.value === '') return '';
+  let href: string;
+  if (link.type === 'email') href = link.value.startsWith('mailto:') ? link.value : `mailto:${link.value}`;
+  else if (link.type === 'phone') href = link.value.startsWith('tel:') ? link.value : `tel:${link.value}`;
+  else if (linkReference(link.value)) {
+    if (resolved === null || resolved === undefined) return '';
+    href = aliasHref(prefix, resolved);
+  } else href = /^[a-z][a-z0-9+.-]*:/i.test(link.value) || link.value.startsWith('//') ? link.value : siteHref(prefix, link.value);
+  href = link.suffix === '' ? href : href + link.suffix;
+  return /^\s*(?:javascript|vbscript|data):/i.test(href) ? '' : href;
+}
+
+/** explayouts' button block: the CSS class of its style. */
+export function buttonClass(style: string): string {
+  switch (style || 'default_button') {
+    case 'default_button':
+      return 'btn btn-default';
+    case 'highlighted_button':
+    case 'primary':
+      return 'btn btn-primary';
+    case 'link':
+      return 'link';
+    default:
+      return style.replace(/[^A-Za-z0-9_ -]/g, '').trim();
+  }
+}
+
+/** The block definitions and view types react_media renders as media does; any other block leaves the page to PHP. */
+const RENDERED_BLOCKS: Record<string, readonly string[] | null> = {
+  tpl_block: null,
+  title: null,
+  rich_text: null,
+  column: null,
+  two_columns: null,
+  full_view: null,
+  button: null,
+  list: ['', 'list', 'grid', 'grid_featured', 'mini'],
+  gallery: ['sushi_bar'],
+};
+
+/** Why react_media cannot render a block as media does (its definition or view type is not ported), or null. */
+export function unportedBlock(definition: string, viewType: string): string | null {
+  if (definition === '') return null;
+  if (!(definition in RENDERED_BLOCKS)) return `block not ported: ${definition}`;
+  const views = RENDERED_BLOCKS[definition];
+  return views && !views.includes(viewType) ? `block not ported: ${definition}/${viewType}` : null;
+}
+
+/** A video's type as media's templates read it (the selection's text): a string, or the first selected value. */
+export function videoType(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.find((v): v is string => typeof v === 'string') ?? '';
+  return '';
+}
+
+/**
+ * The preview views/{overlay,standard}/ng_video.tpl write: the YouTube thumbnail when the type is YouTube, else the
+ * poster, else the YouTube thumbnail of the identifier; null when there is none.
+ */
+export function videoPreview(video: { type: string; identifier: string; poster: string | null }): 'youtube' | 'poster' | null {
+  if (video.type.includes('youtube') && video.identifier !== '') return 'youtube';
+  if (video.poster) return 'poster';
+  return video.identifier !== '' ? 'youtube' : null;
+}
