@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { FullView } from '../content/full.js';
 import { ItemView } from '../content/views.js';
-import { blockClassName, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
+import { blockClassName, buttonClass, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
 import { Header } from '../pagelayout/Header.js';
 import type { BlockData, PageData, ZoneData } from '../types.js';
@@ -59,20 +59,30 @@ function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement 
 /** block/title/*.tpl: the heading level of the tag parameter (h2 by default), the optional icon, an optional link. */
 function Title({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement {
   const title = param(block.parameters, 'title');
-  const link = param(block.parameters, 'link');
+  // data.ts resolves the link (a node by reference, a URL, an address) into link:href
+  const link = param(block.parameters, 'link:href');
   const Tag = (/^h[1-6]$/.test(param(block.parameters, 'tag')) ? param(block.parameters, 'tag') : 'h2') as 'h1';
   const icon = truthy(param(block.parameters, 'title_icon:enabled')) && param(block.parameters, 'title_icon:css_class') !== '' ? (
     <div className="title-icon">
       <i className={param(block.parameters, 'title_icon:css_class')}></i>
     </div>
   ) : null;
-  const text = param(block.parameters, 'use_link') === '1' && link !== '' ? <a href={siteHref(ctx.page.prefix, link)}>{title}</a> : title;
+  const text = param(block.parameters, 'use_link') === '1' && link !== '' ? <a href={link}>{title}</a> : title;
   return (
     <Tag className="title">
       {icon}
       {text}
     </Tag>
   );
+}
+
+/** block/button.tpl: a link with the style's class, or the text alone without a link (data.ts resolves link:href). */
+function Button({ block }: { block: BlockData }): ReactElement | null {
+  const text = param(block.parameters, 'text') || param(block.parameters, 'label');
+  const href = param(block.parameters, 'link:href');
+  const className = buttonClass(param(block.parameters, 'style'));
+  if (text === '') return null;
+  return href !== '' ? <a href={href} className={className}>{text}</a> : <span className={className}>{text}</span>;
 }
 
 function ListItems({ block, view }: { block: BlockData; view: string }): ReactElement {
@@ -260,6 +270,8 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
       return <Children block={block} placeholder="main" ctx={ctx} />;
     case 'two_columns':
       return <TwoColumns block={block} ctx={ctx} />;
+    case 'button':
+      return <Button block={block} />;
     case 'rich_text':
       return <div dangerouslySetInnerHTML={{ __html: param(block.parameters, 'content') }} />;
     case 'full_view':

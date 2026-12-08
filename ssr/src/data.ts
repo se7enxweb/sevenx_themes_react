@@ -3,7 +3,7 @@
 import { createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, blockTotals, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, withBlockTotals, type ServiceConfig } from './lib.js';
+import { aliasHref, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
@@ -20,9 +20,10 @@ export const ITEM_SELECTION = [
   `... on ng_blog_post { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   `... on ng_news { publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } full_intro { html } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
-  '... on ng_video { video_type video_identifier }',
+  // views/{overlay,standard}/ng_video.tpl: the poster's i480 when the video is not a YouTube one, the main topic
+  '... on ng_video { video_type video_identifier poster { u480: url(alias: "i480") } main_topic { keyword } }',
   // line/ng_gallery.tpl: the intro, and the first image child's i320 as the picture
-  '... on ng_gallery { teaser_intro { html } location { children(classes: ["image"], limit: 1) { edges { node { ... on image { image { u320: url(alias: "i320") } } } } } } }',
+  '... on ng_gallery { teaser_intro { html } location { children(classes: ["image"], limit: 1) { edges { node { ... on image { image { u320: url(alias: "i320") u480: url(alias: "i480") } } } } } } }',
   `... on ng_banner { link { url } image { ${IMAGE_FIELDS} } }`,
   '... on ng_htmlbox { html_code }',
 ].join(' ');
@@ -78,11 +79,11 @@ function image(raw: unknown, origin: string, alias: '480' | '160' | '320', alt: 
   };
 }
 
-/** line/ng_gallery.tpl: the first image child's i320, written with an empty alt and no sizes. */
-function galleryImage(raw: Raw, origin: string): ImageData | null {
+/** {line,standard}/ng_gallery.tpl: the first image child's i320 (line) or i480 (standard), with an empty alt, no sizes. */
+function galleryImage(raw: Raw, origin: string, alias: 'u320' | 'u480' = 'u320'): ImageData | null {
   const edges = obj(obj(raw['location'])?.['children'])?.['edges'];
   const first = Array.isArray(edges) ? obj(obj(obj(edges[0])?.['node'])?.['image']) : null;
-  const src = first ? str(first['u320']) : null;
+  const src = first ? str(first[alias]) : null;
   return src ? { src: stripOrigin(src, origin), alt: '', width: null, height: null, srcset: '' } : null;
 }
 
@@ -112,7 +113,9 @@ export function toItem(raw: Raw, config: ServiceConfig): Item {
     introHtml: intro ? html(intro['html'], config) : null,
     htmlCode: str(raw['html_code']),
     link: link ? str(link['url']) : null,
-    video: videoId ? { type: str(raw['video_type']) ?? 'youtube', identifier: videoId } : null,
+    galleryImage: raw['classIdentifier'] === 'ng_gallery' ? galleryImage(raw, origin, 'u480') : null,
+    video: videoId ? { type: videoType(raw['video_type']), identifier: videoId, poster: str(obj(raw['poster'])?.['u480']) ? stripOrigin(str(obj(raw['poster'])?.['u480']) ?? '', origin) : null } : null,
+    topic: Array.isArray(raw['main_topic']) ? (str(obj(raw['main_topic'][0])?.['keyword']) ?? null) : null,
   };
 }
 
@@ -135,28 +138,69 @@ function toBlock(block: LayoutBlock, config: ServiceConfig, totals: Map<number, 
 
 export class NotMine extends Error {}
 
-/** Whether the API answers LayoutBlock.totalCount: unknown until a layout query tried it, then remembered. */
-let apiHasTotals: boolean | null = null;
+/** Every block of a layout, containers' children included. */
+function allBlocks(blocks: BlockData[]): BlockData[] {
+  return blocks.flatMap((b) => [b, ...allBlocks(b.children)]);
+}
+
+/**
+ * The links of button blocks and of title blocks with use_link as media writes them, into the parameter link:href: a
+ * node a link names by reference (exp-remote-location://, ezlocation://) at its URL alias, read in one query.
+ */
+async function resolveBlockLinks(client: ExponentialClient, config: ServiceConfig, blocks: BlockData[]): Promise<void> {
+  const buttons = blocks.filter((b) => b.definition === 'button' || (b.definition === 'title' && b.parameters['use_link'] === '1'));
+  const refs = new Map<string, string>();
+  for (const b of buttons) {
+    const ref = linkReference(blockLink(b.parameters).value);
+    if (!ref) continue;
+    const key = 'remoteId' in ref ? `remoteId: ${JSON.stringify(ref.remoteId)}` : `id: ${Math.trunc(ref.nodeId)}`;
+    if (!refs.has(key)) refs.set(key, `l${refs.size}`);
+  }
+  const aliases = new Map<string, string | null>();
+  if (refs.size > 0) {
+    const q = `{ ${[...refs].map(([key, name]) => `${name}: node(${key}) { urlAlias }`).join(' ')} }`;
+    const data = (await client.execute<Raw>(q)).data ?? {};
+    for (const [key, name] of refs) {
+      const n = obj(data[name]);
+      aliases.set(key, n && typeof n['urlAlias'] === 'string' ? n['urlAlias'] : null);
+    }
+  }
+  for (const b of buttons) {
+    const link = blockLink(b.parameters);
+    const ref = linkReference(link.value);
+    const key = ref ? ('remoteId' in ref ? `remoteId: ${JSON.stringify(ref.remoteId)}` : `id: ${Math.trunc(ref.nodeId)}`) : '';
+    b.parameters['link:href'] = linkHref(link, config.prefix, ref ? (aliases.get(key) ?? null) : undefined);
+  }
+}
+
+/**
+ * Until when the layout query goes without LayoutBlock.totalCount: an API (or one node of a cluster) that refused the
+ * field is asked again after TOTALS_RETRY_MS, so a kernel update reaches the pages without a restart.
+ */
+let totalsRefusedUntil = 0;
+const TOTALS_RETRY_MS = 5 * 60_000;
 
 /**
  * The client for fetchLayout, asking the layout query for each block's totalCount (paging) and keeping the totals by
- * block id; an API without the field is asked once, then the layout query goes as it is.
+ * block id; an API without the field gets the layout query as it is for a while (TOTALS_RETRY_MS).
  */
 function totalsClient(client: ExponentialClient, totals: Map<number, number>): Pick<ExponentialClient, 'execute'> {
   return {
     execute: (async (query: string, variables?: Record<string, unknown>, options?: Record<string, unknown>) => {
-      const asked = options?.['operationName'] === 'ExponentialLayout' && apiHasTotals !== false ? withBlockTotals(query) : query;
+      const asked = options?.['operationName'] === 'ExponentialLayout' && Date.now() >= totalsRefusedUntil ? withBlockTotals(query) : query;
       if (asked === query) return client.execute(query, variables, options);
-      try {
-        const result = await client.execute(asked, variables, options);
-        apiHasTotals = true;
-        blockTotals(result.data, totals);
-        return result;
-      } catch (e) {
-        if (!(e instanceof ExponentialGraphQLError) || !e.message.includes('totalCount')) throw e;
-        apiHasTotals = false;
-        return client.execute(query, variables, options);
+      // twice: while a cluster is updated, the second request may reach a node that has the field
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const result = await client.execute(asked, variables, options);
+          blockTotals(result.data, totals);
+          return result;
+        } catch (e) {
+          if (!(e instanceof ExponentialGraphQLError) || !e.message.includes('totalCount')) throw e;
+        }
       }
+      totalsRefusedUntil = Date.now() + TOTALS_RETRY_MS;
+      return client.execute(query, variables, options);
     }) as ExponentialClient['execute'],
   };
 }
@@ -292,7 +336,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     return [{ id: num(obj(n['location'])?.['id']) ?? 0, name: str(n['name']) ?? '', href: url.startsWith('http') ? url : siteHref(config.prefix, url), active: false }];
   });
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
-  await resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl);
+  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks)))]);
   return {
     page: {
       prefix: config.prefix,

@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, blockClassName, formatDate, blockTotals, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, siteHref, totalPages, withBlockTotals } from '../dist/lib.js';
+import { aliasHref, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, siteHref, totalPages, withBlockTotals } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -77,7 +77,7 @@ test('localizeHtml: relative addresses of the main siteaccess too, never twice',
 });
 
 test('layoutDeclineReason: full views, and dynamic collections an API without totals cannot answer, go to PHP', () => {
-  const b = (definition, collectionType = null, items = [], children = [], total = null, parameters = {}) => ({ definition, collectionType, items, children, total, parameters });
+  const b = (definition, collectionType = null, items = [], children = [], total = null, parameters = {}, viewType = '') => ({ definition, viewType, collectionType, items, children, total, parameters });
   const paged = { 'paged_collections:enabled': '1' };
   const zones = (...blocks) => [{ blocks }];
   assert.equal(layoutDeclineReason(zones(b('title'), b('list', 'manual', [1]), b('list', 'dynamic', [1, 2])), false), null);
@@ -113,4 +113,51 @@ test('totalPages: as media\'s list.tpl counts them', () => {
   assert.equal(totalPages(7, 6), 2);
   assert.equal(totalPages(19, 6), 4);
   assert.equal(totalPages(5, 0), 1);
+});
+
+test('unportedBlock: definitions and view types react_media renders as media does', () => {
+  assert.equal(unportedBlock('list', 'grid'), null);
+  assert.equal(unportedBlock('list', ''), null);
+  assert.equal(unportedBlock('title', 'section_centered'), null);
+  assert.equal(unportedBlock('', ''), null);
+  assert.equal(unportedBlock('list', 'list_zigzag'), 'block not ported: list/list_zigzag');
+  assert.equal(unportedBlock('gallery', 'slider'), 'block not ported: gallery/slider');
+  assert.equal(unportedBlock('exp_component_hero', 'hero_style_1'), 'block not ported: exp_component_hero');
+  assert.equal(layoutDeclineReason([{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [{ definition: 'gallery', viewType: 'thumb_gallery', collectionType: 'manual', items: [1], total: 1, parameters: {}, children: [] }] }] }], false), 'block not ported: gallery/thumb_gallery');
+});
+
+test('blockLink, linkReference, linkHref: links of blocks as media writes them', () => {
+  const legacy = blockLink({ link: '{"link_type": "internal", "link": "exp-remote-location://media-n-744", "link_suffix": null, "new_window": false}' });
+  assert.deepEqual(legacy, { type: 'internal', value: 'exp-remote-location://media-n-744', suffix: '', newWindow: false });
+  assert.deepEqual(linkReference(legacy.value), { remoteId: 'media-n-744' });
+  assert.deepEqual(linkReference('ezlocation://42'), { nodeId: 42 });
+  assert.equal(linkReference('/recipes'), null);
+  assert.equal(linkHref(legacy, '/react', 'recipes'), '/react/recipes');
+  assert.equal(linkHref(legacy, '/react', null), '', 'a reference to no node is no link');
+  assert.equal(linkHref({ type: 'url', value: '/about', suffix: '#team', newWindow: false }, '/react'), '/react/about#team');
+  assert.equal(linkHref({ type: 'url', value: 'https://example.com/x', suffix: '', newWindow: true }, '/react'), 'https://example.com/x');
+  assert.equal(linkHref({ type: 'email', value: 'a@example.com', suffix: '', newWindow: false }, '/react'), 'mailto:a@example.com');
+  assert.equal(linkHref({ type: 'phone', value: '+4930', suffix: '', newWindow: false }, '/react'), 'tel:+4930');
+  assert.equal(linkHref({ type: 'url', value: 'javascript:alert(1)', suffix: '', newWindow: false }, '/react'), '');
+  assert.equal(linkHref({ type: 'url', value: '', suffix: '', newWindow: false }, '/react'), '');
+  assert.equal(blockLink({ link: '/x', 'link:link_type': 'url', 'link:link_suffix': ' ?a=1 ' }).suffix, '?a=1');
+});
+
+test('buttonClass: the class of each button style', () => {
+  assert.equal(buttonClass(''), 'btn btn-default');
+  assert.equal(buttonClass('default_button'), 'btn btn-default');
+  assert.equal(buttonClass('highlighted_button'), 'btn btn-primary');
+  assert.equal(buttonClass('link'), 'link');
+  assert.equal(buttonClass('my-btn "x"'), 'my-btn x');
+});
+
+test('videoType and videoPreview: the preview media\'s video views write', () => {
+  assert.equal(videoType([]), '');
+  assert.equal(videoType(['youtube']), 'youtube');
+  assert.equal(videoType('youtube'), 'youtube');
+  assert.equal(videoType(null), '');
+  assert.equal(videoPreview({ type: 'youtube', identifier: 'abc', poster: '/p.jpg' }), 'youtube');
+  assert.equal(videoPreview({ type: '', identifier: 'abc', poster: '/p.jpg' }), 'poster');
+  assert.equal(videoPreview({ type: '', identifier: 'abc', poster: null }), 'youtube');
+  assert.equal(videoPreview({ type: 'vimeo', identifier: '', poster: null }), null);
 });
