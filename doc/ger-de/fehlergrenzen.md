@@ -12,7 +12,7 @@ Boundary trotzdem sinnvoll ist.
 `server.ts` rendert mit `renderToString`. Error Boundaries greifen beim Rendern auf dem Server nicht; eine Komponente,
 die wirft, lässt den ganzen Render werfen. Das ist gewollt: `handle()` fängt den Fehler und antwortet
 
-```
+```text
 HTTP/1.1 503
 X-Exp-SSR: pass
 X-Accel-Redirect: @exp_ssr_php

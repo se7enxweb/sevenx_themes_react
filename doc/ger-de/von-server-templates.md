@@ -19,8 +19,8 @@ geschrieben als React-Komponenten, die weiterhin auf dem Server rendern.
 | `{foreach}` / `{% for %}` | `array.map()` mit `key` |
 | `{if}` / `{% if %}` | `&&`, der ternäre Operator oder ein frühes `return null` |
 | `fetch('content', 'node', ...)` im Template | GraphQL-Abfragen in `ssr/src/data.ts`, vor dem Rendern |
-| Escaping mit `|wash` / `|e` | React escapt jeden Text von sich aus |
-| `|ezurl` | `aliasHref()` und `siteHref()` in `ssr/src/lib.ts` |
+| Escaping mit `\|wash` / `\|e` | React escapt jeden Text von sich aus |
+| `\|ezurl` | `aliasHref()` und `siteHref()` in `ssr/src/lib.ts` |
 | Override-Regeln (`override.ini`) | der Klassen-Identifier wählt die Komponente; die Design-Kette bleibt für PHP |
 | Template-Cache, View-Cache | Seitencache und Cache der API-Antworten im Dienst |
 

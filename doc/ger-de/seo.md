@@ -12,7 +12,7 @@ nur Verhalten hinzu. Diese Seite zeigt, was der Kopf heute enthält, woher es ko
 | Tag | Wert |
 |---|---|
 | `<html lang>` | `page.language` (aus `language` in `site.config.json`) |
-| `<title>` | der Name des Knotens, außer auf der Startseite mit ` - <Site-Name>` |
+| `<title>` | der Name des Knotens, außer auf der Startseite gefolgt von einem Bindestrich und dem Site-Namen |
 | `meta name="description"` | `metaDescription()`: das Intro der Seite ohne Tags, auf 160 Zeichen gekürzt, sonst die Site-Beschreibung |
 | `og:site_name`, `og:type`, `og:title`, `og:description`, `og:url`, `og:locale` | Site-Name, `website`, Knotenname, Site-Beschreibung, Adresse der Seite, Sprache |
 | `twitter:card`, `twitter:title`, `twitter:description` | `summary`, Knotenname, Site-Beschreibung |

@@ -11,7 +11,7 @@ on the server, in the browser and in the API, and where an error boundary still 
 `server.ts` renders with `renderToString`. Error boundaries do not run during server rendering, so a component that
 throws makes the whole render throw. That is intended: `handle()` catches it and answers
 
-```
+```text
 HTTP/1.1 503
 X-Exp-SSR: pass
 X-Accel-Redirect: @exp_ssr_php

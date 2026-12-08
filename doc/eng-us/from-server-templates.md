@@ -19,8 +19,8 @@ as React components that still render on the server.
 | `{foreach}` / `{% for %}` | `array.map()` with a `key` |
 | `{if}` / `{% if %}` | `&&`, the ternary operator or an early `return null` |
 | `fetch('content', 'node', ...)` in a template | GraphQL queries in `ssr/src/data.ts`, before render |
-| `|wash` / `|e` escaping | React escapes every text by default |
-| `|ezurl` | `aliasHref()` and `siteHref()` in `ssr/src/lib.ts` |
+| `\|wash` / `\|e` escaping | React escapes every text by default |
+| `\|ezurl` | `aliasHref()` and `siteHref()` in `ssr/src/lib.ts` |
 | Template override rules (`override.ini`) | the class identifier picks the component; the design chain stays for PHP |
 | Template cache, view cache | page cache and API answer cache of the service |
 

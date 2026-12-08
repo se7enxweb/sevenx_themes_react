@@ -12,7 +12,7 @@ from (the extension's own and the SDK's), and how to keep untyped GraphQL answer
 | Option | Effect |
 |---|---|
 | `strict` | all strict checks |
-| `noUncheckedIndexedAccess` | `array[i]` and `record[key]` are `T | undefined` |
+| `noUncheckedIndexedAccess` | `array[i]` and `record[key]` are `T \| undefined` |
 | `exactOptionalPropertyTypes` | `foo?: string` does not accept `undefined` written out |
 | `verbatimModuleSyntax` | type-only imports must say `import type` |
 | `noEmit` | `tsc` only checks; Vite builds |

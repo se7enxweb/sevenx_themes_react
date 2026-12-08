@@ -12,7 +12,7 @@ adds behavior. This page lists what the head contains today, where it comes from
 | Tag | Value |
 |---|---|
 | `<html lang>` | `page.language` (from `site.config.json` `language`) |
-| `<title>` | the node's name, plus ` - <site name>` except on the front page |
+| `<title>` | the node's name, followed by a dash and the site name except on the front page |
 | `meta name="description"` | `metaDescription()`: the page's intro without tags, cut to 160 characters, else the site description |
 | `og:site_name`, `og:type`, `og:title`, `og:description`, `og:url`, `og:locale` | site name, `website`, node name, site description, the page's address, the language |
 | `twitter:card`, `twitter:title`, `twitter:description` | `summary`, node name, site description |

@@ -13,7 +13,7 @@ werden.
 | Option | Wirkung |
 |---|---|
 | `strict` | alle strikten Prüfungen |
-| `noUncheckedIndexedAccess` | `array[i]` und `record[key]` sind `T | undefined` |
+| `noUncheckedIndexedAccess` | `array[i]` und `record[key]` sind `T \| undefined` |
 | `exactOptionalPropertyTypes` | `foo?: string` nimmt kein ausdrücklich geschriebenes `undefined` an |
 | `verbatimModuleSyntax` | reine Typ-Importe müssen `import type` heißen |
 | `noEmit` | `tsc` prüft nur; gebaut wird mit Vite |
