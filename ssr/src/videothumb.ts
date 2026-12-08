@@ -6,6 +6,7 @@
  */
 import { videoPreview } from './lib.js';
 import type { BlockData } from './types.js';
+import { ownRequestSignature } from './selfsign.js';
 
 const SIZE = 'mqdefault';
 export const VIDEO_PLACEHOLDER = '/extension/sevenx_themes_media/design/media/images/video-placeholder.svg';
@@ -17,7 +18,9 @@ const NOT_FOUND_FOR = 10 * 60 * 1000;
 
 async function exists(siteUrl: string, path: string): Promise<boolean> {
   try {
-    const r = await fetch(siteUrl.replace(/\/$/, '') + path, { method: 'HEAD', signal: AbortSignal.timeout(3000), headers: { 'User-Agent': 'exp-react-ssr' } });
+    const url = siteUrl.replace(/\/$/, '') + path;
+    const sig = ownRequestSignature(url, 'HEAD');
+    const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(3000), headers: { 'User-Agent': 'exp-react-ssr', ...(sig ? { 'X-Exp-Self': sig } : {}) } });
     return r.ok && (r.headers.get('content-type') ?? '').startsWith('image/');
   } catch {
     return false;

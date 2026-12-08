@@ -6,6 +6,7 @@ import { getSiteConfig } from './siteconfig.js';
 import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
+import { ownRequestSignature } from './selfsign.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
@@ -52,7 +53,21 @@ function pageQuery(menuIds: number[]): string {
 
 /** The API client; `fetch` puts the cache of API answers (apicache.ts) in front of the API. */
 export function makeClient(config: ServiceConfig, fetch?: FetchLike): ExponentialClient {
-  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), ...(fetch ? { fetch } : {}) });
+  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n))) });
+}
+
+/**
+ * Every server-side call of the service carries the request shield's own-request signature, so the shield's pace
+ * limit and browser check, which are for visitors, never stand between the SSR and its own installation's API.
+ */
+export function signedFetch(inner: FetchLike): FetchLike {
+  return (input, init) => {
+    const sig = ownRequestSignature(input, init?.method ?? 'GET');
+    if (!sig) return inner(input, init);
+    const headers = new Headers(init?.headers);
+    headers.set('X-Exp-Self', sig);
+    return inner(input, { ...init, headers });
+  };
 }
 
 function str(v: unknown): string | null {
