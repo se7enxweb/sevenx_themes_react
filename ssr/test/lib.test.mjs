@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals } from '../dist/lib.js';
+import { aliasHref, imageHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -223,4 +223,19 @@ test('basketViewName: the configured token, else basket', () => {
   assert.equal(basketViewName('../admin'), 'basket');
   assert.equal(basketViewName('cart/x'), 'basket');
   assert.equal(aliasHref('/react', `shop/${basketViewName('cart')}`), '/react/shop/cart');
+});
+
+test('imageHref: image addresses as media writes them', () => {
+  const o = 'https://www.example.com';
+  assert.equal(imageHref('https://www.example.com/content/image/eyJ/x_i770.png', o, '/react'), '/react/content/image/eyJ/x_i770.png');
+  assert.equal(imageHref('https://www.example.com/var/site/storage/images/x.png', o, '/react'), '/var/site/storage/images/x.png');
+  assert.equal(imageHref('', o, '/react'), '');
+});
+
+test('localizeHtml: a link into another siteaccess stays as it is', async () => {
+  const { localizeHtml } = await import('../dist/lib.js');
+  const h = '<a href="/admin/content/dashboard">a</a> <a href="/mailpreferences/request">b</a> <a href="https://www.example.com/react/x">c</a>';
+  assert.equal(localizeHtml(h, 'https://www.example.com', '/react', ['react', 'admin', 'site']),
+    '<a href="/admin/content/dashboard">a</a> <a href="/react/mailpreferences/request">b</a> <a href="/react/x">c</a>');
+  assert.equal(localizeHtml('<a href="/admin/x">a</a>', 'https://www.example.com', '/react'), '<a href="/react/admin/x">a</a>', 'without the list: inside the prefix');
 });

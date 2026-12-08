@@ -45,6 +45,10 @@ export interface SiteConfig {
    * class the service can render. A class left out goes to PHP at once (the file is read again when it changes).
    */
   enabledTypes?: string[];
+  /** The version of Exponential the site runs (exp:react:config), as fetch('setup', 'version') gives it. */
+  exponentialVersion?: string;
+  /** The siteaccesses of the installation (site.ini AvailableSiteAccessList): links into another one stay as they are. */
+  siteaccesses?: string[];
 }
 
 const FILE = process.env['EXP_SSR_SITE_CONFIG'] || join(dirname(fileURLToPath(import.meta.url)), '..', 'site.config.json');

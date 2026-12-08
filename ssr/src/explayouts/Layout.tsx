@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactElement } from 'react';
 import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
+import { Tour } from '../content/tour.js';
 import { ItemView } from '../content/views.js';
 import { blockClassName, buttonClass, layoutTitle, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
@@ -324,7 +325,7 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'rich_text':
       return <div dangerouslySetInnerHTML={{ __html: param(block.parameters, 'content') }} />;
     case 'full_view':
-      return <FullView full={ctx.page.full} href={ctx.page.href} />;
+      return ctx.page.tour ? <Tour tour={ctx.page.tour} prefix={ctx.page.prefix} /> : <FullView full={ctx.page.full} href={ctx.page.href} />;
     default:
       return null;
   }

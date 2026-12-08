@@ -1,5 +1,7 @@
 /** The data of one page: everything the components render, serializable, sent to the browser for hydration. */
 
+import type { TourData } from './content/tour.js';
+
 export interface ImageData {
   src: string;
   alt: string;
@@ -107,6 +109,8 @@ export interface PageData {
   /** introHtml: the full intro of a topic (content/parts/topic_header.tpl). */
   node: { locationId: number; contentId: number; name: string; classIdentifier: string; pathArray: number[]; introHtml?: string | null };
   layoutType: string;
+  /** The showcase tour's stops (content/tour.tsx), on that page only. */
+  tour?: TourData | null;
   /** layout.tpl's hidden page description: the first of description, teaser_intro and intro that has content. */
   descriptionHtml: string | null;
   /** pagelayout/head/meta.tpl: the meta description's source, the first of teaser_intro, intro, description. */

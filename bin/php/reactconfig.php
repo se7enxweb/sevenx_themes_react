@@ -57,6 +57,8 @@ $config = array(
     // shop.ini [BasketSettings] BasketViewName: the header's cart link goes to /shop/<name>
     'basketViewName' => method_exists( 'eZBasket', 'viewName' ) ? eZBasket::viewName() : 'basket',
     // the footer line as the siteaccess translates it (react_media's translation names React)
+    'exponentialVersion' => (string)eZPublishSDK::version(),
+    'siteaccesses' => array_values( array_map( 'strval', (array)$get( $site, 'SiteAccessSettings', 'AvailableSiteAccessList', array() ) ) ),
     'footerNotice' => ezpI18n::tr( 'design/media/pagelayout', 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.' ),
 );
 $file = $options['file'] ?: __DIR__ . '/../../ssr/site.config.json';

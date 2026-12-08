@@ -2,7 +2,7 @@
 // Screenshot diff of one page: the PHP media design (request header X-Exp-SSR: off) against react_media, full page,
 // at 1440 px (scale 1) and 960 px at scale 2, light and dark. Needs Playwright with Chromium
 // (`npm i -D playwright && npx playwright install chromium` in ssr/). Pixel comparison runs in the browser.
-//   node scripts/screens.mjs <url> <out dir> [--ssr=http://127.0.0.1:7390] [--tolerance=0.1]
+//   node scripts/screens.mjs <url> <out dir> [--ssr=http://127.0.0.1:7390] [--tolerance=0.1] [--widths=375,768,1440]
 // Prints one JSON line per case and exits 1 when a case differs in more than --tolerance percent of pixels.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,12 @@ let chromium;
 try { ({ chromium } = await import('playwright')); } catch { console.error('UNAVAILABLE: playwright is not installed in ssr/'); process.exit(3); }
 mkdirSync(out, { recursive: true });
 const tolerance = Number(opt.tolerance ?? 0.1);
-const cases = [['1440-light', 1440, 900, 1, 'light'], ['1440-dark', 1440, 900, 1, 'dark'], ['960x2-light', 960, 800, 2, 'light'], ['960x2-dark', 960, 800, 2, 'dark']];
+// --widths=375,768,1440: those widths at scale 1, light and dark, instead of the default cases
+const cases = opt.widths
+  ? String(opt.widths).split(',').map(Number).filter((w) => w > 0).flatMap((w) => [[`${w}-light`, w, 900, 1, 'light'], [`${w}-dark`, w, 900, 1, 'dark']])
+  : [['1440-light', 1440, 900, 1, 'light'], ['1440-dark', 1440, 900, 1, 'dark'], ['960x2-light', 960, 800, 2, 'light'], ['960x2-dark', 960, 800, 2, 'dark']];
+// console errors and page errors (a hydration mismatch among them) of the react side, per case
+const errors = [];
 const host = new URL(url).host;
 const browser = await chromium.launch();
 
@@ -22,6 +27,10 @@ async function shoot(which, w, h, scale, scheme, file) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, colorScheme: scheme, serviceWorkers: 'block' });
   await ctx.addCookies([{ name: 'ng-cc-consent', value: 'v1.rejected', domain: host, path: '/' }]);
   const page = await ctx.newPage();
+  if (which === 'react') {
+    page.on('console', (m) => { if (m.type() === 'error' || /hydrat/i.test(m.text())) errors.push(m.text().slice(0, 200)); });
+    page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
+  }
   if (which === 'php') await page.setExtraHTTPHeaders({ 'X-Exp-SSR': 'off' });
   else if (opt.ssr) {
     await page.route((u) => u.href === url || u.pathname.includes('/_ssr/'), async (route) => {
@@ -65,7 +74,7 @@ for (const [name, w, h, scale, scheme] of cases) {
     return { media: [ia.width, ia.height], react: [ib.width, ib.height], percent: (100 * diff) / (W * H), firstScreenPercent: (100 * foldDiff) / (Math.min(fold, H) * W) };
   }, [`data:image/png;base64,${readFileSync(a).toString('base64')}`, `data:image/png;base64,${readFileSync(b).toString('base64')}`, h * scale]);
   await page.close();
-  const line = { case: name, ...r, pass: r.percent <= tolerance };
+  const line = { case: name, ...r, reactErrors: errors.splice(0), pass: r.percent <= tolerance };
   if (!line.pass) failed++;
   console.log(JSON.stringify(line));
 }

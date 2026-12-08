@@ -113,12 +113,15 @@ export function siteHref(prefix: string, path: string): string {
 
 /**
  * Rich text from the API links the main siteaccess with absolute addresses; media in this siteaccess links them inside
- * it (`/react/...`). Static files (/var, /extension, /design, /share) stay outside the prefix.
+ * it (`/react/...`). Static files (/var, /extension, /design, /share) stay outside the prefix, and so does a link into
+ * another siteaccess (`siteaccesses`: its first path segment names one, `/admin/...`), as media's rich text leaves it.
  */
-export function localizeHtml(html: string, origin: string, prefix: string): string {
+export function localizeHtml(html: string, origin: string, prefix: string, siteaccesses: readonly string[] = []): string {
   const o = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return html.replace(new RegExp(`(href|src)="(?:${o})?(/(?!/)[^"]*)"`, 'g'), (_m, attr: string, path: string) => {
     if (/^\/(var|extension|design|share)\//.test(path)) return `${attr}="${path}"`;
+    const first = /^\/([^/?#]+)/.exec(path)?.[1] ?? '';
+    if (first !== '' && `/${first}` !== prefix && siteaccesses.includes(first)) return `${attr}="${path}"`;
     if (prefix !== '' && (path === prefix || path.startsWith(`${prefix}/`))) return `${attr}="${path}"`;
     return `${attr}="${prefix}${path === '/' && prefix !== '' ? '' : path}"`;
   });
@@ -539,4 +542,14 @@ export function isSignedIn(cookie: string): boolean {
  */
 export function adminHref(siteaccess: string | null): string | null {
   return siteaccess && /^[A-Za-z0-9_-]+$/.test(siteaccess) ? `/${siteaccess}/` : null;
+}
+
+/**
+ * An image address of the API as media writes it: without the host, and a signed variation (content/image/...) inside
+ * the siteaccess as ezroot puts it (`/react/content/image/...`); a storage path (/var/...) stays outside it.
+ */
+export function imageHref(url: string, origin: string, prefix: string): string {
+  if (url === '') return '';
+  const path = stripOrigin(url, origin);
+  return path.startsWith('/content/image/') ? `${prefix}${path}` : path;
 }

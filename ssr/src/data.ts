@@ -7,6 +7,7 @@ import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, b
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
+import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
 import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
@@ -51,7 +52,7 @@ function chromeQuery(menuIds: number[]): string {
 
 function pageQuery(menuIds: number[]): string {
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
-  node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
+  node(urlAlias: $alias) { id name classIdentifier remoteId published location { id pathString }
     ... on ng_news { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } teaser_image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_gallery { title main_topic { keyword url } tags { keyword url } full_intro: teaser_intro { html } body: description { html } }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
@@ -90,7 +91,7 @@ function num(v: unknown): number | null {
 }
 function html(v: unknown, config: ServiceConfig): string | null {
   const h = str(v);
-  return h === null ? null : localizeHtml(tocAnchors(h), config.siteUrl, config.prefix);
+  return h === null ? null : localizeHtml(tocAnchors(h), config.siteUrl, config.prefix, getSiteConfig().siteaccesses ?? []);
 }
 
 function obj(v: unknown): Raw | null {
@@ -597,7 +598,9 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix));
   if (full) full.sponsored = extras.sponsored;
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config, totals)) }));
-  const declined = layoutDeclineReason(zones, full !== null);
+  // the showcase tour: a landing page with a full view of its own (content/tour.tsx)
+  const tour = str(node['remoteId']) === TOUR_REMOTE_ID ? await loadTour(client, config, alias, siteConfig.exponentialVersion ?? '') : null;
+  const declined = layoutDeclineReason(zones, full !== null || tour !== null);
   if (declined) throw new NotMine(declined);
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
@@ -618,6 +621,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       metaIntroHtml: extras.intro,
       breadcrumb,
       full,
+      tour,
       zones,
       ...chrome,
       module: null,

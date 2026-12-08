@@ -56,6 +56,8 @@
   "homeNodeId": 89,
   "cookiePolicyNodeId": 91,
   "privacyPolicyNodeId": 90,
+  "exponentialVersion": "6.0.15stable",
+  "siteaccesses": ["site", "smarty", "twig", "react", "admin", "classic", "bold", "bold_ger", "editor", "admintest_admin2", "admintest_admin", "admintest_admin4", "admintest_admin4l", "adminui", "admintest_ger", "portaljq", "portalreactive", "portalreact", "portalwireframe", "starter", "starter_ger"],
   "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React",
   "holdAliases": {
     "video": "its manual collection still shows more items than media after PR 473"

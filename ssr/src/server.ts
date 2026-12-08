@@ -430,7 +430,8 @@ function needsRender(alias: string): boolean {
 }
 let warming = false;
 async function warmUp(): Promise<void> {
-  if (warming) return;
+  // EXP_SSR_WARM=off: no warm-up (a test instance that renders only the pages it is asked for)
+  if (warming || process.env['EXP_SSR_WARM'] === 'off') return;
   warming = true;
   const t0 = performance.now();
   try {
@@ -456,7 +457,7 @@ async function warmUp(): Promise<void> {
 }
 setInterval(() => warmUp().catch(() => undefined), REWARM_MS).unref();
 // the front page of the siteaccess every 60 seconds (EXP_SSR_FRONT_SECONDS), whatever else happens
-setInterval(() => render('').catch(() => undefined), Number(process.env['EXP_SSR_FRONT_SECONDS'] ?? 60) * 1000).unref();
+if (process.env['EXP_SSR_WARM'] !== 'off') setInterval(() => render('').catch(() => undefined), Number(process.env['EXP_SSR_FRONT_SECONDS'] ?? 60) * 1000).unref();
 
 const server = createServer((req, res) => {
   handle(req, res).catch((e: unknown) => {
