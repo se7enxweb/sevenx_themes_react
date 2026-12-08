@@ -252,3 +252,16 @@ test('localizeHtml: a link into another siteaccess stays as it is', async () => 
     '<a href="/admin/content/dashboard">a</a> <a href="/react/mailpreferences/request">b</a> <a href="/react/x">c</a>');
   assert.equal(localizeHtml('<a href="/admin/x">a</a>', 'https://www.example.com', '/react'), '<a href="/react/admin/x">a</a>', 'without the list: inside the prefix');
 });
+
+test('otherSiteaccess: at the site root, a path into another siteaccess is PHP\'s', async () => {
+  const { otherSiteaccess } = await import('../dist/lib.js');
+  const list = ['site', 'react', 'admin', 'editor', 'adminui', 'bold', 'bold_ger'];
+  assert.equal(otherSiteaccess('/admin/content/dashboard', '', list, 'react'), 'admin');
+  assert.equal(otherSiteaccess('/editor', '', list, 'react'), 'editor');
+  assert.equal(otherSiteaccess('/bold_ger/', '', list, 'react'), 'bold_ger');
+  assert.equal(otherSiteaccess('/react/fitness', '', list, 'react'), null, 'the service\'s own siteaccess');
+  assert.equal(otherSiteaccess('/fitness/why-track-your-workouts', '', list, 'react'), null, 'a content address');
+  assert.equal(otherSiteaccess('/', '', list, 'react'), null);
+  assert.equal(otherSiteaccess('/admin/x', '', [], 'react'), null, 'no list: nothing is another siteaccess');
+  assert.equal(otherSiteaccess('/react/admin', '/react', list, 'react'), null, 'under a prefix the front sends only its own paths');
+});

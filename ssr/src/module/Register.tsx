@@ -94,7 +94,7 @@ export function Register({ page, form }: { page: PageData; form: RegisterForm })
                         <input className="form-check-input" type="checkbox" id={`mp-signup-${c.identifier}`} name="MailPreferenceCategory[]" value={c.identifier} />
                         <label className="form-check-label" htmlFor={`mp-signup-${c.identifier}`}>
                           <b>{c.name}</b>
-                          {c.description !== '' && <> &ndash; {c.description}</>}
+                          {c.description !== '' && ` \u2013 ${c.description}`}
                           {c.doubleOptIn && <> <span className="mp-signup-note">(we send you a link to confirm it first)</span></>}
                         </label>
                       </div>

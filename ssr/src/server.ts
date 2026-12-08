@@ -18,15 +18,17 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
 
-const VERSION = '0.0.1.0';
+/** The extension's version (ezinfo.php), put in at build time by vite.server.config.ts. */
+declare const __EXP_REACT_VERSION__: string;
+const VERSION = __EXP_REACT_VERSION__;
 const here = dirname(fileURLToPath(import.meta.url));
 const config = readConfig(process.env);
 const apiCache = readApiCacheConfig(process.env, config.siteaccess);
@@ -128,8 +130,13 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const reason = declineReason(req, url);
   if (reason) return pass(res, rid, reason, url.pathname);
+  // another siteaccess (/admin/..., /editor/...) when the service runs at the site root: the kernel serves it
+  const other = otherSiteaccess(url.pathname, config.prefix, getSiteConfig().siteaccesses ?? [], config.siteaccess);
+  if (other !== null) return pass(res, rid, `siteaccess ${other}`, url.pathname);
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
+  // the edit form is PHP's for everyone (a signed-in editor's draft and form token; the sign-in or 403 page otherwise)
+  if (isEditAddress(parsed.alias)) return pass(res, rid, 'edit form', url.pathname);
   // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
   const viewPath = takesViewParameters(parsed.alias) ? searchViewPath(parsed.viewParameters) : '';
   if (Object.keys(parsed.viewParameters).length > 0 && !takesViewParameters(parsed.alias)) return pass(res, rid, 'view parameters', url.pathname);
@@ -218,13 +225,14 @@ async function produce(alias: string, viewPath = ''): Promise<Entry> {
     return await renderPage(alias, null, viewPath);
   } catch (e) {
     // an address media answers with one of its error pages: the same page, with its status
-    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error }, viewPath);
+    // (with the chrome the page's own question already brought, so the error page asks nothing more)
+    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error }, viewPath, e.chrome);
     throw e;
   }
 }
 
 /** The page of the address; `error`: media's error page for it instead (ErrorPage), with its status. */
-async function renderPage(alias: string, error: ModuleRoute | null, viewPath = ''): Promise<Entry> {
+async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '', chrome?: PageChrome): Promise<Entry> {
   try {
     const enabledModules = getSiteConfig().enabledModules;
     const route = error ?? moduleRoute(alias, enabledModules);
@@ -234,7 +242,7 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
     themePromise.catch(() => undefined);
     const searchPromise = route?.kind === 'search' ? loadSearch(client, config, viewPath) : Promise.resolve(null);
     searchPromise.catch(() => undefined);
-    const loaded = await (route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias));
+    const loaded = await (route ? loadModulePage(client, config, alias, route, chrome) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias));
     const found = await searchPromise;
     const theme = await themePromise;
     const { page, cacheTags } = loaded;

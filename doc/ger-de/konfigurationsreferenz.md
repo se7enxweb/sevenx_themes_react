@@ -71,7 +71,7 @@ Wird zur Laufzeit gelesen und neu gelesen, sobald sich das Änderungsdatum der D
 | `basketViewName` | String | ja (`shop.ini [BasketSettings]`) | der Warenkorb-Link im Kopf, `/shop/<name>` |
 | `footerNotice` | String | ja (übersetzt) | die Zeile in der Fußzeile |
 | `enabledTypes` | String[] | bleibt erhalten | Klassen, die React rendert; fehlt der Schlüssel: alle, die es kann |
-| `enabledModules` | String[] | bleibt erhalten | `user/forgotpassword`, `content/view/sitemap`, `content/view/tagcloud` |
+| `enabledModules` | String[] | bleibt erhalten | `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, `content/view/sitemap`, `content/view/tagcloud` |
 | `holdAliases` | `{alias: Grund}` | bleibt erhalten | Adressen, die bei PHP bleiben |
 
 ```bash

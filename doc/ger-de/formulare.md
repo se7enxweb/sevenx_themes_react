@@ -20,6 +20,9 @@ Rechteprüfung und Formulare, die ohne JavaScript funktionieren.
 | Formular | Wo | Sendet an |
 |---|---|---|
 | Passwort vergessen (leeres Formular) | `ssr/src/module/ForgotPassword.tsx`, eingeschaltet über `enabledModules` `user/forgotpassword` | `<prefix>/user/forgotpassword` |
+| Anmeldung (`loginform`) | `ssr/src/module/Login.tsx`, `enabledModules` `user/login` | `<prefix>/user/login` |
+| Registrierung (`Register`, der Kontoentwurf der Session) | `ssr/src/module/Register.tsx`, `enabledModules` `user/register` | `<prefix>/user/register` |
+| Profil (`Edit`) | `ssr/src/module/Profile.tsx`, `enabledModules` `user/edit` | `<prefix>/user/edit/<id>` |
 | Suchfeld im Kopf | `SearchBox` in `ssr/src/pagelayout/Header.tsx` | `<prefix>/content/search` |
 
 Das Formular „Passwort vergessen“, wie React es schreibt:
@@ -40,13 +43,15 @@ Adresse unbekannt) ist die PHP-Seite.
 
 | Seite | Warum |
 |---|---|
-| `user/login` | jede Anzeige erzeugt eine neue Passkey-Challenge; die Weiterleitungsadresse und die Anmeldung über soziale Netzwerke kommen aus der Session |
-| `user/register` | die Felder sind die Attribute des Entwurfskontos der Session (`ContentObjectAttribute_*_<id>`) |
 | Ergebnisse von `content/search` | View-Parameter, Klassen-IDs, Klassengruppen und Sortierungen, die die API nicht liefert |
 | Kontaktformulare (`ng_contact_form`) | die Eingaben heißen nach Attribut-IDs des Inhalts, die die API nicht liefert |
 
-Wer schon eine Session hat (Cookie `eZSESSID...` oder `is_logged_in`), bekommt selbst die eingeschalteten Modulseiten
-von PHP (`X-Exp-SSR-Reason: session form`), denn nur PHP kann das Formular-Token der Session schreiben.
+Wer schon eine Session hat (Cookie `eZSESSID...` oder `is_logged_in`), bekommt die eingeschalteten Modulseiten von PHP
+(`X-Exp-SSR-Reason: session form`), denn nur PHP kann das Formular-Token der Session schreiben. Anmeldung,
+Registrierung und Profil werden stattdessen je Session gezeichnet: Token, Passkey-Challenge und Kontoentwurf kommen
+mit dem Cookie des Besuchers aus dem Session-Endpunkt des Kernels (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)).
+Fehlerantworten (leere Felder, ein falsches Passwort, abweichende Passwörter, eine ungültige E-Mail-Adresse) sind
+PHP-Seiten, dieselben wie bei media.
 
 ## Ein Formular im eigenen Fork hinzufügen
 

@@ -3,6 +3,11 @@
 The administration stays as it is (admin4l): every content, layout and setting is edited there, and preview and
 version view work as for media.
 
+The site's own edit form (`<prefix>/content/edit/<object id>`) is
+media's PHP form on a react_media site too: the SSR service hands every `content/edit` address to PHP before it
+looks anything up (reason `edit form`), so the form, its draft, Publish, Store and Discard work exactly as on media,
+and the page is never cached.
+
 ## Editing in place
 
 Sign in on the site itself (the user menu, Sign in). On a page you may edit, the editor bar appears:
