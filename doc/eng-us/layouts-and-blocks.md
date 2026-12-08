@@ -52,6 +52,29 @@ items as `Item`, children as `BlockData[]`).
 `BlockBody` dispatches on `block.definition`. The wrapper `div` carries exactly media's classes, for example
 `ngl-block ngl-list ngl-vt-grid whitespace-top-md`, so media's stylesheets apply unchanged.
 
+## The component blocks
+
+The `exp_component_<type>` blocks show one content object (`ng_component_<type>`) that the block's `content`
+parameter names. `ssr/src/explayouts/component-data.ts` reads them as media's operators do:
+
+- **The object** (`component_content()`): the parameter is an id of the installation the demo content came from, so
+  it is looked up as remote id `media-o-<id+776>`, then `media-o-<id>`, then as content id `<id+776>`, then `<id>`.
+  The wrapper gets media's `data-component`, `data-content-id` and `data-location-id`.
+- **The links** (`enhanced_link()`, `ssr/src/explayouts/component-lib.ts`): an internal reference is looked up the same
+  way; a node of another site, or of a site the siteaccess is not one of, gets that site's address
+  (`relatedSites` in `site.config.json`, written by `exp:react:config` from `RelatedSiteAccessList`), so on `/react/`
+  a link to the contact page is `/contact`, as media writes it. A video target becomes a video modal trigger with
+  media's `data-video-options` (PHP `json_encode()`, key for key), a form target an embedded lead form or a form
+  modal trigger.
+- **Behaviour** after hydration, loaded only on pages that need it: the quote swiper with Swiper 11.2 and media's
+  options, the video and form modals with Bootstrap 5.2's `Modal` (only the modal, no other data API), YouTube in the
+  modal through media's own `exp-youtube-consent.js`. The embedded lead form sends itself as the contact form does.
+
+The API needs the fields of Exponential 6.0.15 (kernel PR #485): `Image.focalPoint`, `BinaryFile.path` and
+`EnhancedLink.reference`. An ng_video whose type selection is empty (the demo package) has its type told from what it
+has (a file: upload; a numeric id: Vimeo; `x...`: Dailymotion; else YouTube), because the API does not give the stored
+index media maps.
+
 ## Which blocks React renders
 
 `RENDERED_BLOCKS` in `ssr/src/lib.ts` is the list:
@@ -59,6 +82,7 @@ items as `Item`, children as `BlockData[]`).
 | definition | view types |
 |---|---|
 | `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button` | all |
+| `exp_component_hero`, `_lead`, `_quote`, `_logos`, `_features`, `_about` | `hero_style_1`-`3`, `lead_style_1`-`2`, `quote_style_1`, `logos_style_1`-`2`, `features_style_1`-`7`, `about_style_1`-`5` |
 | `list` | `''`, `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion` |
 | `gallery` | `sushi_bar`, `slider`, `thumb_gallery`, `grid_gallery` |
 | `product_highlight` | all |

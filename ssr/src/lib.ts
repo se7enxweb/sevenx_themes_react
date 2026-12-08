@@ -383,6 +383,12 @@ export function buttonClass(style: string): string {
 /** The block definitions and view types react_media renders as media does; any other block leaves the page to PHP. */
 const RENDERED_BLOCKS: Record<string, readonly string[] | null> = {
   tpl_block: null,
+  exp_component_hero: ['hero_style_1', 'hero_style_2', 'hero_style_3'],
+  exp_component_lead: ['lead_style_1', 'lead_style_2'],
+  exp_component_quote: ['quote_style_1'],
+  exp_component_logos: ['logos_style_1', 'logos_style_2'],
+  exp_component_features: ['features_style_1', 'features_style_2', 'features_style_3', 'features_style_4', 'features_style_5', 'features_style_6', 'features_style_7'],
+  exp_component_about: ['about_style_1', 'about_style_2', 'about_style_3', 'about_style_4', 'about_style_5'],
   title: null,
   rich_text: null,
   column: null,

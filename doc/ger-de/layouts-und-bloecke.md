@@ -52,6 +52,30 @@ Zeichenketten, Einträge als `Item`, Kinder als `BlockData[]`).
 `BlockBody` verzweigt nach `block.definition`. Das umschließende `div` trägt genau die Klassen von media, etwa
 `ngl-block ngl-list ngl-vt-grid whitespace-top-md`; die Stylesheets von media greifen also unverändert.
 
+## Die Komponenten-Blöcke
+
+Die Blöcke `exp_component_<typ>` zeigen ein Content-Objekt (`ng_component_<typ>`), das der Parameter `content` des
+Blocks nennt. `ssr/src/explayouts/component-data.ts` liest sie wie die Operatoren von media:
+
+- **Das Objekt** (`component_content()`): der Parameter ist eine ID der Installation, aus der die Demo-Inhalte stammen;
+  gesucht wird als Remote-ID `media-o-<id+776>`, dann `media-o-<id>`, dann als Content-ID `<id+776>`, dann `<id>`.
+  Der Wrapper erhält `data-component`, `data-content-id` und `data-location-id` wie bei media.
+- **Die Links** (`enhanced_link()`, `ssr/src/explayouts/component-lib.ts`): eine interne Referenz wird ebenso gesucht;
+  ein Knoten einer anderen Site, oder einer Site, zu der der Siteaccess nicht gehört, erhält die Adresse dieser Site
+  (`relatedSites` in `site.config.json`, von `exp:react:config` aus `RelatedSiteAccessList` geschrieben); unter
+  `/react/` ist ein Link auf die Kontaktseite also `/contact`, wie media ihn schreibt. Ein Video-Ziel wird zum Auslöser
+  des Video-Modals mit den `data-video-options` von media (PHP `json_encode()`, Schlüssel für Schlüssel), ein
+  Formular-Ziel zum eingebetteten Lead-Formular oder zum Auslöser des Formular-Modals.
+- **Verhalten** nach der Hydration, nur auf Seiten geladen, die es brauchen: der Zitat-Swiper mit Swiper 11.2 und den
+  Optionen von media, Video- und Formular-Modal mit dem `Modal` von Bootstrap 5.2 (nur das Modal, keine andere
+  Data-API), YouTube im Modal über das `exp-youtube-consent.js` von media selbst. Das eingebettete Lead-Formular sendet
+  sich wie das Kontaktformular.
+
+Die API braucht die Felder von Exponential 6.0.15 (Kernel-PR #485): `Image.focalPoint`, `BinaryFile.path` und
+`EnhancedLink.reference`. Bei einem ng_video mit leerer Typ-Auswahl (das Demo-Paket) wird der Typ aus dem abgeleitet,
+was das Video hat (eine Datei: Upload; eine numerische ID: Vimeo; `x...`: Dailymotion; sonst YouTube), weil die API den
+gespeicherten Index nicht liefert, den media abbildet.
+
 ## Welche Blöcke React rendert
 
 `RENDERED_BLOCKS` in `ssr/src/lib.ts` ist die Liste:
@@ -59,6 +83,7 @@ Zeichenketten, Einträge als `Item`, Kinder als `BlockData[]`).
 | Definition | View-Typen |
 |---|---|
 | `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button` | alle |
+| `exp_component_hero`, `_lead`, `_quote`, `_logos`, `_features`, `_about` | `hero_style_1`-`3`, `lead_style_1`-`2`, `quote_style_1`, `logos_style_1`-`2`, `features_style_1`-`7`, `about_style_1`-`5` |
 | `list` | `''`, `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion` |
 | `gallery` | `sushi_bar`, `slider`, `thumb_gallery`, `grid_gallery` |
 | `product_highlight` | all |

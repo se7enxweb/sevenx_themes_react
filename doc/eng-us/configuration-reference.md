@@ -69,6 +69,7 @@ Read at run time and read again when the file's modification time changes: no re
 | `homeNodeId` | number | yes (`IndexPage`, else `RootNode`) | the site's root, for breadcrumbs, sitemap, topics |
 | `cookiePolicyNodeId`, `privacyPolicyNodeId` | number | yes | the policy pages |
 | `basketViewName` | string | yes (`shop.ini [BasketSettings]`) | the header's cart link `/shop/<name>` |
+| `relatedSites` | `{siteaccess, prefix, locale, homePath, homeAlias}[]` | yes | the sites of `RelatedSiteAccessList` as media's link operators see them: a component link to a node of another site gets that site's address |
 | `footerNotice` | string | yes (translated) | the footer line |
 | `enabledTypes` | string[] | kept | classes React renders; absent = all it can render |
 | `enabledModules` | string[] | kept | `user/forgotpassword`, `content/view/sitemap`, `content/view/tagcloud` |

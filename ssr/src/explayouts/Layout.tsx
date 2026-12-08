@@ -6,6 +6,7 @@ import { Tour } from '../content/tour.js';
 import { ItemView } from '../content/views.js';
 import { GallerySlider, GridGallery, ListAccordion, ListZigzag, ProductHighlight, ThumbGallery } from './showcase.js';
 import { LoadMore } from './LoadMore.js';
+import { componentAttrs, ExpComponent } from './components.js';
 import { blockClassName, buttonClass, layoutTitle, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
 import { Header } from '../pagelayout/Header.js';
@@ -332,6 +333,7 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'full_view':
       return ctx.page.tour ? <Tour tour={ctx.page.tour} prefix={ctx.page.prefix} /> : <FullView full={ctx.page.full} href={ctx.page.href} />;
     default:
+      if (block.definition.startsWith('exp_component_')) return <ExpComponent block={block} ctx={ctx} />;
       return null;
   }
 }
@@ -349,7 +351,7 @@ export function Block({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElem
   }
   const body = <BlockBody block={block} ctx={ctx} />;
   return (
-    <div className={blockClassName(block.definition, block.viewType, p)} {...(cssId ? { id: cssId } : {})}>
+    <div className={blockClassName(block.definition, block.viewType, p)} {...(cssId ? { id: cssId } : {})} {...componentAttrs(block)}>
       {truthy(param(p, 'set_container')) ? <div className={size ? `container container-${size}` : 'container'}>{body}</div> : body}
     </div>
   );
