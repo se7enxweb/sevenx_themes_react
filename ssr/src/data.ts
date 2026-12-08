@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
+import { adminHref, aliasHref, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
@@ -746,7 +746,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       // layout.tpl: description first (a gallery's, from the body: the API numbers header anchors on in a second copy)
       // (ng_video: its description, as body, the same way)
       descriptionHtml: (node['classIdentifier'] === 'ng_gallery' || node['classIdentifier'] === 'ng_video') && obj(node['body']) ? html(obj(node['body'])?.['html'], config) : extras.intro,
-      metaIntroHtml: extras.intro,
+      // meta.tpl: firstNonEmptyField(teaser_intro, intro, description); a video has only its description
+      metaIntroHtml: hasText(extras.intro) || node['classIdentifier'] !== 'ng_video' ? extras.intro : html(obj(node['body'])?.['html'], config),
       breadcrumb,
       full,
       tour,

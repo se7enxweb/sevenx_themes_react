@@ -488,6 +488,11 @@ export function topicPaths(data: unknown, prefix: string): Map<string, string> {
  * pagelayout/head/meta.tpl's description from an intro's HTML: tags replaced by spaces, whitespace collapsed
  * (simplify), then eZ's shorten(160): a longer text is cut to 157 characters, trimmed, and ends with "...".
  */
+/** Whether rich text holds any text (an empty field's markup does not count, as the kernel's has_content). */
+export function hasText(h: string | null | undefined): boolean {
+  return !!h && h.replace(/<[^>]+>/g, ' ').trim() !== '';
+}
+
 export function metaDescription(html: string | null, fallback: string): string {
   if (!html) return fallback;
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
