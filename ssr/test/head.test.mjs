@@ -42,3 +42,11 @@ test('the tag cloud keeps a space before every tag, as tagcloud.tpl writes it (t
   const html = renderDocument(doc, { ...base, href: '/react/content/view/tagcloud/89', node: { ...base.node, name: 'Fit & Healthy' }, module: { kind: 'tagcloud', title: 'Fit & Healthy', tagCloud: { nodeId: 89, name: 'Fit & Healthy', tags } } });
   assert.match(html, /<div class="site-tag-cloud-tags"> <a href="\/react\/tags\/view\/Topics\/Asian"[^>]*>Asian<\/a> <a href="\/react\/tags\/view\/Topics\/Cooking"[^>]*>Cooking<\/a><\/div>/);
 });
+
+test('a node view (site map, tag cloud): the node\'s own address as og:url, and no logo preload, as media writes them', () => {
+  for (const module of [{ kind: 'tagcloud', title: 'Fit & Healthy', tagCloud: { nodeId: 89, name: 'Fit & Healthy', tags: [] } }, { kind: 'sitemap', title: 'Fit & Healthy', sitemap: { nodeId: 89, name: 'Fit & Healthy', parentNodeId: 1, sections: [], sectionTotal: 0, pageLimit: 10, sectionLimit: 10 } }]) {
+    const h = head(renderDocument(doc, { ...base, href: `/react/content/view/${module.kind}/89`, nodeHref: '/react', node: { ...base.node, name: 'Fit & Healthy' }, module }));
+    assert.equal(meta(h, 'og:url'), 'https://www.example.com/react');
+    assert.doesNotMatch(h, /rel="preload"/);
+  }
+});

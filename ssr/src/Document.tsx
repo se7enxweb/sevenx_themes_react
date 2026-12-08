@@ -37,11 +37,12 @@ function breadcrumbJson(doc: DocumentData, page: PageData): string {
 }
 
 export function Document({ doc, page }: { doc: DocumentData; page: PageData }): ReactElement {
-  // xrowmetadata's share_metadata(): a module's page has no node, so the site's name and no address or locale
+  // xrowmetadata's share_metadata(): a module's page has no node, so the site's name and no address or locale; a
+  // node's view (sitemap, tag cloud) names the node and the node's own address
   const nodeless = pageWithoutNode(page.module);
   const share = nodeless
     ? { title: page.siteName, url: '', locale: '' }
-    : { title: page.node.name, url: `${doc.siteUrl}${page.href}`.replace(/\/+$/, ''), locale: page.language.replace('-', '_') };
+    : { title: page.node.name, url: `${doc.siteUrl}${page.nodeHref ?? page.href}`.replace(/\/+$/, ''), locale: page.language.replace('-', '_') };
   const home = aliasHref(page.prefix, '');
   return (
     <html lang={page.language}>
