@@ -57,6 +57,23 @@ export interface RequestPath {
  * Splits a request path into the URL alias inside the siteaccess and its view parameters. Returns null when the path
  * is not inside the prefix.
  */
+/**
+ * The other siteaccess a request names, when the service runs without a path prefix (prefix ''): its first path
+ * segment is one of the installation's siteaccesses (site.config.json `siteaccesses`, e.g. /admin/..., /editor/...),
+ * other than the service's own. Such a request is PHP's: the kernel serves that siteaccess. null otherwise.
+ */
+export function otherSiteaccess(pathname: string, prefix: string, siteaccesses: readonly string[], own: string): string | null {
+  if (prefix !== '') return null;
+  const first = pathname.split('/').find((s) => s !== '') ?? '';
+  let name = first;
+  try {
+    name = decodeURIComponent(first);
+  } catch {
+    /* as it is */
+  }
+  return name !== '' && name !== own && siteaccesses.includes(name) ? name : null;
+}
+
 export function parseRequestPath(pathname: string, prefix: string): RequestPath | null {
   let path = pathname;
   if (prefix !== '') {

@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -128,6 +128,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
   const reason = declineReason(req, url);
   if (reason) return pass(res, rid, reason, url.pathname);
+  // another siteaccess (/admin/..., /editor/...) when the service runs at the site root: the kernel serves it
+  const other = otherSiteaccess(url.pathname, config.prefix, getSiteConfig().siteaccesses ?? [], config.siteaccess);
+  if (other !== null) return pass(res, rid, `siteaccess ${other}`, url.pathname);
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
   // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
