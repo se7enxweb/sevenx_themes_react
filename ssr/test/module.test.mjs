@@ -11,10 +11,10 @@ test('moduleRoute: the forgotten password form, the sign-in form and the profile
   assert.deepEqual(moduleRoute('user/edit', ON), { kind: 'profile', title: 'User profile' });
   assert.equal(moduleRoute('user/login', ['user/forgotpassword']), null);
   assert.deepEqual(moduleRoute('user/register', ON), { kind: 'register', title: 'Register' });
-  assert.deepEqual(SESSION_KINDS, ['login', 'profile', 'register']);
+  assert.deepEqual(SESSION_KINDS, ['login', 'profile', 'register', 'basket', 'wishlist']);
   assert.equal(moduleRoute(parseRequestPath('/react/user/forgotpassword/', '/react').alias, ON)?.kind, 'forgotpassword');
   // a session, a challenge, ids the API does not give: PHP
-  for (const a of ['user/login/x', 'user/edit/14', 'user/register/2', 'content/search', 'shop/basket', 'shop/wishlist', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
+  for (const a of ['user/login/x', 'user/edit/14', 'user/register/2', 'content/search', 'shop/basket/x', 'shop/orderview', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
     assert.equal(moduleRoute(a, [...ON, a]), null, a);
   }
 });

@@ -484,6 +484,12 @@ const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/login': { kind: 'login', title: 'Login' },
   'user/edit': { kind: 'profile', title: 'User profile' },
   'user/register': { kind: 'register', title: 'Register' },
+  // the basket, under the view name shop.ini BasketViewName gives (shop/basket or shop/cart): media's empty basket for a
+  // visitor without a session (the kernel keeps a basket per session), the session's basket for anyone with one
+  'shop/basket': { kind: 'basket', title: 'Cart' },
+  'shop/cart': { kind: 'basket', title: 'Cart' },
+  // a signed-in user's wish list; everyone else gets the PHP page
+  'shop/wishlist': { kind: 'wishlist', title: 'Wishlist' },
 };
 
 /** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
@@ -550,7 +556,7 @@ export function moduleSwitchedOff(alias: string, enabled: readonly string[] | un
 }
 
 /** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
-export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register'];
+export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile', 'register', 'basket', 'wishlist'];
 
 /** The kernel's is_logged_in cookie: a signed-in visitor. */
 export function isSignedIn(cookie: string): boolean {
@@ -573,4 +579,115 @@ export function imageHref(url: string, origin: string, prefix: string): string {
   if (url === '') return '';
   const path = stripOrigin(url, origin);
   return path.startsWith('/content/image/') ? `${prefix}${path}` : path;
+}
+
+/** An amount as media's `|l10n( 'currency' )` writes it for the site's language ("$1,234.50"); empty for none. */
+export function formatMoney(amount: number | null | undefined, currency: string, language: string): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return '';
+  try {
+    return new Intl.NumberFormat(language, { style: 'currency', currency: currency || 'USD' }).format(amount);
+  } catch {
+    return amount.toFixed(2);
+  }
+}
+
+/** A basket line of commerce.basket.get (CommerceLine), as far as media's basket shows it. */
+export interface ApiBasketLine {
+  id: number;
+  nodeId: number | null;
+  name: string;
+  count: number;
+  unitIncVat: number | null;
+  vatPercent: number | null;
+  discountPercent: number | null;
+  totalIncVat: number | null;
+  totalExVat: number | null;
+  options: { name: string; value: string; additionalPrice: number | null }[];
+}
+
+/** commerce.basket.get (CommerceBasket), as far as media's basket shows it. */
+export interface ApiBasket {
+  currency: string;
+  vatKnown: boolean;
+  lines: ApiBasketLine[];
+  totals: { totalIncVat: number | null; totalExVat: number | null; shippingIncVat: number | null; shippingExVat: number | null };
+}
+
+/** media's basket (shop/basket.tpl) as text: every amount formatted, the VAT as the template writes it. */
+export interface BasketView {
+  vatKnown: boolean;
+  lines: {
+    id: number;
+    href: string;
+    name: string;
+    count: number;
+    vat: string;
+    priceIncVat: string;
+    discount: string;
+    totalExVat: string;
+    totalIncVat: string;
+    options: { name: string; value: string; price: string }[];
+  }[];
+  subtotalExVat: string;
+  subtotalIncVat: string;
+}
+
+function percent(n: number | null): string {
+  return n === null ? '0' : String(Math.round(n * 100) / 100);
+}
+
+/** The view of a basket, or null when the page needs what the API does not give (a shipping line: its handler's link). */
+export function basketView(basket: ApiBasket, prefix: string, language: string, aliases: ReadonlyMap<number, string> = new Map()): BasketView | null {
+  if (basket.totals.shippingIncVat !== null) return null;
+  const money = (n: number | null) => formatMoney(n, basket.currency, language);
+  return {
+    vatKnown: basket.vatKnown,
+    lines: basket.lines.map((l) => ({
+      id: l.id,
+      href: lineHref(prefix, l.nodeId, aliases),
+      name: l.name,
+      count: l.count,
+      // ne( vat_value, -1 ): the VAT of a line is unknown until the buyer's country is
+      vat: l.vatPercent === null || l.vatPercent === -1 ? 'Unknown' : `${percent(l.vatPercent)} %`,
+      priceIncVat: money(l.unitIncVat),
+      discount: `${percent(l.discountPercent)}%`,
+      totalExVat: money(l.totalExVat),
+      totalIncVat: money(l.totalIncVat),
+      options: l.options.map((o) => ({ name: o.name, value: o.value, price: money(o.additionalPrice) })),
+    })),
+    subtotalExVat: money(basket.totals.totalExVat),
+    subtotalIncVat: money(basket.totals.totalIncVat),
+  };
+}
+
+/** commerce.wishlist.get (CommerceWishlist), as far as media's wish list shows it. */
+export interface ApiWishlist {
+  items: { id: number; nodeId: number | null; name: string; count: number; options: { name: string; value: string; additionalPrice: number | null }[] }[];
+}
+
+/** media's wish list (shop/wishlist.tpl) as text. */
+export interface WishlistView {
+  items: { id: number; href: string; name: string; count: number; options: string[] }[];
+}
+
+/** The view of a wish list; an option shows its price only when it has one ({if $option.price|ne( 0 )}). */
+export function wishlistView(list: ApiWishlist, prefix: string, currency: string, language: string, aliases: ReadonlyMap<number, string> = new Map()): WishlistView {
+  return {
+    items: list.items.map((it) => ({
+      id: it.id,
+      href: lineHref(prefix, it.nodeId, aliases),
+      name: it.name,
+      count: it.count,
+      options: it.options.map((o) => `${o.name}: ${o.value}${o.additionalPrice ? ` (${formatMoney(o.additionalPrice, currency, language)})` : ''}`),
+    })),
+  };
+}
+
+/**
+ * A product's address as media writes it ({concat( '/content/view/full/', node_id, '/' )|ezurl}: the URL translator
+ * gives the node's alias): the alias when the API gave one, else the system address.
+ */
+export function lineHref(prefix: string, nodeId: number | null, aliases: ReadonlyMap<number, string>): string {
+  const alias = nodeId !== null ? aliases.get(nodeId) : undefined;
+  return aliasHref(prefix, alias !== undefined && alias !== '' ? alias : `content/view/full/${nodeId ?? 0}`);
 }

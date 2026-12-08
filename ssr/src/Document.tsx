@@ -6,6 +6,8 @@ import { aliasHref, jsonForScript } from './lib.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
 import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
+import { Wishlist } from './module/Wishlist.js';
+import { Basket } from './module/Basket.js';
 import { Login } from './module/Login.js';
 import { Profile } from './module/Profile.js';
 import { Register } from './module/Register.js';
@@ -105,6 +107,8 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
       <div id="page" role="main">
         <div id="main" className="main-content-block">
           {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
+          {page.module?.kind === 'basket' && <Basket page={page} />}
+          {page.module?.kind === 'wishlist' && <Wishlist page={page} />}
           {page.module?.sitemap && <Sitemap page={page} map={page.module.sitemap} />}
           {page.module?.tagCloud && <TagCloud cloud={page.module.tagCloud} />}
           {page.module?.kind === 'login' && page.login && <Login page={page} form={page.login} />}

@@ -129,7 +129,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const signedIn = hasSession(req.headers.cookie ?? '');
   if (moduleSwitchedOff(parsed.alias, getSiteConfig().enabledModules)) return pass(res, rid, 'module switched off', url.pathname);
   const route = moduleRoute(parsed.alias, getSiteConfig().enabledModules);
-  if (route && SESSION_KINDS.includes(route.kind)) return renderSession(req, res, rid, url.pathname, parsed.alias, route);
+  // the basket without the kernel's session cookie: there is no basket, so media's empty basket, cached like any page
+  const noBasket = route?.kind === 'basket' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(req.headers.cookie ?? '');
+  if (route && SESSION_KINDS.includes(route.kind) && !noBasket) return renderSession(req, res, rid, url.pathname, parsed.alias, route);
   if (signedIn && route) return pass(res, rid, 'session form', url.pathname);
   try {
     // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
@@ -263,13 +265,17 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
   // kernel's session cookie gets that from PHP, and the form from React once the session is there
   if (route.kind === 'register' && signedIn) return pass(res, rid, 'signed in', path);
   if (route.kind === 'register' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(cookie)) return pass(res, rid, 'no session yet', path);
+  if (route.kind === 'wishlist' && !signedIn) return pass(res, rid, 'not signed in', path);
   const t0 = performance.now();
   try {
-    const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
+    const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie, fetch, signedIn), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
     if (route.kind === 'login' && !forms.login) return pass(res, rid, 'no sign-in form', path);
     if (route.kind === 'profile' && !forms.profile) return pass(res, rid, 'no profile', path);
     if (route.kind === 'register' && !forms.register) return pass(res, rid, 'no registration form', path);
-    const html = renderDocument(alias, { ...page, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
+    // a signed-in user's page needs the user's account (the header, the form token)
+    if ((route.kind === 'wishlist' || (route.kind === 'basket' && signedIn)) && !forms.account) return pass(res, rid, 'no account', path);
+    const module = page.module ? { ...page.module, ...(forms.basket !== undefined ? { basket: forms.basket } : {}), ...(forms.wishlist !== undefined ? { wishlist: forms.wishlist } : {}) } : null;
+    const html = renderDocument(alias, { ...page, module, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
     stats.rendered++;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
