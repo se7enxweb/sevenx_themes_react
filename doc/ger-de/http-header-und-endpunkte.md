@@ -50,6 +50,7 @@ und Velocity über ihre Node-Anbindung. Ein Fehler beim Rendern antwortet mit `5
 |---|---|
 | `method`, `off`, `query`, `outside prefix`, `view parameters` | die Anfrage selbst gehört PHP |
 | `module switched off`, `session form` | eine Modulseite, die nicht in `enabledModules` steht, oder Besucher mit Session |
+| `edit form` | das Bearbeitungsformular des Kernels (`content/edit/...`), für alle Besucher; vor jeder API-Anfrage beantwortet und nie gecacht |
 | `switched off: <class>`, `held back: <reason>` | `enabledTypes` oder `holdAliases` in `site.config.json` |
 | `not ported: <class>` | keine Komponente für die Klasse |
 | `no content at the address`, `no layout for the page` | die API fand keinen Knoten oder kein Layout |
