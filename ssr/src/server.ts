@@ -290,8 +290,8 @@ function purge(tags: string[]): number {
   const all = purgesAll(tags);
   for (const [alias, entry] of pageCache) {
     if (all || (entry.tags ?? []).some((t) => tags.includes(t))) {
+      // only marked: the bounded refresh (warmUp, two at a time) renders them again; never all at once
       entry.at = 0;
-      render(alias).catch(() => undefined);
       n++;
     }
   }
@@ -335,29 +335,42 @@ function linkedAliases(html: string): string[] {
 
 /**
  * Keeps the cache warm: the front page, then every address it links to (menus, lists, footer), two at a time; and
- * again every EXP_SSR_REWARM_SECONDS (240) for the addresses known by then, so visitors never wait for a render.
+ * again every EXP_SSR_REWARM_SECONDS (1800) for the addresses known by then, so visitors rarely wait for a render.
+ * Only pages without a copy or with an old one are rendered (a restart restores its copies and renders none of the
+ * fresh ones), and addresses of modules and system views (content/, user/, shop/ ...), which the service mostly hands
+ * to PHP, are not crawled: every render costs the API several requests.
  */
-const REWARM_MS = Number(process.env['EXP_SSR_REWARM_SECONDS'] ?? 240) * 1000;
+const REWARM_MS = Number(process.env['EXP_SSR_REWARM_SECONDS'] ?? 1800) * 1000;
+const NOT_CRAWLED = /^(content|tags|user|shop|notification|ezinfo|layout|search|explayouts_ui_api|graphql|api)(\/|$)/;
+/** The warm-up renders a page that has no copy, was purged (at 0), or is older than one re-warm period. */
+function needsRender(alias: string): boolean {
+  const e = pageCache.get(alias);
+  return !e || e.at === 0 || Date.now() - e.at >= REWARM_MS;
+}
 let warming = false;
 async function warmUp(): Promise<void> {
   if (warming) return;
   warming = true;
   const t0 = performance.now();
   try {
-    const front = await render('').catch(() => null);
-    const aliases = new Set<string>([...pageCache.keys(), ...(front?.html ? linkedAliases(front.html) : [])]);
+    const front = needsRender('') ? await render('').catch(() => null) : (pageCache.get('') ?? null);
+    const crawl = (a: string) => !NOT_CRAWLED.test(a);
+    const aliases = new Set<string>([...pageCache.keys(), ...(front?.html ? linkedAliases(front.html) : [])].filter(crawl));
     aliases.delete('');
     const queue = [...aliases];
+    let rendered = 0;
     const worker = async (): Promise<void> => {
       for (let a = queue.shift(); a !== undefined; a = queue.shift()) {
-        const e = await render(a).catch(() => null);
-        if (e?.html) for (const more of linkedAliases(e.html)) if (!aliases.has(more) && aliases.size < MAX_ENTRIES) { aliases.add(more); queue.push(more); }
+        const e = needsRender(a) ? (rendered++, await render(a).catch(() => null)) : (pageCache.get(a) ?? null);
+        if (e?.html) for (const more of linkedAliases(e.html)) if (crawl(more) && !aliases.has(more) && aliases.size < MAX_ENTRIES) { aliases.add(more); queue.push(more); }
       }
     };
     await Promise.all([worker(), worker()]);
-    line({ event: 'warm', pages: aliases.size + 1, cached: pageCache.size, ms: Math.round(performance.now() - t0) });
+    line({ event: 'warm', pages: aliases.size + 1, rendered, cached: pageCache.size, ms: Math.round(performance.now() - t0) });
   } finally {
     warming = false;
+    // a purge while this round ran: one more round for the pages it marked
+    if ([...pageCache.values()].some((e) => e.at === 0)) setTimeout(() => warmUp().catch(() => undefined), 5000).unref();
   }
 }
 setInterval(() => warmUp().catch(() => undefined), REWARM_MS).unref();
