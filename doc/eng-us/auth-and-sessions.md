@@ -45,10 +45,14 @@ These pages are never cached (`Cache-Control: private, no-store`, `X-Exp-SSR-Cac
 |---|---|---|
 | `user/login` | a visitor who is not signed in, with or without a session | a signed-in visitor (`signed in`) |
 | `user/register` | a visitor with a session who is not signed in | no session yet (`no session yet`: PHP's cookie check runs first), a signed-in visitor (`signed in`) |
-| `user/edit` | a signed-in visitor (the profile without a user id in the address) | a visitor who is not signed in (`not signed in`), `user/edit/<id>` |
+| `user/edit` | a signed-in visitor (the profile without a user id in the address), when switched on | a visitor who is not signed in (`not signed in`), `user/edit/<id>`, and every visitor while it is off |
 
 Every form posts to the kernel with media's field names. The request shield, the form token and the second sign-in
 step (two-factor authentication on the web form only) all stay the kernel's: React never answers a POST.
+
+`user/edit` ships switched off: for a signed-in session the kernel's form token check (ezformtoken) refuses the
+session end point's POST without the session's token (`X-Exp-SSR-Reason: session end point 403`), so every profile
+would fall back to PHP anyway. Switch it on once the kernel answers that read for a signed-in session.
 
 ## Editors
 

@@ -46,10 +46,15 @@ Browser weiter. Diese Seiten werden nie zwischengespeichert (`Cache-Control: pri
 |---|---|---|
 | `user/login` | Besucher, die nicht angemeldet sind, mit oder ohne Session | angemeldete Besucher (`signed in`) |
 | `user/register` | Besucher mit Session, die nicht angemeldet sind | noch keine Session (`no session yet`: die Cookie-Prüfung von PHP läuft zuerst), angemeldete Besucher (`signed in`) |
-| `user/edit` | angemeldete Besucher (das Profil ohne Benutzer-ID in der Adresse) | nicht angemeldete Besucher (`not signed in`), `user/edit/<id>` |
+| `user/edit` | angemeldete Besucher (das Profil ohne Benutzer-ID in der Adresse), wenn eingeschaltet | nicht angemeldete Besucher (`not signed in`), `user/edit/<id>`, und alle Besucher, solange es aus ist |
 
 Jedes Formular sendet mit den Feldnamen von media an den Kernel. Request Shield, Formular-Token und der zweite
 Anmeldeschritt (Zwei-Faktor-Authentifizierung nur im Webformular) bleiben beim Kernel: React beantwortet nie einen POST.
+
+`user/edit` ist ab Werk ausgeschaltet: Für eine angemeldete Session lehnt die Formular-Token-Prüfung des Kernels
+(ezformtoken) den POST an den Session-Endpunkt ohne das Token der Session ab (`X-Exp-SSR-Reason: session end point 403`),
+jedes Profil fiele also ohnehin auf PHP zurück. Einschalten, sobald der Kernel diese Abfrage für eine angemeldete
+Session beantwortet.
 
 ## Redakteure
 
