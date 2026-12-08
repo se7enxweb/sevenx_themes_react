@@ -51,6 +51,16 @@ Each module page and node view is switched on by name in `site.config.json`, `en
 kernel's `tagCloud`), `user/forgotpassword`, `shop/basket`. A page left out goes to PHP at once, even when the page
 cache still has a copy of it.
 
+The kernel keeps a basket per session. A visitor without a session cookie gets media's empty basket (cached like any
+page). An anonymous visitor with a session gets the session's basket: the service reads it with the visitor's cookie
+from `<prefix>/graphql/query` (the commerce basket of the web session; the call carries the service's own-request
+signature), renders it for that request only (no page cache, no API cache, `private, no-store`), and its forms post to
+the kernel as media's do. A signed-in visitor's basket and the wish list (a signed-in user's page) are read the same way together with the
+user's header and form token (`accountForms { profile }`), which is written into every POST form, where the kernel's
+ezformtoken writes it into the PHP page. Everything else stays with PHP: a basket with a shipping line (the
+handler's link is not in the API), a wish list without a signed-in session, and any answer of the end point that is
+not what the page needs.
+
 ### Pages drawn for one session
 
 `user/login`, `user/edit` and `user/register` depend on the visitor's session, so they are drawn on every request and never kept

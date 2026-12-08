@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
+import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
@@ -638,15 +638,29 @@ export interface SessionForms {
   account: AccountChrome | null;
   /** The Set-Cookie headers of the kernel's answer (a session it started for the passkey challenge), for the browser. */
   setCookies: string[];
+  /** shop/basket: the session's basket as media shows it (null: empty); undefined when the page needs what the API does not give */
+  basket?: BasketView | null;
+  /** shop/wishlist: the signed-in user's wish list */
+  wishlist?: WishlistView | null;
 }
+
+/** The fields of commerce.basket.get and commerce.wishlist.get that media's pages show. */
+const BASKET_FIELDS = `currency vatKnown
+  lines { id nodeId name count unitIncVat vatPercent discountPercent totalIncVat totalExVat options { name value additionalPrice } }
+  totals { totalIncVat totalExVat shippingIncVat shippingExVat }`;
+const WISHLIST_FIELDS = 'items { id nodeId name count options { name value additionalPrice } }';
 
 const ACCOUNT_CHROME = 'name formToken formTokenField menu { profile edit password basket adminSiteAccess }';
 const PROFILE_FIELDS = `id login email name redirectIfDiscarded ${ACCOUNT_CHROME} links { apiKeysCanCreate apiKeysTotal apiKeysActive twoFactorSetup twoFactorPresent twoFactorActive twoFactorMethod passkeys sessions security bookmarks drafts orders pendingList notifications shop basketCount }`;
 
 /** The accountForms query of a page kind. */
-export function sessionFormsQuery(kind: ModuleKind): string {
+/** signedIn: the visitor is signed in (the basket then also reads the user's header and form token). */
+export function sessionFormsQuery(kind: ModuleKind, signedIn = true): string {
   if (kind === 'register') return 'query ReactMediaRegisterForm { accountForms { register { attributes { id classAttributeId identifier name dataType classIdentifier } errorMessage mailCategories { identifier name description doubleOptIn } requireConfirmEmail socialLogin } } }';
   if (kind === 'login') return 'query ReactMediaLoginForm { accountForms { login { passkeyOptions rememberMe canRegister socialLogin } } }';
+  // the session's basket (the web session's own, through the session end point) and the header of a signed-in user
+  if (kind === 'basket') return `query ReactMediaSessionBasket { commerceBasketGet { ${BASKET_FIELDS} }${signedIn ? ` accountForms { profile { ${ACCOUNT_CHROME} } }` : ''} }`;
+  if (kind === 'wishlist') return `query ReactMediaSessionWishlist { commerceWishlistGet { ${WISHLIST_FIELDS} } accountForms { profile { ${ACCOUNT_CHROME} } } }`;
   return `query ReactMediaProfile { accountForms { profile { ${PROFILE_FIELDS} } } }`;
 }
 
@@ -655,7 +669,7 @@ export function sessionFormsQuery(kind: ModuleKind): string {
  * cookie, so the kernel session stays the only truth (the challenge is issued into it, the token is its own). Never
  * cached. A refusal or an answer without accountForms throws NotMine: the page is left to PHP.
  */
-export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, cookie: string, fetchImpl: typeof fetch = fetch): Promise<SessionForms> {
+export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, cookie: string, fetchImpl: typeof fetch = fetch, signedIn = true): Promise<SessionForms> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (cookie !== '') headers['Cookie'] = cookie;
   const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
@@ -665,13 +679,14 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
   const res = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ query: sessionFormsQuery(kind) }),
+    body: JSON.stringify({ query: sessionFormsQuery(kind, signedIn) }),
     redirect: 'manual',
     signal: AbortSignal.timeout(config.timeoutMs),
   });
   if (res.status !== 200) throw new NotMine(`session end point ${res.status}`);
   const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
-  const forms = obj(body.data?.['accountForms']);
+  // an anonymous visitor's basket needs no account: the answer has no accountForms then
+  const forms = obj(body.data?.['accountForms']) ?? (kind === 'basket' && !signedIn ? {} : null);
   if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine('no accountForms');
   const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
   const login = obj(forms['login']);
@@ -724,7 +739,42 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
       : null,
     account,
     setCookies,
+    ...(await shopForms(kind, body.data ?? {}, config, fetchImpl)),
   };
+}
+
+/** The URL aliases of the products' nodes (media links each product at its alias), from the API, read anonymously. */
+async function productAliases(config: ServiceConfig, nodeIds: (number | null)[], fetchImpl: typeof fetch): Promise<Map<number, string>> {
+  const ids = [...new Set(nodeIds.filter((n): n is number => typeof n === 'number' && n > 0))].slice(0, 50);
+  const map = new Map<number, string>();
+  if (ids.length === 0) return map;
+  const query = `{ ${ids.map((id) => `n${Math.trunc(id)}: node(id: ${Math.trunc(id)}) { urlAlias }`).join(' ')} }`;
+  const client = makeClient(config, (input, init) => fetchImpl(input, init));
+  const data = (await client.execute<Raw>(query)).data ?? {};
+  for (const id of ids) {
+    const alias = str(obj(data[`n${id}`])?.['urlAlias']);
+    if (alias !== null) map.set(id, alias);
+  }
+  return map;
+}
+
+/** The basket or the wish list of a session answer, as media's pages show them. */
+async function shopForms(kind: ModuleKind, data: Raw, config: ServiceConfig, fetchImpl: typeof fetch): Promise<Pick<SessionForms, 'basket' | 'wishlist'>> {
+  const language = getSiteConfig().language;
+  if (kind === 'basket') {
+    const basket = obj(data['commerceBasketGet']) as ApiBasket | null;
+    if (!basket || !Array.isArray(basket.lines)) throw new NotMine('session basket: no answer');
+    if (basket.lines.length === 0) return { basket: null };
+    const view = basketView(basket, config.prefix, language, await productAliases(config, basket.lines.map((l) => l.nodeId), fetchImpl));
+    if (!view) throw new NotMine('session basket: a shipping line (its link is not in the API)');
+    return { basket: view };
+  }
+  if (kind === 'wishlist') {
+    const list = obj(data['commerceWishlistGet']) as ApiWishlist | null;
+    if (!list || !Array.isArray(list.items)) throw new NotMine('session wish list: no answer');
+    return { wishlist: wishlistView(list, config.prefix, 'USD', language, await productAliases(config, list.items.map((i) => i.nodeId), fetchImpl)) };
+  }
+  return {};
 }
 
 function profileLinks(l: Raw): ProfileData['links'] {
