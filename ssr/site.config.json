@@ -101,7 +101,10 @@
     "content/view/sitemap",
     "user/forgotpassword",
     "shop/cart",
-    "content/search"
+    "content/search",
+    "user/login",
+    "user/register",
+    "user/edit"
   ],
   "basketViewName": "cart"
 }
