@@ -103,7 +103,8 @@
   ],
   "enabledModules": [
     "content/view/sitemap",
-    "user/forgotpassword"
+    "user/forgotpassword",
+    "shop/cart"
   ],
   "basketViewName": "cart"
 }
