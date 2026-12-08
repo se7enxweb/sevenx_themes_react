@@ -9,6 +9,8 @@ export interface ServiceConfig {
   prefix: string;
   logFile: string | null;
   timeoutMs: number;
+  /** A public read key (exp:graphql:keys --create --public): the front end's own rate limit instead of the per-IP one. */
+  apiKey: string | null;
 }
 
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -31,7 +33,7 @@ export function readConfig(env: Record<string, string | undefined>): ServiceConf
   if (!/^[A-Za-z0-9_]+$/.test(siteaccess)) throw new Error('EXP_SSR_SITEACCESS must be a siteaccess name');
   const prefix = normalizePrefix(env['EXP_SSR_PATH_PREFIX'] ?? '');
   const timeoutMs = Number(env['EXP_SSR_API_TIMEOUT_MS'] ?? 4000);
-  return { host, port, siteUrl, apiUrl, siteaccess, prefix, logFile: env['EXP_SSR_LOG'] || null, timeoutMs: timeoutMs > 0 ? timeoutMs : 4000 };
+  return { host, port, siteUrl, apiUrl, siteaccess, prefix, logFile: env['EXP_SSR_LOG'] || null, timeoutMs: timeoutMs > 0 ? timeoutMs : 4000, apiKey: env['EXP_SSR_API_KEY'] || null };
 }
 
 /** `react`, `/react/` and `/react` all become `/react`; empty stays empty. */

@@ -1,6 +1,6 @@
 /** Loads the data of a page from the Exponential API contract (GraphQL through @exponentialcms/client). */
 
-import { createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
+import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
 import { aliasHref, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
@@ -52,7 +52,7 @@ function pageQuery(menuIds: number[]): string {
 
 /** The API client; `fetch` puts the cache of API answers (apicache.ts) in front of the API. */
 export function makeClient(config: ServiceConfig, fetch?: FetchLike): ExponentialClient {
-  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(fetch ? { fetch } : {}) });
+  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), ...(fetch ? { fetch } : {}) });
 }
 
 function str(v: unknown): string | null {

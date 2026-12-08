@@ -10,6 +10,8 @@ test('readConfig: loopback only, origin required', () => {
   assert.equal(c.siteUrl, 'https://www.example.com');
   assert.equal(c.prefix, '/react');
   assert.equal(c.siteaccess, 'react');
+  assert.equal(c.apiKey, null);
+  assert.equal(readConfig({ EXP_SSR_SITE_URL: 'https://x.test', EXP_SSR_API_KEY: 'expk_test' }).apiKey, 'expk_test');
   assert.throws(() => readConfig({ EXP_SSR_SITE_URL: 'https://x.test', EXP_SSR_LISTEN: '0.0.0.0:7390' }), /loopback/);
   assert.throws(() => readConfig({ EXP_SSR_SITE_URL: 'https://x.test/path' }), /origin/);
   assert.throws(() => readConfig({ EXP_SSR_SITE_URL: 'https://x.test', EXP_SSR_SITEACCESS: 'a;b' }), /siteaccess/);
