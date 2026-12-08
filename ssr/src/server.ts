@@ -21,7 +21,7 @@ import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect } from './data.js';
 import { Document } from './Document.js';
 import { hasSession, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, readConfig, redirectBody, SESSION_KINDS, type ModuleRoute } from './lib.js';
-import { themeAssets } from './theme.js';
+import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
 import { makeWebhookHandler } from './webhook.js';
 
@@ -168,6 +168,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     res.end(req.method === 'HEAD' ? undefined : entry.html);
     line({ rid, path: url.pathname, status: 200, ms: Math.round(performance.now() - t0), cache: entry.state ?? 'MISS' });
   } catch (e) {
+    // media's head can't be read: PHP answers at once (not kept, so the next request tries again)
+    if (e instanceof ThemeUnavailable) return pass(res, rid, `media head unavailable: ${e.message}`, url.pathname);
     stats.errors++;
     line({ rid, path: url.pathname, status: 503, error: e instanceof Error ? e.message : String(e) });
     // Any failure: the front serves media's PHP page instead.
@@ -201,10 +203,11 @@ async function produce(alias: string): Promise<Entry> {
     const enabledModules = getSiteConfig().enabledModules;
     const route = moduleRoute(alias, enabledModules);
     const nodeView = route ? null : nodeViewRoute(alias, enabledModules);
-    const [loaded, theme] = await Promise.all([
-      route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias),
-      themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature),
-    ]);
+    // the head is read while the page loads, but a page that is not ours goes to PHP without waiting for it
+    const themePromise = themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT);
+    themePromise.catch(() => undefined);
+    const loaded = await (route ? loadModulePage(client, config, alias, route) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias));
+    const theme = await themePromise;
     const { page, cacheTags } = loaded;
     // a node's view (sitemap, tag cloud) has the head of the node's own page: its title and canonical address
     const pageAlias = 'nodeAlias' in loaded ? loaded.nodeAlias : alias;
@@ -268,7 +271,7 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
   if (route.kind === 'wishlist' && !signedIn) return pass(res, rid, 'not signed in', path);
   const t0 = performance.now();
   try {
-    const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie, fetch, signedIn), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
+    const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie, fetch, signedIn), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT)]);
     if (route.kind === 'login' && !forms.login) return pass(res, rid, 'no sign-in form', path);
     if (route.kind === 'profile' && !forms.profile) return pass(res, rid, 'no profile', path);
     if (route.kind === 'register' && !forms.register) return pass(res, rid, 'no registration form', path);
@@ -290,6 +293,7 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
     line({ rid, path, status: 200, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
   } catch (e) {
     if (e instanceof NotMine) return pass(res, rid, e.message, path);
+    if (e instanceof ThemeUnavailable) return pass(res, rid, `media head unavailable: ${e.message}`, path);
     stats.errors++;
     line({ rid, path, status: 503, error: e instanceof Error ? e.message : String(e) });
     res.writeHead(503, { 'Content-Type': 'text/plain', 'X-Exp-SSR': 'pass', 'X-Accel-Redirect': '@exp_ssr_php', 'X-Exp-SSR-Reason': 'error', 'X-Request-Id': rid, 'Cache-Control': 'no-store' });
@@ -354,6 +358,8 @@ function render(alias: string): Promise<Entry> {
 
 /** How long a request waits for a fresh render before it is answered from an old copy (or by PHP). */
 const WAIT_MS = Number(process.env['EXP_SSR_RENDER_WAIT_MS'] ?? 3500);
+/** How long the media head may take to read (EXP_SSR_HEAD_TIMEOUT_MS, default 3000). */
+const HEAD_TIMEOUT = Number(process.env['EXP_SSR_HEAD_TIMEOUT_MS'] ?? 3000);
 
 async function cached(alias: string): Promise<Entry> {
   const entry = pageCache.get(alias);
@@ -365,7 +371,19 @@ async function cached(alias: string): Promise<Entry> {
     render(alias).catch(() => undefined);
     return { ...entry, state: 'STALE' };
   }
-  return { ...(await render(alias)), state: 'MISS' };
+  // no copy yet: wait for the render at most WAIT_MS, then PHP answers this visitor while the render goes on and is
+  // kept for the next one (no visitor waits for a slow API)
+  const p = render(alias);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<Entry>((resolve) => {
+    timer = setTimeout(() => resolve({ at: Date.now(), pass: `render takes longer than ${WAIT_MS} ms` }), WAIT_MS);
+  });
+  p.catch(() => undefined);
+  try {
+    return { ...(await Promise.race([p, late])), state: 'MISS' };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

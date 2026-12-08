@@ -12,7 +12,13 @@ export interface ThemeAssets {
 }
 
 let cached: { at: number; assets: ThemeAssets } | null = null;
+let inflight: Promise<ThemeAssets> | null = null;
 const TTL_MS = 5 * 60 * 1000;
+/** How long one fetch of media's head may take by default (EXP_SSR_HEAD_TIMEOUT_MS): a visitor's page waits for it, so it is short. */
+export const HEAD_TIMEOUT_MS = 3000;
+
+/** media's head could not be read and no earlier copy is kept: the page goes to PHP at once. */
+export class ThemeUnavailable extends Error {}
 
 /** The stylesheet links and the first head script (the color mode guard that runs before paint) of a media page. */
 export function extractThemeAssets(html: string, origin: string): ThemeAssets {
@@ -30,17 +36,39 @@ export function extractThemeAssets(html: string, origin: string): ThemeAssets {
   return { stylesheets, headScripts };
 }
 
-export async function themeAssets(siteUrl: string, prefix: string, siteaccessHost: string | null, fetchImpl: typeof fetch = fetch, sign?: (url: string, method: string) => string | null): Promise<ThemeAssets> {
+export async function themeAssets(siteUrl: string, prefix: string, siteaccessHost: string | null, fetchImpl: typeof fetch = fetch, sign?: (url: string, method: string) => string | null, timeoutMs: number = HEAD_TIMEOUT_MS): Promise<ThemeAssets> {
   if (cached && Date.now() - cached.at < TTL_MS) return cached.assets;
+  // one fetch at a time: every page that needs the head while it is read waits for the same answer
+  if (!inflight) {
+    inflight = fetchThemeAssets(siteUrl, prefix, siteaccessHost, fetchImpl, sign, timeoutMs)
+      .then((assets) => { cached = { at: Date.now(), assets }; return assets; })
+      .finally(() => { inflight = null; });
+  }
+  try {
+    return await inflight;
+  } catch (e) {
+    // the last good head is still media's head: keep using it until a fetch succeeds again
+    if (cached) return cached.assets;
+    throw new ThemeUnavailable(e instanceof Error ? e.message : String(e));
+  }
+}
+
+async function fetchThemeAssets(siteUrl: string, prefix: string, siteaccessHost: string | null, fetchImpl: typeof fetch, sign: ((url: string, method: string) => string | null) | undefined, timeoutMs: number): Promise<ThemeAssets> {
   const headers: Record<string, string> = { 'X-Exp-SSR': 'off', 'User-Agent': 'exp-react-ssr' };
   if (siteaccessHost) headers['Host'] = siteaccessHost;
   // the service's own request: signed (server.ts hands in the signer; this module also runs in the browser bundle,
   // so it imports nothing of Node), so the request shield's checks for visitors leave it alone
   const sig = sign ? sign(`${siteUrl}${prefix}/`, 'GET') : null;
   if (sig) headers['X-Exp-Self'] = sig;
-  const res = await fetchImpl(`${siteUrl}${prefix}/`, { headers, signal: AbortSignal.timeout(8000) });
+  const res = await fetchImpl(`${siteUrl}${prefix}/`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`media page head answered ${res.status}`);
   const assets = extractThemeAssets(await res.text(), siteUrl);
   if (assets.stylesheets.length === 0) throw new Error('media page head has no stylesheet');
-  cached = { at: Date.now(), assets };
   return assets;
+}
+
+/** For tests: forget the kept head. */
+export function resetThemeCache(): void {
+  cached = null;
+  inflight = null;
 }

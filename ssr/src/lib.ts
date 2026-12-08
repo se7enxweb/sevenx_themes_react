@@ -190,7 +190,7 @@ export function layoutTypeClass(type: string): string {
 }
 
 /** Escapes text for a `<script type="application/json">` body (no `</script>`, no HTML comment openers). */
-export { extractThemeAssets } from './theme.js';
+export { extractThemeAssets, themeAssets, resetThemeCache, ThemeUnavailable } from './theme.js';
 
 export function jsonForScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');

@@ -222,6 +222,8 @@ jobs:
           # the installation tells siteaccesses apart by URL: the public siteaccess site is /site
           EXP_SSR_PATH_PREFIX: /site
           EXP_SSR_API_TIMEOUT_MS: '60000'
+          EXP_SSR_RENDER_WAIT_MS: '60000'
+          EXP_SSR_HEAD_TIMEOUT_MS: '60000'
           EXP_SSR_VALKEY_URL: redis://127.0.0.1:6379/0
           EXP_SSR_LOG: ${{ github.workspace }}/site/var/log/ssr.log
         run: |
