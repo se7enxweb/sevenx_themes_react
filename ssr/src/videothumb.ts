@@ -8,10 +8,19 @@ import { videoPreview } from './lib.js';
 import type { BlockData } from './types.js';
 import { ownRequestSignature } from './selfsign.js';
 
-const SIZE = 'mqdefault';
+/** mqdefault for the item views, hqdefault for the full view's player (content/parts/youtube_player.tpl). */
+export type ThumbSize = 'mqdefault' | 'hqdefault';
 export const VIDEO_PLACEHOLDER = '/extension/sevenx_themes_media/design/media/images/video-placeholder.svg';
-export const youtubeThumbPath = (id: string): string => `/var/site/storage/images/_video-thumbnails/youtube-${id}-${SIZE}.jpg`;
-const shippedThumbPath = (id: string): string => `/extension/sevenx_themes_media/design/media/images/video-thumbnails/youtube-${id}-${SIZE}.jpg`;
+export const youtubeThumbPath = (id: string, size: ThumbSize = 'mqdefault'): string => `/var/site/storage/images/_video-thumbnails/youtube-${id}-${size}.jpg`;
+const shippedThumbPath = (id: string, size: ThumbSize): string => `/extension/sevenx_themes_media/design/media/images/video-thumbnails/youtube-${id}-${size}.jpg`;
+
+/** sevenxThemesMediaYouTube::id(): the 11-character id of a stored identifier or a YouTube address, else ''. */
+export function youtubeId(value: string): string {
+  const v = value.trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+  const m = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtube-nocookie\.com\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$/.exec(v);
+  return m?.[1] ?? '';
+}
 
 const known = new Map<string, { path: string; until: number }>();
 const NOT_FOUND_FOR = 10 * 60 * 1000;
@@ -27,16 +36,17 @@ async function exists(siteUrl: string, path: string): Promise<boolean> {
   }
 }
 
-export async function videoThumb(id: string, siteUrl: string, now = Date.now()): Promise<string> {
-  const k = known.get(id);
+export async function videoThumb(id: string, siteUrl: string, now = Date.now(), size: ThumbSize = 'mqdefault'): Promise<string> {
+  const key = `${id}-${size}`;
+  const k = known.get(key);
   if (k && k.until > now) return k.path;
-  for (const path of [youtubeThumbPath(id), shippedThumbPath(id)]) {
+  for (const path of [youtubeThumbPath(id, size), shippedThumbPath(id, size)]) {
     if (await exists(siteUrl, path)) {
-      known.set(id, { path, until: Infinity });
+      known.set(key, { path, until: Infinity });
       return path;
     }
   }
-  known.set(id, { path: VIDEO_PLACEHOLDER, until: now + NOT_FOUND_FOR });
+  known.set(key, { path: VIDEO_PLACEHOLDER, until: now + NOT_FOUND_FOR });
   return VIDEO_PLACEHOLDER;
 }
 

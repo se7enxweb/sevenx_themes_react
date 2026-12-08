@@ -61,6 +61,7 @@
     "video": "its manual collection shows all items until the kernel keeps the stored limit (PR 473)"
   },
   "enabledTypes": [
+    "ng_video",
     "ng_frontpage",
     "ng_article",
     "ng_blog_post",
