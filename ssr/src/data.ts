@@ -1,9 +1,9 @@
 /** Loads the data of a page from the Exponential API contract (GraphQL through @exponentialcms/client). */
 
-import { createClient, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
+import { createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ServiceConfig } from './lib.js';
+import { aliasHref, blockTotals, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, withBlockTotals, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
@@ -119,7 +119,7 @@ export function toItem(raw: Raw, config: ServiceConfig): Item {
   };
 }
 
-function toBlock(block: LayoutBlock, config: ServiceConfig): BlockData {
+function toBlock(block: LayoutBlock, config: ServiceConfig, totals: Map<number, number>): BlockData {
   const parameters: Record<string, string> = {};
   for (const [k, v] of Object.entries(block.parameters)) parameters[k] = v ?? '';
   return {
@@ -128,13 +128,41 @@ function toBlock(block: LayoutBlock, config: ServiceConfig): BlockData {
     viewType: block.viewType ?? '',
     itemViewType: block.itemViewType ?? '',
     placeholder: block.placeholder,
+    collectionType: block.collectionType,
+    total: totals.get(block.id) ?? null,
     parameters,
     items: block.items.map((it) => toItem(it as unknown as Raw, config)),
-    children: block.children.map((c) => toBlock(c, config)),
+    children: block.children.map((c) => toBlock(c, config, totals)),
   };
 }
 
 export class NotMine extends Error {}
+
+/** Whether the API answers LayoutBlock.totalCount: unknown until a layout query tried it, then remembered. */
+let apiHasTotals: boolean | null = null;
+
+/**
+ * The client for fetchLayout, asking the layout query for each block's totalCount (paging) and keeping the totals by
+ * block id; an API without the field is asked once, then the layout query goes as it is.
+ */
+function totalsClient(client: ExponentialClient, totals: Map<number, number>): Pick<ExponentialClient, 'execute'> {
+  return {
+    execute: (async (query: string, variables?: Record<string, unknown>, options?: Record<string, unknown>) => {
+      const asked = options?.['operationName'] === 'ExponentialLayout' && apiHasTotals !== false ? withBlockTotals(query) : query;
+      if (asked === query) return client.execute(query, variables, options);
+      try {
+        const result = await client.execute(asked, variables, options);
+        apiHasTotals = true;
+        blockTotals(result.data, totals);
+        return result;
+      } catch (e) {
+        if (!(e instanceof ExponentialGraphQLError) || !e.message.includes('totalCount')) throw e;
+        apiHasTotals = false;
+        return client.execute(query, variables, options);
+      }
+    }) as ExponentialClient['execute'],
+  };
+}
 
 /** Classes whose page is their layout alone (no full view of their own in the layout). */
 // ng_landing_page joins with the landing-page work (dynamic collections that follow the page need a kernel fix first)
@@ -222,7 +250,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
   // Both queries start together; a page react_media does not render is declined as soon as the node is known,
   // without waiting for its layout (the PHP page then answers with no extra delay).
-  const layoutPromise = fetchLayout(client, { urlAlias: alias }, { items: ITEM_SELECTION, depth: 3 });
+  const totals = new Map<number, number>();
+  const layoutPromise = fetchLayout(totalsClient(client, totals), { urlAlias: alias }, { items: ITEM_SELECTION, depth: 3 });
   layoutPromise.catch(() => undefined);
   const base = await client.execute<Raw>(pageQuery([...new Set(menuIds)]), { alias, siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
   const data = base.data ?? {};
@@ -237,6 +266,9 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
   const full = toFull(node, config, alias);
+  const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config, totals)) }));
+  const declined = layoutDeclineReason(zones, full !== null);
+  if (declined) throw new NotMine(declined);
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const menuNodes = new Map<number, Raw>();
@@ -264,7 +296,6 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     return [{ id: num(obj(n['location'])?.['id']) ?? 0, name: str(n['name']) ?? '', href: url.startsWith('http') ? url : siteHref(config.prefix, url), active: false }];
   });
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
-  const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config)) }));
   await resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl);
   return {
     page: {

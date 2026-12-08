@@ -181,3 +181,68 @@ export function jsonForScript(value: unknown): string {
 export function phpUrlencode(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, '+');
 }
+
+/** The parts of a layout's blocks that decide whether react_media can render the page as media does. */
+export interface DeclineBlock {
+  definition: string;
+  collectionType: 'manual' | 'dynamic' | null;
+  /** All items of the collection (LayoutBlock.totalCount); null when the API does not say. */
+  total: number | null;
+  parameters: Record<string, string>;
+  items: readonly unknown[];
+  children: readonly DeclineBlock[];
+}
+
+/**
+ * Why a page's layout is left to the PHP design, or null when react_media renders it as media does:
+ * - a full_view block on a page whose class has no full view here (a design override of its own, like a tour page);
+ * - a dynamic collection with no items: an API without the page context (before Exponential's LayoutBlock.totalCount)
+ *   runs a collection that follows the page's location (use current location, exclude current location, content by
+ *   topic) without knowing the page, and answers none, while media renders the page's own items. An empty list
+ *   rendered by PHP costs a little time; a wrong one costs the page.
+ * - a paged dynamic collection without its total: media writes its pages and the "Load more" link from the total.
+ */
+export function layoutDeclineReason(zones: readonly { blocks: readonly DeclineBlock[] }[], hasFullView: boolean): string | null {
+  const walk = (blocks: readonly DeclineBlock[]): string | null => {
+    for (const b of blocks) {
+      if (b.definition === 'full_view' && !hasFullView) return 'full view not ported';
+      if (b.collectionType === 'dynamic' && b.total === null && b.items.length === 0) return 'empty dynamic collection';
+      if (b.collectionType === 'dynamic' && b.total === null && truthy(param(b.parameters, 'paged_collections:enabled'))) return 'paged collection without total';
+      const inner = walk(b.children);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  for (const z of zones) {
+    const r = walk(z.blocks);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** The layout query of @exponentialcms/layouts with each block's totalCount (Exponential with LayoutBlock.totalCount). */
+export function withBlockTotals(query: string): string {
+  return query.replace(/\bcollectionType\b(?! totalCount)/g, 'collectionType totalCount');
+}
+
+/** Every block's totalCount in a raw layout answer (zones, blocks, children at any depth), by block id. */
+export function blockTotals(data: unknown, into: Map<number, number> = new Map()): Map<number, number> {
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+      return;
+    }
+    if (v === null || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    if (typeof o['id'] === 'number' && typeof o['totalCount'] === 'number') into.set(o['id'], o['totalCount']);
+    for (const k of ['layout', 'zones', 'blocks', 'children']) if (k in o) walk(o[k]);
+  };
+  walk(data);
+  return into;
+}
+
+/** list.tpl: the pages of a paged collection, its total over the items of the first page (1 without a total). */
+export function totalPages(total: number | null, pageSize: number): number {
+  if (total === null || pageSize <= 0 || total <= pageSize) return 1;
+  return Math.ceil(total / pageSize);
+}
