@@ -4,6 +4,7 @@
  * ships for the demo videos, else the placeholder. The SSR cannot read the cluster's shared store, so it asks
  * the site itself (HEAD) and remembers the answer: found for good, not found for ten minutes.
  */
+import { videoPreview } from './lib.js';
 import type { BlockData } from './types.js';
 
 const SIZE = 'mqdefault';
@@ -43,7 +44,7 @@ export async function resolveVideoThumbs(blocks: BlockData[], siteUrl: string): 
     for (const b of bs) {
       for (const it of b.items) {
         const v = it.video;
-        if (v && v.type === 'youtube') jobs.push(videoThumb(v.identifier, siteUrl).then((t) => { v.thumb = t; }));
+        if (v && videoPreview(v) === 'youtube') jobs.push(videoThumb(v.identifier, siteUrl).then((t) => { v.thumb = t; }));
       }
       walk(b.children);
     }
