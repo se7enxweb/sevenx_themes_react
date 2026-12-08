@@ -1,6 +1,6 @@
 /** design/media/templates/explayouts: layout.tpl, zone.tpl, block/block.tpl and the block templates the front page uses. */
 
-import { useEffect, useState, type ReactElement } from 'react';
+import { Fragment, useEffect, useState, type ReactElement } from 'react';
 import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
 import { Tour } from '../content/tour.js';
 import { ItemView } from '../content/views.js';
@@ -23,26 +23,32 @@ function Breadcrumb({ page }: { page: PageData }): ReactElement | null {
   return (
     <>
       <nav className="breadcrumb-wrapper" aria-label="Breadcrumbs">
+        {/* media's template leaves whitespace between the items and inside the first: it shows between them */}
         <ol>
-          {page.breadcrumb.map((c, i) =>
-            i === 0 ? (
-              <li key={i} className="breadcrumb-item">
-                <a href={c.href}>
-                  <i className="icon-home" aria-hidden="true"></i> <span>{c.name}</span>
-                </a>
-              </li>
-            ) : i === last ? (
-              <li key={i} className="breadcrumb-item breadcrumb-item--no-link">
-                <span aria-current="location">{c.name}</span>
-              </li>
-            ) : (
-              <li key={i} className="breadcrumb-item breadcrumb-item--link">
-                <a href={c.href}>
-                  <span>{c.name}</span>
-                </a>
-              </li>
-            ),
-          )}
+          {' '}
+          {page.breadcrumb.map((c, i) => (
+            <Fragment key={i}>
+              {i === 0 ? (
+                <li className="breadcrumb-item">
+                  {' '}
+                  <a href={c.href}>
+                    {' '}
+                    <i className="icon-home" aria-hidden="true"></i> <span>{c.name}</span>{' '}
+                  </a>{' '}
+                </li>
+              ) : i === last ? (
+                <li className="breadcrumb-item breadcrumb-item--no-link">
+                  <span aria-current="location">{c.name}</span>
+                </li>
+              ) : (
+                <li className="breadcrumb-item breadcrumb-item--link">
+                  <a href={c.href}>
+                    <span>{c.name}</span>
+                  </a>
+                </li>
+              )}{' '}
+            </Fragment>
+          ))}
         </ol>
       </nav>
     </>
