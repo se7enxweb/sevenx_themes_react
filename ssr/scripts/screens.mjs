@@ -43,7 +43,8 @@ async function shoot(which, w, h, scale, scheme, file) {
   await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } window.scrollTo(0, 0); });
   await page.waitForLoadState('networkidle');
   // every image decoded, and the kernel's debug output (an installation setting, not the design) left out
-  await page.evaluate(async () => { await Promise.all(Array.from(document.images).map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })))); });
+  // a lazy image the browser never starts (scrolled past too fast) must not stop the run: at most ten seconds
+  await page.evaluate(async () => { await Promise.race([Promise.all(Array.from(document.images).map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })))), new Promise((r) => setTimeout(r, 10000))]); });
   await page.addStyleTag({ content: '#debug, #debug-end, .exp-debug { display: none !important; }' });
   await page.waitForTimeout(800);
   await page.screenshot({ path: file, fullPage: true, animations: 'disabled' });
