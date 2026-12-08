@@ -166,8 +166,9 @@ const CHILD_SELECTION = [
   `... on ng_blog_post { authors { name urlAlias } publish_date teaser_image { ${LEAN_IMAGE} } }`,
   `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } image { ${LEAN_IMAGE} } }`,
 ].join(' ');
+// media's full_ng_category.tpl lists them newest first (sort_by published, descending), whatever the category's own sorting
 const CHILDREN_QUERY = `query ReactMediaChildren($alias: String!) { node(urlAlias: $alias) {
-  children(limit: ${CATEGORY_PAGE_SIZE}) { totalCount edges { node { id ${CHILD_SELECTION} } } } } }`;
+  children(limit: ${CATEGORY_PAGE_SIZE}, sortField: PUBLISHED, sortOrder: DESC) { totalCount edges { node { id ${CHILD_SELECTION} } } } } }`;
 
 function categoryChildren(node: Raw, config: ServiceConfig): Pick<FullData, 'children' | 'childrenTotal' | 'pageSize' | 'childView' | 'columns'> {
   const conn = node['show_children'] === true ? obj(node['children']) : null;
