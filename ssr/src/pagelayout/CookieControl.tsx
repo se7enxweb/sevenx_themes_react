@@ -27,9 +27,25 @@ export function CookieControl({ policyHref }: { policyHref: string }): ReactElem
   // Hidden on the server and without JavaScript, as media's banner is: nothing is stored without a script.
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
+  // is-open is what slides the banner in (exp-cookie-consent.css); media's script adds it a frame after unhiding
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     if (storedChoice() === null || window.location.hash === '#cookie-settings') setOpen(true);
   }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle('exp-cc-open', open);
+    if (!open) {
+      setShown(false);
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => setShown(true));
+    try {
+      document.getElementById('exp-cc')?.focus({ preventScroll: true });
+    } catch {
+      /* older browsers */
+    }
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
   const choose = (categories: string[]) => {
     write(categories);
     setOpen(false);
@@ -37,7 +53,7 @@ export function CookieControl({ policyHref }: { policyHref: string }): ReactElem
   return (
     <>
       <script type="application/json" id="exp-cc-config" dangerouslySetInnerHTML={{ __html: '{"version":"1"}' }} />
-      <section id="exp-cc" className="exp-cc" role="dialog" aria-modal="false" tabIndex={-1} aria-labelledby="exp-cc-title" aria-describedby="exp-cc-text" hidden={!open}>
+      <section id="exp-cc" className={['exp-cc', open && storedChoice() !== null ? 'has-choice' : '', shown ? 'is-open' : ''].filter(Boolean).join(' ')} role="dialog" aria-modal="false" tabIndex={-1} aria-labelledby="exp-cc-title" aria-describedby="exp-cc-text" hidden={!open}>
         <div className="exp-cc-inner">
           <div className="exp-cc-head">
             <h2 id="exp-cc-title" className="exp-cc-title">Cookies on this website</h2>

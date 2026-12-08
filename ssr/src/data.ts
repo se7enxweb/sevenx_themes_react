@@ -5,6 +5,7 @@ import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
 import { aliasHref, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
+import { resolveVideoThumbs } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
@@ -20,6 +21,8 @@ export const ITEM_SELECTION = [
   `... on ng_news { publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } full_intro { html } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   '... on ng_video { video_type video_identifier }',
+  // line/ng_gallery.tpl: the intro, and the first image child's i320 as the picture
+  '... on ng_gallery { teaser_intro { html } location { children(classes: ["image"], limit: 1) { edges { node { ... on image { image { u320: url(alias: "i320") } } } } } } }',
   `... on ng_banner { link { url } image { ${IMAGE_FIELDS} } }`,
   '... on ng_htmlbox { html_code }',
 ].join(' ');
@@ -74,6 +77,14 @@ function image(raw: unknown, origin: string, alias: '480' | '160' | '320', alt: 
   };
 }
 
+/** line/ng_gallery.tpl: the first image child's i320, written with an empty alt and no sizes. */
+function galleryImage(raw: Raw, origin: string): ImageData | null {
+  const edges = obj(obj(raw['location'])?.['children'])?.['edges'];
+  const first = Array.isArray(edges) ? obj(obj(obj(edges[0])?.['node'])?.['image']) : null;
+  const src = first ? str(first['u320']) : null;
+  return src ? { src: stripOrigin(src, origin), alt: '', width: null, height: null, srcset: '' } : null;
+}
+
 export function toItem(raw: Raw, config: ServiceConfig): Item {
   const origin = config.siteUrl;
   const name = str(raw['name']) ?? '';
@@ -94,7 +105,7 @@ export function toItem(raw: Raw, config: ServiceConfig): Item {
     // content/parts/item_image.tpl: the teaser image when there is one, else the image
     image: image(raw['teaser_image'], origin, '480', name) ?? image(raw['image'], origin, '480', name),
     imageMini: image(raw['teaser_image'], origin, '160', name) ?? image(raw['image'], origin, '160', name),
-    imageLine: image(raw['teaser_image'], origin, '320', name) ?? image(raw['image'], origin, '320', name),
+    imageLine: image(raw['teaser_image'], origin, '320', name) ?? image(raw['image'], origin, '320', name) ?? galleryImage(raw, origin),
     preparationTime: num(raw['preparation_time']),
     servingCalories: num(raw['serving_calories']),
     introHtml: intro ? html(intro['html'], config) : null,
@@ -246,6 +257,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   });
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config)) }));
+  await resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl);
   return {
     page: {
       prefix: config.prefix,

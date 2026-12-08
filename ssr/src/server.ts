@@ -217,6 +217,10 @@ function render(alias: string): Promise<Entry> {
       if (pageCache.size > MAX_ENTRIES) pageCache.delete(pageCache.keys().next().value as string);
       persist(alias, entry);
       return entry;
+    }).catch((e: unknown) => {
+      // a failed render would otherwise only show as a slow answer; say why
+      log.write(`${JSON.stringify({ time: new Date().toISOString(), event: 'render-failed', path: alias, error: e instanceof Error ? e.message.slice(0, 500) : String(e) })}\n`);
+      throw e;
     }).finally(() => inflight.delete(alias));
     inflight.set(alias, p);
   }

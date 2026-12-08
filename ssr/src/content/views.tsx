@@ -6,6 +6,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { classSlug } from '../lib.js';
 import type { ImageData, Item } from '../types.js';
+import { youtubeThumbPath } from '../videothumb.js';
 
 const SIZES = '(max-width: 767px) 100vw, (max-width: 1199px) 50vw, 28vw';
 
@@ -120,7 +121,7 @@ function VideoThumb({ item }: { item: Item }): ReactElement | null {
   return (
     <figure className="image">
       <a href={item.href} className="ratio ratio-16x9" title={`Read more about ${item.name}`}>
-        <img src={`/var/site/storage/images/_video-thumbnails/youtube-${item.video.identifier}-mqdefault.jpg`} alt="" className="youtube-thumb" />
+        <img src={item.video.thumb ?? youtubeThumbPath(item.video.identifier)} alt="" className="youtube-thumb" />
       </a>
     </figure>
   );
@@ -189,18 +190,14 @@ function ListItem({ item, view }: { item: Item; view: string }): ReactElement {
   );
 }
 
-/** The line view shortens the name as media's `|shorten(50)` does. */
-function shorten(text: string, length = 50): string {
-  return text.length > length ? `${text.slice(0, length - 3).trimEnd()} ...` : text;
-}
-
 function Line({ item, view }: { item: Item; view: string }): ReactElement {
   const icon = ICON[item.classIdentifier];
-  const name = shorten(item.name);
+  // title() writes the content's name as stored (the class name pattern already limits it), never shortened again
+  const name = item.name;
   return (
     <Article item={item} view={view} level="vl4">
       {icon && <i className={`${icon} article-icon`} aria-hidden="true"></i>}
-      <ItemImage item={{ ...item, name }} image={item.imageLine} />
+      <ItemImage item={item} image={item.imageLine} />
       <div className="article-content">
         <header className="article-header">
           <h3 className="title">

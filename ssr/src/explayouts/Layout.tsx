@@ -152,6 +152,16 @@ function sushiPerView(width: number): number {
   return width >= 1199 ? 3 : width >= 767 ? 2.2 : 1.2;
 }
 
+/** The classes Swiper gives a slide: media's stylesheet dims every slide that is not marked visible. */
+export function sushiSlideClass(i: number, index: number, perView: number): string {
+  const cls = ['swiper-slide'];
+  if (i >= index && i < index + Math.floor(perView)) cls.push('swiper-slide-visible', 'swiper-slide-fully-visible');
+  if (i === index) cls.push('swiper-slide-active');
+  if (i === index + 1) cls.push('swiper-slide-next');
+  if (i === index - 1) cls.push('swiper-slide-prev');
+  return cls.join(' ');
+}
+
 function SushiBar({ block }: { block: BlockData }): ReactElement | null {
   // The server renders the desktop layout (3 per view); the browser corrects it to its width once hydrated.
   const [perView, setPerView] = useState(3);
@@ -175,10 +185,10 @@ function SushiBar({ block }: { block: BlockData }): ReactElement | null {
   const width = `calc((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView})`;
   const offset = `calc(${-index} * ((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView} + ${SUSHI_GAP}px))`;
   return (
-    <div className="sushi-swiper swiper swiper-initialized swiper-horizontal" {...data}>
+    <div className="sushi-swiper swiper swiper-initialized swiper-horizontal swiper-watch-progress swiper-backface-hidden" {...data}>
       <div className="swiper-wrapper" style={{ transform: `translateX(${offset})`, transitionDuration: '300ms' }}>
-        {block.items.map((item) => (
-          <div className="swiper-slide" key={item.locationId} style={{ width, marginRight: `${SUSHI_GAP}px` }}>
+        {block.items.map((item, i) => (
+          <div className={sushiSlideClass(i, index, perView)} key={item.locationId} role="group" aria-label={`${i + 1} / ${block.items.length}`} style={{ width, marginRight: `${SUSHI_GAP}px` }}>
             <ItemView item={item} view={view} />
           </div>
         ))}

@@ -32,7 +32,8 @@ export interface Item {
   introHtml: string | null;
   htmlCode: string | null;
   link: string | null;
-  video: { type: string; identifier: string } | null;
+  /** thumb: the preview image media's video_thumbnail() would write (stored copy, shipped copy, else the placeholder). */
+  video: { type: string; identifier: string; thumb?: string } | null;
 }
 
 export interface BlockData {
