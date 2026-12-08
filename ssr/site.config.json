@@ -58,7 +58,7 @@
   "privacyPolicyNodeId": 90,
   "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React",
   "holdAliases": {
-    "video": "its manual collection shows all items until the kernel keeps the stored limit (PR 473)"
+    "video": "its manual collection still shows more items than media after PR 473"
   },
   "enabledTypes": [
     "ng_frontpage",

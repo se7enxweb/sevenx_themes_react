@@ -615,6 +615,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       layoutType: layout.layout.type ?? '',
       // layout.tpl: description first (a gallery's, from the body: the API numbers header anchors on in a second copy)
       descriptionHtml: node['classIdentifier'] === 'ng_gallery' && obj(node['body']) ? html(obj(node['body'])?.['html'], config) : extras.intro,
+      metaIntroHtml: extras.intro,
       breadcrumb,
       full,
       zones,

@@ -109,6 +109,8 @@ export interface PageData {
   layoutType: string;
   /** layout.tpl's hidden page description: the first of description, teaser_intro and intro that has content. */
   descriptionHtml: string | null;
+  /** pagelayout/head/meta.tpl: the meta description's source, the first of teaser_intro, intro, description. */
+  metaIntroHtml?: string | null;
   /** Site root first, the page last (no link). Empty on the site root. */
   breadcrumb: Person[];
   full: FullData | null;

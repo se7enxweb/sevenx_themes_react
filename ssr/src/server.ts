@@ -206,7 +206,7 @@ async function produce(alias: string): Promise<Entry> {
     const pageAlias = 'nodeAlias' in loaded ? loaded.nodeAlias : alias;
     const doc: DocumentData = {
       title: pageAlias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
-      description: metaDescription(page.descriptionHtml, getSiteConfig().siteDescription || 'An Exponential multisite installation'),
+      description: metaDescription(page.metaIntroHtml ?? null, getSiteConfig().siteDescription || 'An Exponential multisite installation'),
       siteDescription: getSiteConfig().siteDescription || 'An Exponential multisite installation',
       // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix (a module's page:
       // the site's front page, as media's pagelayout writes it)
