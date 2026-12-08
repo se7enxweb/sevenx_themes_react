@@ -215,16 +215,16 @@ const inflight = new Map<string, Promise<Entry>>();
 
 async function produce(alias: string, viewPath = ''): Promise<Entry> {
   try {
-    return await renderPage(alias, null);
+    return await renderPage(alias, null, viewPath);
   } catch (e) {
     // an address media answers with one of its error pages: the same page, with its status
-    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error });
+    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error }, viewPath);
     throw e;
   }
 }
 
 /** The page of the address; `error`: media's error page for it instead (ErrorPage), with its status. */
-async function renderPage(alias: string, error: ModuleRoute | null): Promise<Entry> {
+async function renderPage(alias: string, error: ModuleRoute | null, viewPath = ''): Promise<Entry> {
   try {
     const enabledModules = getSiteConfig().enabledModules;
     const route = error ?? moduleRoute(alias, enabledModules);
