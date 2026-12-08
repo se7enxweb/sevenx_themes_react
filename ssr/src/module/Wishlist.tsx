@@ -60,8 +60,8 @@ export function Wishlist({ page }: { page: PageData }): ReactElement {
                   </table>
                 </div>
                 <div className="buttonblock acc-actions">
-                  <input className="btn btn-primary" type="submit" name="StoreChangesButton" value="Store" />
-                  <input className="btn btn-secondary" type="submit" name="RemoveProductItemButton" value="Remove items" />
+                  <input className="btn btn-primary" type="submit" name="StoreChangesButton" value="Store" />{' '}
+                  <input className="btn btn-secondary" type="submit" name="RemoveProductItemButton" value="Remove items" />{' '}
                   <a className="btn btn-outline" href={basketHref}>
                     Shopping basket
                   </a>

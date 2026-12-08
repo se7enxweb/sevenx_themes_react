@@ -14,8 +14,9 @@ function Header({ view }: { view: string }): ReactElement {
       <div className="container">
         <h1 className="full-page-title">{view === 'cart' ? 'Cart' : 'Basket'}</h1>
         <ol className="checkout-steps">
-          <li className="selected active">1. Shopping basket</li>
-          <li>2. Account information</li>
+          {/* the whitespace between the steps, as media's template writes it: they are inline */}
+          <li className="selected active">1. Shopping basket</li>{' '}
+          <li>2. Account information</li>{' '}
           <li>3. Confirm order</li>
         </ol>
       </div>
@@ -82,7 +83,7 @@ function Lines({ basket, view }: { basket: BasketView; view: string }): ReactEle
         </table>
       </div>
       <div className="basket-actions buttonblock clearfix shop-actions">
-        <input className="btn btn-secondary" type="submit" name="StoreChangesButton" value="Update" />
+        <input className="btn btn-secondary" type="submit" name="StoreChangesButton" value="Update" />{' '}
         <input className="btn btn-secondary" type="submit" name="RemoveProductItemButton" value="Remove" />
       </div>
       {/* the site's translation names the summary after the basket's view, as its heading */}
@@ -104,7 +105,7 @@ function Lines({ basket, view }: { basket: BasketView; view: string }): ReactEle
         </table>
       </div>
       <div className="buttonblock clearfix">
-        <input className="btn btn-primary" type="submit" id="CheckoutButton" name="CheckoutButton" value="Checkout" />
+        <input className="btn btn-primary" type="submit" id="CheckoutButton" name="CheckoutButton" value="Checkout" />{' '}
         <input className="btn btn-secondary" type="submit" name="ContinueShoppingButton" value="Continue shopping" />
       </div>
     </>
