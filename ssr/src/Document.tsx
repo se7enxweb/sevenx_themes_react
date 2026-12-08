@@ -30,6 +30,16 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2" />
         <meta name="theme-color" content="#ffffff" />
         <meta name="description" content={doc.description} />
+        {/* media's page head: the site description for every page, the page's own address as requested */}
+        <meta property="og:site_name" content={page.siteName} />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={page.node.name} />
+        <meta property="og:description" content={doc.description} />
+        <meta property="og:url" content={`${doc.siteUrl}${page.href}`.replace(/\/+$/, '')} />
+        <meta property="og:locale" content={page.language.replace('-', '_')} />
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content={page.node.name} />
+        <meta name="twitter:description" content={doc.description} />
         <link rel="license" href={LICENSE} />
         <link rel="schema.dcterms" href="http://purl.org/dc/terms/" />
         <meta name="dcterms.license" content={LICENSE} />
@@ -49,11 +59,6 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
         {doc.stylesheets.map((href) => (
           <link key={href} rel="stylesheet" href={href} />
         ))}
-        <meta property="og:title" content={page.node.name} />
-        <meta property="og:description" content={page.node.name} />
-        <meta property="og:image" content={`${doc.siteUrl}${ICONS}/favicon-banner.jpg`} />
-        <meta property="og:type" content="website" />
-        <meta property="og:url" content={doc.canonical} />
       </head>
       <body>
         <div className="skips">
