@@ -1,6 +1,6 @@
 /** The full views media renders in a layout's full_view block (node/view/full/full_<class>.tpl). */
 
-import type { ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { phpUrlencode } from '../lib.js';
 import { ItemView } from './views.js';
 import type { FullData } from '../types.js';
@@ -10,7 +10,7 @@ function Html({ html, className }: { html: string; className?: string }): ReactE
 }
 
 /** The share buttons of a blog post (content/parts/social_share.tpl, static buttons). */
-function SocialShare({ full }: { full: FullData }): ReactElement {
+function SocialShare({ full, id }: { full: FullData; id?: string }): ReactElement {
   const u = phpUrlencode(full.shareUrl);
   const t = phpUrlencode(full.title);
   const links: [string, string, string][] = [
@@ -20,7 +20,7 @@ function SocialShare({ full }: { full: FullData }): ReactElement {
   ];
   return (
     <div className="sticky-sidebar-wrapper">
-      <div className="sticky-sidebar">
+      <div {...(id ? { id } : {})} className="sticky-sidebar">
         <div className="sticky-sidebar-inner">
           <div className="social-share-wrapper">
             <div className="social-share static-social-buttons">
@@ -71,7 +71,7 @@ function Article({ full }: { full: FullData }): ReactElement {
         </div>
       </header>
       {full.image && (
-        <div className="full-page-image">
+        <div className="full-page-image" {...(full.classIdentifier === 'ng_news' ? { itemProp: 'image' } : {})}>
           <div className="container container-wide">
             <div>
               <figure className="image-wrapper">
@@ -99,6 +99,7 @@ function Article({ full }: { full: FullData }): ReactElement {
             </div>
           )}
           {full.classIdentifier === 'ng_blog_post' && <SocialShare full={full} />}
+          {full.classIdentifier === 'ng_news' && <SocialShare full={full} id="sticky-sidebar" />}
         </div>
       </div>
     </article>
@@ -248,6 +249,98 @@ function Recipe({ full }: { full: FullData }): ReactElement {
   );
 }
 
+/** The class names Swiper gives a slide of media's gallery (one per view). */
+export function gallerySlideClass(i: number, index: number): string {
+  const cls = ['swiper-slide'];
+  if (i === index) cls.push('swiper-slide-active');
+  if (i === index + 1) cls.push('swiper-slide-next');
+  if (i === index - 1) cls.push('swiper-slide-prev');
+  return cls.join(' ');
+}
+
+/**
+ * The gallery's swiper (index-noncritical.js, SwiperBase on .related-multimedia.swiper): one slide per view, the
+ * fraction pagination, previous and next. The server writes media's plain markup; the state comes once hydrated.
+ */
+function GallerySwiper({ images }: { images: FullData['gallery'] }): ReactElement {
+  const [index, setIndex] = useState(0);
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(true), []);
+  const last = images.length - 1;
+  return (
+    <div className={live ? 'related-multimedia swiper swiper-initialized swiper-horizontal swiper-backface-hidden' : 'related-multimedia swiper'}>
+      <div className="swiper-wrapper" {...(live ? { style: { transform: `translateX(${-index * 100}%)`, transitionDuration: '300ms' } } : {})}>
+        {images.map((img, i) =>
+          live ? (
+            <div key={i} className={gallerySlideClass(i, index)} role="group" aria-label={`${i + 1} / ${images.length}`} style={{ width: '100%' }}>
+              <figure className="image-wrapper">
+                <img src={img.src} loading="lazy" alt={img.alt} />
+              </figure>
+            </div>
+          ) : (
+            <div key={i} className="swiper-slide">
+              <figure className="image-wrapper">
+                <img src={img.src} loading="lazy" alt={img.alt} />
+              </figure>
+            </div>
+          ),
+        )}
+      </div>
+      <div className="swiper-navigation">
+        {live ? (
+          <div className="swiper-pagination swiper-pagination-fraction swiper-pagination-horizontal">
+            <span className="swiper-pagination-current">{index + 1}</span> / <span className="swiper-pagination-total">{images.length}</span>
+          </div>
+        ) : (
+          <div className="swiper-pagination"></div>
+        )}
+        <div className={live && index === 0 ? 'swiper-button-prev swiper-button-disabled' : 'swiper-button-prev'} {...(live ? { tabIndex: index === 0 ? -1 : 0, role: 'button', 'aria-label': 'Previous slide' } : {})} onClick={() => setIndex(Math.max(0, index - 1))}></div>
+        <div className={live && index >= last ? 'swiper-button-next swiper-button-disabled' : 'swiper-button-next'} {...(live ? { tabIndex: index >= last ? -1 : 0, role: 'button', 'aria-label': 'Next slide' } : {})} onClick={() => setIndex(Math.min(last, index + 1))}></div>
+      </div>
+    </div>
+  );
+}
+
+/** full/ng_gallery.tpl: header (no author, no itemprop), the swiper of its images (related_multimedia), intro, description, tags. */
+function Gallery({ full }: { full: FullData }): ReactElement {
+  return (
+    <div className="view-type view-type-full ng-gallery">
+      <header className="full-page-header">
+        <div className="container">
+          {full.mainTopic && (
+            <div className="full-page-eyebrow">
+              <a className="main-topic" href={full.mainTopic.href}>
+                {full.mainTopic.name}
+              </a>
+            </div>
+          )}
+          <h1 className="full-page-title">
+            <span className="exp_string-field">{full.title}</span>
+          </h1>
+          <div className="full-page-info">
+            {full.authors.map((a, i) => (
+              <a key={i} className="author" href={a.href}>
+                {a.name}
+              </a>
+            ))}
+            {full.date && <time dateTime={full.date.iso}>{full.date.text}</time>}
+          </div>
+        </div>
+      </header>
+      {full.gallery.length > 0 && (
+        <div className="full-page-image">
+          <div className="container container-wide">
+            <GallerySwiper images={full.gallery} />
+          </div>
+        </div>
+      )}
+      <div className="container container-narrow">
+        <FullBody full={full} />
+      </div>
+    </div>
+  );
+}
+
 const COLUMN_CLASS: Record<string, string> = { '1': 'col-12', '2': 'col-sm-6', '3': 'col-md-4 col-sm-6', '4': 'col-lg-3 col-md-4 col-sm-6' };
 
 /** pagerfanta's ngsite view, page 1 (later pages are media's until view parameters are rendered here). */
@@ -335,6 +428,8 @@ function Category({ full, href }: { full: FullData; href: string }): ReactElemen
 export const FULL_VIEWS: Record<string, (props: { full: FullData; href: string }) => ReactElement> = {
   ng_article: Article,
   ng_blog_post: Article,
+  ng_news: Article,
+  ng_gallery: Gallery,
   ng_category: Category,
   ng_recipe: Recipe,
 };

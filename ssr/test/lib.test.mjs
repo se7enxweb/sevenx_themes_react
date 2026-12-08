@@ -196,3 +196,9 @@ test('topicPaths: keyword to the topic page, lowest node id first, prefix applie
   assert.equal(m.has('Health'), false);
   assert.equal(topicPaths(null, '').size, 0);
 });
+
+test('tocAnchors: header anchors without the field id, as media writes them', async () => {
+  const { tocAnchors } = await import('../dist/lib.js');
+  assert.equal(tocAnchors('<a name="eztoc794_1" id="eztoc794_1"></a><a href="#eztoc794_2_1">x</a>'), '<a name="eztoc1" id="eztoc1"></a><a href="#eztoc2_1">x</a>');
+  assert.equal(tocAnchors('<a id="other_1">'), '<a id="other_1">');
+});
