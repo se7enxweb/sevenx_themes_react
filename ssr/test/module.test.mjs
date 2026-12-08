@@ -6,9 +6,11 @@ import { hasSession, moduleRoute, parseRequestPath } from '../dist/lib.js';
 test('moduleRoute: the forgotten password form and the basket', () => {
   assert.deepEqual(moduleRoute('user/forgotpassword'), { kind: 'forgotpassword', title: 'Forgot password' });
   assert.deepEqual(moduleRoute('shop/basket'), { kind: 'basket', title: 'Cart' });
+  assert.deepEqual(moduleRoute('shop/wishlist'), { kind: 'wishlist', title: 'Wishlist', personal: true }, 'a signed-in page');
+  assert.equal(moduleRoute('user/forgotpassword').personal, undefined);
   assert.equal(moduleRoute(parseRequestPath('/react/user/forgotpassword/', '/react').alias)?.kind, 'forgotpassword');
   // a session, a challenge, ids the API does not give: PHP
-  for (const a of ['user/login', 'user/register', 'content/search', 'shop/wishlist', 'shop/basket/x', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
+  for (const a of ['user/login', 'user/register', 'content/search', 'shop/basket/x', 'shop/wishlist/x', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
     assert.equal(moduleRoute(a), null, a);
   }
 });

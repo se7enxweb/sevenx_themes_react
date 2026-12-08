@@ -3,7 +3,7 @@
 import { createClient, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, basketView, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ApiBasket, type BasketView, type ModuleRoute, type ServiceConfig } from './lib.js';
+import { aliasHref, basketView, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ApiBasket, type ApiWishlist, type BasketView, type ModuleRoute, type WishlistView, wishlistView, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
@@ -280,35 +280,58 @@ const SESSION_BASKET_QUERY = `query ReactMediaSessionBasket { commerceBasketGet 
  * (NotMine) when the end point does not give it (an older kernel, the commerce set off, no graphql/query policy) or
  * when the page needs what the API does not give.
  */
-export async function loadSessionBasket(config: ServiceConfig, cookie: string): Promise<BasketView | null> {
+/** A query of the visitor's own session (graphql/query with the visitor's cookie); any failure declines the page. */
+async function sessionQuery<T>(config: ServiceConfig, cookie: string, query: string, what: string): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), config.timeoutMs);
-  let body: { data?: { commerceBasketGet?: ApiBasket | null } | null; errors?: { message?: string }[] };
+  let body: { data?: T | null; errors?: { message?: string }[] };
   try {
     const res = await fetch(`${config.siteUrl}${config.prefix}/graphql/query`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: cookie, Origin: config.siteUrl, 'X-Exp-SSR': 'off' },
-      body: JSON.stringify({ query: SESSION_BASKET_QUERY }),
+      body: JSON.stringify({ query }),
       redirect: 'manual',
       signal: ctrl.signal,
     });
-    if (res.status !== 200) throw new NotMine(`session basket: HTTP ${res.status}`);
+    if (res.status !== 200) throw new NotMine(`${what}: HTTP ${res.status}`);
     body = (await res.json()) as typeof body;
   } catch (e) {
     if (e instanceof NotMine) throw e;
-    throw new NotMine(`session basket: ${e instanceof Error ? e.message : String(e)}`);
+    throw new NotMine(`${what}: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
     clearTimeout(timer);
   }
-  const basket = body.data?.commerceBasketGet;
-  if (body.errors?.length || !basket) throw new NotMine(`session basket: ${body.errors?.[0]?.message ?? 'no answer'}`);
+  if (body.errors?.length || !body.data) throw new NotMine(`${what}: ${body.errors?.[0]?.message ?? 'no answer'}`);
+  return body.data;
+}
+
+export async function loadSessionBasket(config: ServiceConfig, cookie: string): Promise<BasketView | null> {
+  const basket = (await sessionQuery<{ commerceBasketGet?: ApiBasket | null }>(config, cookie, SESSION_BASKET_QUERY, 'session basket')).commerceBasketGet;
+  if (!basket) throw new NotMine('session basket: no answer');
   if (basket.lines.length === 0) return null;
   const view = basketView(basket, config.prefix, getSiteConfig().language);
   if (!view) throw new NotMine('session basket: a shipping line (its link is not in the API)');
   return view;
 }
 
-export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute, basket: BasketView | null = null): Promise<{ page: PageData; cacheTags: string[] }> {
+/** The wish list and the session's form token (accountForms, the session end point only). */
+const SESSION_WISHLIST_QUERY = `query ReactMediaSessionWishlist {
+  commerceWishlistGet { items { id nodeId name count options { name value additionalPrice } } }
+  accountForms { profile { formToken } } }`;
+
+/**
+ * The signed-in visitor's wish list with the session's form token, through the session end point. Declined when the
+ * visitor is not signed in there (no profile) or the end point does not give them.
+ */
+export async function loadSessionWishlist(config: ServiceConfig, cookie: string): Promise<{ wishlist: WishlistView; formToken: string | null }> {
+  const data = await sessionQuery<{ commerceWishlistGet?: ApiWishlist | null; accountForms?: { profile?: { formToken?: string | null } | null } | null }>(
+    config, cookie, SESSION_WISHLIST_QUERY, 'session wish list');
+  const profile = data.accountForms?.profile;
+  if (!data.commerceWishlistGet || !profile) throw new NotMine('session wish list: not signed in at the session end point');
+  return { wishlist: wishlistView(data.commerceWishlistGet, config.prefix, 'USD', getSiteConfig().language), formToken: profile.formToken ?? null };
+}
+
+export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute, basket: BasketView | null = null, personal: { wishlist: WishlistView; formToken: string | null } | null = null): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
   const base = await client.execute<Raw>(chromeQuery([...new Set(menuIds)]), { siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
@@ -327,7 +350,8 @@ export async function loadModulePage(client: ExponentialClient, config: ServiceC
       full: null,
       zones: [],
       ...buildChrome(data, config, menuIds, [], 0),
-      module: { kind: route.kind, title: route.title, basket },
+      module: { kind: route.kind, title: route.title, basket, wishlist: personal?.wishlist ?? null },
+      formToken: personal?.formToken ?? null,
     },
     cacheTags: [...new Set(base.cacheTags)],
   };

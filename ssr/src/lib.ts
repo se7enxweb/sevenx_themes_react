@@ -182,12 +182,14 @@ export function phpUrlencode(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, '+');
 }
 
-export type ModuleKind = 'forgotpassword' | 'basket';
+export type ModuleKind = 'forgotpassword' | 'basket' | 'wishlist';
 
 /** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
 export interface ModuleRoute {
   kind: ModuleKind;
   title: string;
+  /** A page of a signed-in user only (never drawn without the visitor's session; see enabledModules) */
+  personal?: true;
 }
 
 /**
@@ -201,6 +203,8 @@ const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
   // without a session there is no basket: media's empty basket (with one, the PHP page)
   'shop/basket': { kind: 'basket', title: 'Cart' },
+  // a signed-in user's wish list (enabledModules shop/wishlist); everyone else gets the PHP page
+  'shop/wishlist': { kind: 'wishlist', title: 'Wishlist', personal: true },
 };
 
 export function moduleRoute(alias: string): ModuleRoute | null {
@@ -299,4 +303,27 @@ export function basketView(basket: ApiBasket, prefix: string, language: string):
 /** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
 export function moduleEnabled(enabled: readonly string[] | undefined, module: string): boolean {
   return Array.isArray(enabled) && enabled.includes(module);
+}
+
+/** commerce.wishlist.get (CommerceWishlist), as far as media's wish list shows it. */
+export interface ApiWishlist {
+  items: { id: number; nodeId: number | null; name: string; count: number; options: { name: string; value: string; additionalPrice: number | null }[] }[];
+}
+
+/** media's wish list (shop/wishlist.tpl) as text. */
+export interface WishlistView {
+  items: { id: number; href: string; name: string; count: number; options: string[] }[];
+}
+
+/** The view of a wish list; an option shows its price only when it has one ({if $option.price|ne( 0 )}). */
+export function wishlistView(list: ApiWishlist, prefix: string, currency: string, language: string): WishlistView {
+  return {
+    items: list.items.map((it) => ({
+      id: it.id,
+      href: aliasHref(prefix, `content/view/full/${it.nodeId ?? 0}`),
+      name: it.name,
+      count: it.count,
+      options: it.options.map((o) => `${o.name}: ${o.value}${o.additionalPrice ? ` (${formatMoney(o.additionalPrice, currency, language)})` : ''}`),
+    })),
+  };
 }

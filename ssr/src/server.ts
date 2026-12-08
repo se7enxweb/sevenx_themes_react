@@ -16,7 +16,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadPage, loadSessionBasket, makeClient, NotMine } from './data.js';
+import { loadModulePage, loadPage, loadSessionBasket, loadSessionWishlist, makeClient, NotMine } from './data.js';
 import { Document } from './Document.js';
 import { hasSession, isSignedIn, moduleEnabled, moduleRoute, parseRequestPath, readConfig } from './lib.js';
 import { getSiteConfig } from './siteconfig.js';
@@ -128,6 +128,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const cookie = req.headers.cookie ?? '';
   const signedIn = hasSession(cookie);
   const route = moduleRoute(parsed.alias);
+  if (route?.personal) {
+    // A signed-in user's page (enabledModules shop/wishlist): read with the visitor's cookie and the session's form
+    // token, never cached; everyone else gets the PHP page (its access check, its sign-in page).
+    if (isSignedIn(cookie) && moduleEnabled(getSiteConfig().enabledModules, parsed.alias)) return renderPersonal(req, res, rid, parsed.alias, cookie, t0);
+    return pass(res, rid, 'signed-in page', url.pathname);
+  }
   if (signedIn && route) {
     // The session's basket (enabledModules shop/basket): read with the visitor's cookie, never cached. A signed-in
     // visitor's forms need the session's form token, which only PHP writes.
@@ -209,8 +215,10 @@ const inflight = new Map<string, Promise<Entry>>();
 async function produce(alias: string, cookie: string | null = null): Promise<Entry> {
   try {
     const route = moduleRoute(alias);
+    if (route?.personal && cookie === null) return { at: Date.now(), pass: 'signed-in page' };
     const basket = route?.kind === 'basket' && cookie !== null ? await loadSessionBasket(config, cookie) : null;
-    const [{ page, cacheTags }, theme] = await Promise.all([route ? loadModulePage(client, config, alias, route, basket) : loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null)]);
+    const personal = route?.kind === 'wishlist' && cookie !== null ? await loadSessionWishlist(config, cookie) : null;
+    const [{ page, cacheTags }, theme] = await Promise.all([route ? loadModulePage(client, config, alias, route, basket, personal) : loadPage(client, config, alias), themeAssets(config.siteUrl, config.prefix, null)]);
     const doc: DocumentData = {
       title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
       description: 'An Exponential multisite installation',

@@ -1,6 +1,6 @@
 /** The data of one page: everything the components render, serializable, sent to the browser for hydration. */
 
-import type { BasketView } from './lib.js';
+import type { BasketView, WishlistView } from './lib.js';
 
 export interface ImageData {
   src: string;
@@ -106,7 +106,12 @@ export interface PageData {
   cookiePolicyHref: string;
   footerNotice: string;
   /** A page of a module (lib.ts moduleRoute), drawn without a layout; null for content. */
-  module: { kind: 'forgotpassword' | 'basket'; title: string; basket?: BasketView | null } | null;
+  module: { kind: 'forgotpassword' | 'basket' | 'wishlist'; title: string; basket?: BasketView | null; wishlist?: WishlistView | null } | null;
+  /**
+   * The session's form token (a signed-in visitor's page of the session): every POST form carries it as ezxform_token,
+   * as the kernel's ezformtoken writes it into the PHP page. Absent on every page that is cached.
+   */
+  formToken?: string | null;
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */

@@ -51,6 +51,12 @@ cache, no API cache, `private, no-store`), and its forms post to the kernel as m
 with PHP: a signed-in visitor (the forms need the session's form token), a basket with a shipping line (the
 handler's link is not in the API), and any answer of the end point that is not the basket.
 
+`shop/wishlist` (`enabledModules`, off by default) is a signed-in user's page: the service reads the wish list and
+the session's form token (`accountForms { profile { formToken } }`, the session end point only) with the visitor's
+cookie, renders the page for that request only, and writes the token into every POST form as `ezxform_token`, where
+the kernel's ezformtoken writes it into the PHP page. Without a signed-in session, or when the end point does not
+give both, the PHP page answers.
+
 Only forms that need nothing from a session or from data the API does not give are drawn here. These stay with PHP:
 
 | Page | Why |

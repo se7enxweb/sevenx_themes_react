@@ -1,7 +1,7 @@
 // media's basket from commerce.basket.get, and when the session's basket is rendered (dist/lib.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { basketView, formatMoney, isSignedIn, moduleEnabled } from '../dist/lib.js';
+import { basketView, formatMoney, isSignedIn, moduleEnabled, wishlistView } from '../dist/lib.js';
 
 const basket = (over = {}) => ({
   currency: 'USD',
@@ -45,4 +45,15 @@ test('isSignedIn and moduleEnabled: who gets the session basket from React', () 
   assert.equal(moduleEnabled(undefined, 'shop/basket'), false, 'off by default');
   assert.equal(moduleEnabled([], 'shop/basket'), false);
   assert.equal(moduleEnabled(['shop/basket'], 'shop/basket'), true);
+});
+
+test('wishlistView: media wishlist.tpl rows, an option price only when there is one', () => {
+  const v = wishlistView({ items: [
+    { id: 4, nodeId: 61, name: 'Yoga mat', count: 3, options: [{ name: 'Size', value: 'L', additionalPrice: 1.5 }, { name: 'Color', value: 'Blue', additionalPrice: 0 }] },
+    { id: 5, nodeId: null, name: 'Gone', count: 1, options: [] },
+  ] }, '/react', 'USD', 'en-US');
+  assert.equal(v.items[0].href, '/react/content/view/full/61');
+  assert.equal(v.items[0].count, 3);
+  assert.deepEqual(v.items[0].options, ['Size: L ($1.50)', 'Color: Blue']);
+  assert.deepEqual(v.items[1].options, []);
 });

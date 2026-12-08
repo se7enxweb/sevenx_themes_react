@@ -118,6 +118,7 @@ function SearchBox({ page, open, onToggle, buttonRef, inputRef }: { page: PageDa
         <span className="sr-only">Search</span>
       </button>
       <form className="navbar-search" method="post" action={aliasHref(page.prefix, 'content/search')} id="site-wide-search" role="search">
+        {page.formToken && <input type="hidden" name="ezxform_token" value={page.formToken} />}
         <label htmlFor="site-wide-search-field" className="sr-only">Search</label>
         <input className="search-query" type="search" name="SearchText" id="site-wide-search-field" placeholder="Search" ref={inputRef} onInput={(e) => setFilled(e.currentTarget.value !== '')} />
         <button type="submit" className="search-submit">Search</button>
