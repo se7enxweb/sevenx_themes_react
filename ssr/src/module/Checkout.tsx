@@ -60,7 +60,7 @@ function Field({ id, label, required, type = 'text', autoComplete, value }: { id
   return (
     <div className="form-group">
       <label htmlFor={id} className="form-label">
-        {label}:{required ? '*' : ''}
+        {`${label}:${required ? '*' : ''}`}
       </label>
       <input className="form-control" type={type} id={id} name={id} autoComplete={autoComplete} defaultValue={value} />
     </div>
@@ -126,13 +126,13 @@ function Account({ order }: { order: ShopOrderView }): ReactElement {
             <strong>Customer</strong>
           </p>
           <p>
-            Name: {a.firstName} {a.lastName}
+            {`Name: ${a.firstName} ${a.lastName}`}
             <br />
-            Email: {a.email}
+            {`Email: ${a.email}`}
             <br />
             {a.phone !== '' && (
               <>
-                Phone: {a.phone}
+                {`Phone: ${a.phone}`}
                 <br />
               </>
             )}
@@ -145,27 +145,27 @@ function Account({ order }: { order: ShopOrderView }): ReactElement {
           <p>
             {a.street1 !== '' && (
               <>
-                Address line 1: {a.street1}
+                {`Address line 1: ${a.street1}`}
                 <br />
               </>
             )}
             {a.street2 !== '' && (
               <>
-                Address line 2: {a.street2}
+                {`Address line 2: ${a.street2}`}
                 <br />
               </>
             )}
-            Zip: {a.zip}
+            {`Zip: ${a.zip}`}
             <br />
-            City: {a.city}
+            {`City: ${a.city}`}
             <br />
             {a.state !== '' && (
               <>
-                State: {a.state}
+                {`State: ${a.state}`}
                 <br />
               </>
             )}
-            Country/region: {a.country}
+            {`Country/region: ${a.country}`}
             <br />
           </p>
         </div>
@@ -213,7 +213,7 @@ function Summary({ order, totalLabel, exLabel, incLabel, colon, firstRowClass }:
           </tr>
           {order.orderItems.map((oi, i) => (
             <tr key={i} className={i % 2 === 0 ? firstRowClass : other}>
-              <td>{oi.description}:</td>
+              <td>{`${oi.description}:`}</td>
               <td>{oi.priceExVat}</td>
               <td>{oi.priceIncVat}</td>
             </tr>
@@ -221,8 +221,7 @@ function Summary({ order, totalLabel, exLabel, incLabel, colon, firstRowClass }:
           <tr className="bgdark">
             <td>
               <strong>
-                {totalLabel}
-                {colon ? ':' : ''}
+                {`${totalLabel}${colon ? ':' : ''}`}
               </strong>
             </td>
             <td>
@@ -271,9 +270,9 @@ export function ConfirmOrder({ page, order }: { page: PageData; order: ShopOrder
                     </tr>,
                     <tr key={`v${item.id}`} className="bgdark">
                       <td>{item.count}</td>
-                      <td>{item.vat} %</td>
+                      <td>{`${item.vat} %`}</td>
                       <td>{item.priceIncVat}</td>
-                      <td>{item.discount}%</td>
+                      <td>{`${item.discount}%`}</td>
                       <td>{item.totalPriceExVat}</td>
                       <td>{item.totalPriceIncVat}</td>
                     </tr>,
@@ -320,7 +319,7 @@ export function OrderView({ order }: { order: ShopOrderView }): ReactElement {
     <>
       <header className="full-page-header text-center no-breadcrumbs">
         <div className="container">
-          <h1 className="full-page-title">Order {order.orderNr}</h1>
+          <h1 className="full-page-title">{`Order ${order.orderNr}`}</h1>
           <p className="order-status">{order.statusName}</p>
         </div>
       </header>
@@ -348,9 +347,9 @@ export function OrderView({ order }: { order: ShopOrderView }): ReactElement {
                       <ProductName item={item} />
                     </td>
                     <td>{item.count}</td>
-                    <td>{item.vat} %</td>
+                    <td>{`${item.vat} %`}</td>
                     <td>{item.priceIncVat}</td>
-                    <td>{item.discount}%</td>
+                    <td>{`${item.discount}%`}</td>
                     <td>{item.totalPriceExVat}</td>
                     <td>{item.totalPriceIncVat}</td>
                   </tr>

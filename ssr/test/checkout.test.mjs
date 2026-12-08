@@ -72,7 +72,8 @@ const main = (html) => html.slice(html.indexOf('<div id="main"'), html.indexOf('
 
 test('confirmorder: media shop/confirmorder.tpl, posting Confirm and Cancel to the kernel', () => {
   const m = main(renderDocument(doc, { ...base, module: { kind: 'confirmorder', title: 'Confirm order', shopStep: { order: shopOrder(order(), '/react'), html: null } } }));
-  assert.match(m, /<form method="post" action="\/react\/shop\/confirmorder" name="ConfirmOrder"/);
+  assert.match(m, /<form(?=[^>]* method="post")(?=[^>]* action="\/react\/shop\/confirmorder")(?=[^>]* name="ConfirmOrder")/);
+  assert.doesNotMatch(m, /<!-- -->/, 'one text node per run, as media\'s');
   assert.match(m, /<li class="selected active">3\. Confirm order<\/li>/);
   assert.match(m, /<li>1\. Shopping basket<\/li> <li>2\. Account information<\/li> <li class="selected active">/, 'media\'s whitespace between the steps');
   assert.match(m, /<input type="hidden" name="ProductItemIDList\[\]" value="70"\/><a href="\/react\/test-product-qa">Test product<\/a>/);
@@ -89,6 +90,7 @@ test('confirmorder: media shop/confirmorder.tpl, posting Confirm and Cancel to t
 test('orderview: media shop/orderview.tpl, no form', () => {
   const m = main(renderDocument(doc, { ...base, href: '/react/shop/orderview/7', module: { kind: 'orderview', title: 'Order #12', shopStep: { order: shopOrder(order(), '/react'), html: null } } }));
   assert.match(m, /<h1 class="full-page-title">Order 12<\/h1>/);
+  assert.doesNotMatch(m, /<!-- -->/, 'one text node per run, as media\'s');
   assert.match(m, /<p class="order-status">Pending<\/p>/);
   assert.doesNotMatch(m, /<form/);
   assert.match(m, /<tr class="bglight"><td>Shipping:<\/td>/, 'the first order item is bglight here');
@@ -100,11 +102,12 @@ test('userregister: media shop/userregister.tpl with the values and the country 
   const form = { firstName: 'Jane', lastName: '', email: '', street1: '', street2: '', zip: '', city: '', state: '', phone: '', country: '', comment: '',
     countryGroups: [{ label: 'Most used countries', countries: [{ alpha2: 'NO', name: 'Norway', repeated: false }] }, { label: 'All countries', countries: [{ alpha2: 'AF', name: 'Afghanistan', repeated: false }, { alpha2: 'NO', name: 'Norway', repeated: true }] }] };
   const m = main(renderDocument(doc, { ...base, href: '/react/shop/userregister', module: { kind: 'userregister', title: 'Enter account information', shopAccount: form } }));
-  assert.match(m, /action="\/react\/shop\/userregister" name="ShopUserRegister"/);
+  assert.match(m, /<form(?=[^>]* method="post")(?=[^>]* action="\/react\/shop\/userregister")(?=[^>]* name="ShopUserRegister")/);
+  assert.doesNotMatch(m, /<!-- -->/, 'one text node per run, as media\'s');
   assert.match(m, /<option value="" selected="">Choose a country<\/option>/);
   assert.match(m, /<optgroup label="All countries"><option value="Afghanistan">Afghanistan<\/option><option value="Norway">Norway<\/option><\/optgroup>/);
   assert.match(m, /<label for="FirstName" class="form-label">First name:\*<\/label>/);
-  assert.match(m, /id="FirstName" name="FirstName" autoComplete="given-name" value="Jane"|id="FirstName" name="FirstName" autocomplete="given-name" value="Jane"/);
+  assert.match(m, /<input(?=[^>]* id="FirstName")(?=[^>]* name="FirstName")(?=[^>]* autocomplete="given-name")(?=[^>]* value="Jane")/i);
   assert.match(m, /<label for="Street2" class="form-label">Address line 2:<\/label>/);
   // a stored country is selected once: the ranked option, never its repeat
   const chosen = main(renderDocument(doc, { ...base, href: '/react/shop/userregister', module: { kind: 'userregister', title: 'x', shopAccount: { ...form, country: 'NO' } } }));
