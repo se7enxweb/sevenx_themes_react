@@ -53,8 +53,8 @@ test('enabledModules: each module page and node view is switched on by name, off
   assert.equal(moduleSwitchedOff('', undefined), false);
 });
 
-test('site.config.json switches on the site map only', async () => {
+test('site.config.json switches on the site map and the forgotten password page', async () => {
   const { readFile } = await import('node:fs/promises');
   const config = JSON.parse(await readFile(new URL('../site.config.json', import.meta.url), 'utf8'));
-  assert.deepEqual(config.enabledModules, ['content/view/sitemap']);
+  assert.deepEqual(config.enabledModules, ['content/view/sitemap', 'user/forgotpassword']);
 });
