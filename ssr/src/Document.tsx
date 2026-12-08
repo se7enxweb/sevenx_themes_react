@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
 import { aliasHref, jsonForScript } from './lib.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
+import { Search } from './module/Search.js';
 import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
 import { Wishlist } from './module/Wishlist.js';
@@ -114,6 +115,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
           {page.module?.kind === 'login' && page.login && <Login page={page} form={page.login} />}
           {page.module?.kind === 'profile' && page.profile && <Profile page={page} profile={page.profile} />}
           {page.module?.kind === 'register' && page.register && <Register page={page} form={page.register} />}
+          {page.module?.kind === 'search' && <Search page={page} />}
         </div>
         <Footer page={page} />
       </div>

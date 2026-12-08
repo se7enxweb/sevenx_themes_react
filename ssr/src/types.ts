@@ -174,6 +174,8 @@ export interface PageData {
     basket?: BasketView | null;
     /** wishlist: the signed-in user's wish list */
     wishlist?: WishlistView | null;
+    /** search: the search page of content/search (module/search.ts) */
+    search?: SearchData;
   } | null;
   /**
    * The signed-in user of a page drawn for one session (user/edit): the header's user menu and the form token
@@ -220,7 +222,7 @@ export interface DocumentData {
   clientScript: string | null;
 }
 
-export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist';
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'search';
 
 /** accountForms.profile.menu with the user's name and the session's form token. */
 export interface AccountChrome {
@@ -275,4 +277,38 @@ export interface RegisterForm {
   mailCategories: { identifier: string; name: string; description: string; doubleOptIn: boolean }[];
   requireConfirmEmail: boolean;
   socialLogin: boolean;
+}
+
+/** One result of the search page: what media's content/views/search.tpl (and search/ng_video.tpl) shows. */
+export interface SearchHit {
+  nodeId: number;
+  classIdentifier: string;
+  className: string;
+  name: string;
+  href: string;
+  date: { iso: string; text: string } | null;
+  /** The intro (teaser, full) or body as media writes it: tags stripped, shortened to 210, unescaped. */
+  shortText: string;
+  /** teaser_image, else image, at i480; ng_video: its poster (or preview image) instead. */
+  image: { src: string; alt: string } | null;
+}
+
+/** The search page of media (content/front_search_page.tpl) as the API's search.page answers it. */
+export interface SearchData {
+  requested: boolean;
+  text: string;
+  textShortened: boolean;
+  failed: boolean;
+  total: number;
+  offset: number;
+  limit: number;
+  sort: string;
+  sorts: string[];
+  hasFilters: boolean;
+  query: string;
+  chips: { type: string; label: string; query: string }[];
+  spellcheck: { label: string; query: string } | null;
+  subtrees: number[];
+  classGroups: { id: number; name: string; classes: { id: number; name: string; count: number | null; selected: boolean }[] }[];
+  hits: SearchHit[];
 }

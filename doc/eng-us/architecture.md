@@ -36,6 +36,7 @@ One component per media template, with media's class names and markup:
 | `user/login.tpl` (the empty form, with `user/parts/passkey_login.tpl`) | `src/module/Login.tsx` (drawn for one session) |
 | `user/edit.tpl` (the profile) | `src/module/Profile.tsx` (drawn for one session) |
 | `user/register.tpl` (with media's `ezstring`, `ezuser` edit templates and `mailpreferences/parts/signup.tpl`) | `src/module/Register.tsx` (drawn for one session) |
+| `content/search.tpl` (the kernel's `content/front_search_page.tpl`), `content/views/search.tpl`, `search/ng_video.tpl`, `navigator/google.tpl` | `src/module/Search.tsx`, `src/module/Navigator.tsx`, data: `src/module/search.ts` |
 | `pagelayout/header/user_menu.tpl` (signed in) | `src/pagelayout/Header.tsx` (`page.account`) |
 
 ## Pages of modules
@@ -92,7 +93,22 @@ Only forms that need nothing from a session or data the API does not give are dr
 
 | Page | Why |
 |---|---|
-| `content/search` | the search is view parameters; the type filter needs class ids, class groups and their order, and the sort orders, none of which the API gives; the API's results are best match first, media's newest first |
+
+## The search page
+
+`content/search` and its view parameters (`/content/search/(text)/easter/(offset)/10`) are drawn here when
+`enabledModules` names `content/search`; a query string there is ignored, as media ignores it. The page comes from the
+search set's `search.page` (GraphQL `searchPage`, Exponential 6 kernel main from 2b5b93b717; the siteaccess lists
+`search` in `rest.ini [ApiOperationSettings] EnabledSetList[]`): the same engine, sort order, page size, subtree,
+filter bar, active filters and pager numbers as media, from the same kernel code. The fields media's search view shows
+of each hit (intro, image, date) come from the content API; which of those fields a class has is not public, so the
+service learns it the first time the class appears among the hits (one small query per field, kept for the life of the
+process). The forms post to the kernel as media's do.
+
+Search pages have a cache of their own: in memory only, 200 searches, fresh for `EXP_SSR_CACHE_TTL`, emptied by every
+purge, never written to disk or warmed. A visitor with a session gets PHP (the hits follow the visitor's read rights).
+The page goes to PHP as well when a hit's class is not in the content API, a class's fields cannot be learned, or a hit
+is a Vimeo or Dailymotion video.
 
 To port a page type: add its fields to the query in `src/data.ts`, its component to `FULL_VIEWS`, run
 `npm run build`, compare with `exp:react:parity`, then deploy.
