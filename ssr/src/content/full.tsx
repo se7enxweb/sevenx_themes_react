@@ -1,6 +1,6 @@
 /** The full views media renders in a layout's full_view block (node/view/full/full_<class>.tpl). */
 
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { phpUrlencode } from '../lib.js';
 import { ItemView } from './views.js';
 import { ContactForm } from './ContactForm.js';
@@ -309,6 +309,145 @@ function GallerySwiper({ images }: { images: FullData['gallery'] }): ReactElemen
   );
 }
 
+const YT_KEY = 'exp-youtube-always';
+const YT_EVENT = 'exp-yt-allowed';
+const YT_ALLOW = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+
+function ytAllowed(): boolean {
+  try {
+    return window.localStorage.getItem(YT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** exp-youtube-consent.js's one switch: remembered in localStorage, told to every player and to the cookie banner. */
+function ytSetAllowed(on: boolean, tellBanner: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(YT_KEY, '1');
+    else window.localStorage.removeItem(YT_KEY);
+  } catch {
+    /* storage blocked: the choice lasts for this page only */
+  }
+  window.dispatchEvent(new CustomEvent(YT_EVENT, { detail: on }));
+  const banner = (window as unknown as { ExpCookieConsent?: { setCategory?: (c: string, on: boolean) => void } }).ExpCookieConsent;
+  if (tellBanner && typeof banner?.setCategory === 'function') banner.setCategory('youtube', on);
+}
+
+/**
+ * content/parts/youtube_player.tpl with exp-youtube-consent.js's behaviour: the server draws the link to YouTube;
+ * once hydrated it becomes a button that swaps in the player from youtube-nocookie.com, and "always allow" loads
+ * every player as the page opens.
+ */
+function YouTubePlayer({ id, title, thumb, privacyHref }: { id: string; title: string; thumb: string; privacyHref: string | null }): ReactElement {
+  const label = title !== '' ? `Play video: ${title}` : 'Play video';
+  const [ready, setReady] = useState(false);
+  const [allowed, setAllowed] = useState(false);
+  // null: the poster; 'play': started with its own button; 'auto': loaded because YouTube is always allowed
+  const [loaded, setLoaded] = useState<null | 'play' | 'auto'>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLInputElement>(null);
+  const focusNext = useRef<'stop' | 'box' | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    if (loaded === 'play') frameRef.current?.focus();
+  }, [loaded]);
+  useEffect(() => {
+    const apply = (on: boolean) => {
+      setAllowed(on);
+      setLoaded((l) => (on ? (l ?? 'auto') : l === 'auto' ? null : l));
+    };
+    setReady(true);
+    apply(ytAllowed());
+    const onEvent = (e: Event) => apply((e as CustomEvent<boolean>).detail === true);
+    window.addEventListener(YT_EVENT, onEvent);
+    // the cookie banner's "Embedded videos (YouTube)" category drives the same switch
+    const w = window as unknown as { expCookieConsentHandlers?: Record<string, unknown> };
+    w.expCookieConsentHandlers = w.expCookieConsentHandlers ?? {};
+    w.expCookieConsentHandlers['youtube'] = { isGranted: ytAllowed, apply: (on: boolean) => ytSetAllowed(on, false) };
+    return () => window.removeEventListener(YT_EVENT, onEvent);
+  }, []);
+  useEffect(() => {
+    if (focusNext.current === 'stop') stopRef.current?.focus();
+    if (focusNext.current === 'box') boxRef.current?.focus();
+    focusNext.current = null;
+  }, [allowed]);
+  const posterInner = (
+    <>
+      <img src={thumb} alt="" width="480" height="360" decoding="async" />
+      <span className="exp-yt-play" aria-hidden="true"></span>
+      {title !== '' && (
+        <span className="exp-yt-title" aria-hidden="true">
+          {title}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <div
+      className={`exp-yt js-exp-yt${loaded ? ' is-loaded' : ''}${loaded === 'auto' ? ' is-automatic' : ''}`}
+      data-exp-yt-id={id}
+      data-exp-yt-title={title}
+      {...(ready ? { 'data-exp-yt-ready': '1' } : {})}
+    >
+      <div className="exp-yt-frame video-youtube ratio ratio-16x9">
+        {loaded ? (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${id}${loaded === 'play' ? '?autoplay=1' : ''}`}
+            title={title || 'YouTube video'}
+            width="770"
+            height="433"
+            frameBorder="0"
+            allow={YT_ALLOW}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allowFullScreen
+            ref={frameRef}
+            {...(loaded === 'play' ? {} : { loading: 'lazy' as const })}
+          />
+        ) : ready ? (
+          <button type="button" className="exp-yt-poster js-exp-yt-play" aria-label={label} onClick={() => setLoaded('play')}>
+            {posterInner}
+          </button>
+        ) : (
+          <a className="exp-yt-poster js-exp-yt-play" href={`https://www.youtube.com/watch?v=${id}`} aria-label={label} data-exp-yt-label={label}>
+            {posterInner}
+          </a>
+        )}
+      </div>
+      <div className="exp-yt-consent">
+        <p className="exp-yt-notice">
+          Playing this video loads it from YouTube (Google). See our {privacyHref ? <a href={privacyHref}>Privacy policy</a> : 'Privacy policy'}.
+        </p>
+        <label className="exp-yt-always" hidden={!ready || allowed}>
+          <input
+            ref={boxRef}
+            type="checkbox"
+            className="js-exp-yt-always"
+            checked={allowed}
+            onChange={(e) => {
+              focusNext.current = e.target.checked ? 'stop' : null;
+              ytSetAllowed(e.target.checked, true);
+            }}
+          />{' '}
+          Always allow YouTube videos on this site
+        </label>
+        <button
+          ref={stopRef}
+          type="button"
+          className="exp-yt-stop js-exp-yt-stop"
+          hidden={!allowed}
+          onClick={() => {
+            focusNext.current = 'box';
+            ytSetAllowed(false, true);
+          }}
+        >
+          Stop loading YouTube automatically
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** full/ng_gallery.tpl: header (no author, no itemprop), the swiper of its images (related_multimedia), intro, description, tags. */
 function Gallery({ full }: { full: FullData }): ReactElement {
   return (
@@ -338,6 +477,30 @@ function Gallery({ full }: { full: FullData }): ReactElement {
       )}
       <div className="container container-narrow">
         <FullBody full={full} />
+      </div>
+    </div>
+  );
+}
+
+/** node/view/full/full_ng_video.tpl: the player, the centered header (name, date), the description. */
+function Video({ full }: { full: FullData }): ReactElement {
+  return (
+    <div className="view-type view-type-full ng-video vf3">
+      <div className="container">
+        <div className="full-video-player">
+          {full.video && <YouTubePlayer id={full.video.id} title={full.title} thumb={full.video.thumb} privacyHref={full.privacyHref} />}
+        </div>
+        <header className="full-video-header">
+          <h1 className="title">
+            <span className="exp_string-field">{full.title}</span>
+          </h1>
+          <time>{full.date?.text ?? ''}</time>
+        </header>
+        {full.bodyHtml && (
+          <div className="body">
+            <Html html={full.bodyHtml} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -435,6 +598,7 @@ export const FULL_VIEWS: Record<string, (props: { full: FullData; href: string }
   ng_category: Category,
   ng_recipe: Recipe,
   ng_contact_form: ContactForm,
+  ng_video: Video,
 };
 
 export function FullView({ full, href }: { full: FullData | null; href: string }): ReactElement | null {
