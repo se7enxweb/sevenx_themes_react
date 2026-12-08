@@ -460,6 +460,8 @@ const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/login': { kind: 'login', title: 'Login' },
   'user/edit': { kind: 'profile', title: 'User profile' },
   'user/register': { kind: 'register', title: 'Register' },
+  // content/search.tpl of media: the search as view parameters (searchViewPath()), from the API's search.page
+  'content/search': { kind: 'search', title: 'Search' },
 };
 
 /** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
@@ -539,4 +541,48 @@ export function isSignedIn(cookie: string): boolean {
  */
 export function adminHref(siteaccess: string | null): string | null {
   return siteaccess && /^[A-Za-z0-9_-]+$/.test(siteaccess) ? `/${siteaccess}/` : null;
+}
+
+/** The module page whose address may carry view parameters (the search: /content/search/(text)/easter/(offset)/10). */
+export function takesViewParameters(alias: string): boolean {
+  return alias === 'content/search';
+}
+
+/**
+ * The view parameters of a search address as the kernel hands them to content/search, in the order of the address:
+ * "/(text)/easter/(offset)/10". The values keep the kernel's own escapes ("~20"); a "/" inside one (an address with
+ * %2F) is written as "~2F", as expViewParameters::escape() writes it, so the value stays one parameter.
+ */
+export function searchViewPath(viewParameters: Record<string, string>): string {
+  return Object.entries(viewParameters)
+    .map(([name, value]) => `/(${name})/${value.replace(/\//g, '~2F')}`)
+    .join('');
+}
+
+/** PHP's strip_tags(): every tag, comment, processing instruction and declaration out; text and entities stay. */
+export function stripTags(markup: string): string {
+  return markup.replace(/<!--[\s\S]*?-->/g, '').replace(/<\?[\s\S]*?\?>/g, '').replace(/<![^>]*>/g, '').replace(/<\/?[A-Za-z][^>]*>/g, '');
+}
+
+/** PHP's trim() with its default characters. */
+export function phpTrim(value: string): string {
+  return value.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '');
+}
+
+/** The template operator shorten( length ) (right, "..."): counted in characters, as mb_strlen and mb_substr count. */
+export function shorten(value: string, length: number, append = '...'): string {
+  const chars = Array.from(value);
+  if (chars.length <= length) return value;
+  const chop = length - Array.from(append).length;
+  const kept = phpTrim(chars.slice(0, chop).join(''));
+  return chars.length > chop ? kept + append : kept;
+}
+
+/** The template operator view_parameter (expViewParameters::encode()): a value as one segment of an address. */
+export function viewParameter(value: string): string {
+  let escaped: string;
+  if (value === '.' || value === '..') escaped = '~2E'.repeat(value.length);
+  else escaped = value.replace(/[~/()%+\\?#\x00-\x1F\x7F]/g, (c) => `~${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+  const raw = encodeURIComponent(escaped).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return raw.replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%3D/g, '=').replace(/%21/g, '!').replace(/%2A/g, '*');
 }

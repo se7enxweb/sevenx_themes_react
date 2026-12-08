@@ -35,6 +35,7 @@ Eine Komponente je media-Template, mit den Klassen und dem Markup von media:
 | `user/login.tpl` (mit `user/parts/passkey_login.tpl`) | `src/module/Login.tsx` (für eine Sitzung gezeichnet) |
 | `user/edit.tpl` (das Profil) | `src/module/Profile.tsx` (für eine Sitzung gezeichnet) |
 | `user/register.tpl` (mit den Bearbeitungs-Templates `ezstring`, `ezuser` und `mailpreferences/parts/signup.tpl` von media) | `src/module/Register.tsx` (für eine Sitzung gezeichnet) |
+| `content/search.tpl` (das `content/front_search_page.tpl` des Kernels), `content/views/search.tpl`, `search/ng_video.tpl`, `navigator/google.tpl` | `src/module/Search.tsx`, `src/module/Navigator.tsx`, Daten: `src/module/search.ts` |
 | `pagelayout/header/user_menu.tpl` (angemeldet) | `src/pagelayout/Header.tsx` (`page.account`) |
 
 ### Seiten, die für eine Sitzung gezeichnet werden
@@ -61,6 +62,23 @@ Abfrage `accountForms` des Kernels **mit dem eigenen Cookie des Besuchers** an d
   vergleichen.
 - Voraussetzung: Exponential mit `accountForms` (GraphQL, „Kontoformulare“) und für die Anmeldeseite die Richtlinie
   `graphql/query` für die Rolle Anonymous im Siteaccess.
+
+## Die Suchseite
+
+`content/search` und seine View-Parameter (`/content/search/(text)/ostern/(offset)/10`) zeichnet der Dienst selbst,
+wenn `enabledModules` `content/search` nennt; ein Query-String wird dort ignoriert, wie media ihn ignoriert. Die Seite
+kommt aus `search.page` des Bereichs search (GraphQL `searchPage`, Kernel-main von Exponential 6 ab 2b5b93b717; der
+Siteaccess nennt `search` in `rest.ini [ApiOperationSettings] EnabledSetList[]`): dieselbe Suchmaschine, Sortierung,
+Seitengröße, derselbe Teilbaum, dieselbe Filterleiste, aktiven Filter und Seitenzahlen wie media, aus demselben
+Kernel-Code. Die Felder, die die Suchansicht von media je Treffer zeigt (Intro, Bild, Datum), kommen aus der
+Inhalts-API; welche davon eine Klasse hat, ist nicht öffentlich, also lernt der Dienst es, wenn die Klasse zum ersten
+Mal unter den Treffern ist (eine kleine Abfrage je Feld, gemerkt, solange der Prozess läuft). Die Formulare senden an
+den Kernel wie die von media.
+
+Suchseiten haben einen eigenen Cache: nur im Speicher, 200 Suchen, frisch für `EXP_SSR_CACHE_TTL`, bei jedem Purge
+geleert, nie auf die Platte geschrieben oder vorgewärmt. Besucher mit Sitzung bekommen PHP (die Treffer folgen ihren
+Leserechten). Die Seite geht auch an PHP, wenn die Klasse eines Treffers nicht in der Inhalts-API ist, die Felder einer
+Klasse nicht gelernt werden können oder ein Treffer ein Vimeo- oder Dailymotion-Video ist.
 
 Einen Seitentyp portieren: seine Felder in die Abfrage in `src/data.ts`, seine Komponente in `FULL_VIEWS`,
 `npm run build`, mit `exp:react:parity` vergleichen, dann ausliefern.
