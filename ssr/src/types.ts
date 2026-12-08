@@ -1,5 +1,7 @@
 /** The data of one page: everything the components render, serializable, sent to the browser for hydration. */
 
+import type { BasketView } from './lib.js';
+
 export interface ImageData {
   src: string;
   alt: string;
@@ -104,7 +106,7 @@ export interface PageData {
   cookiePolicyHref: string;
   footerNotice: string;
   /** A page of a module (lib.ts moduleRoute), drawn without a layout; null for content. */
-  module: { kind: 'forgotpassword' | 'basket'; title: string } | null;
+  module: { kind: 'forgotpassword' | 'basket'; title: string; basket?: BasketView | null } | null;
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */

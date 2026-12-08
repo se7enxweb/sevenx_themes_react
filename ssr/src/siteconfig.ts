@@ -26,6 +26,11 @@ export interface SiteConfig {
   privacyPolicyNodeId?: number;
   /** The footer line, as the siteaccess translates it (exp:react:config). */
   footerNotice?: string;
+  /**
+   * Pages that need a newer kernel, switched on once it is live: "shop/basket" renders the session's basket through
+   * the session end point (commerce set, graphql/query for the visitor). Off by default.
+   */
+  enabledModules?: string[];
 }
 
 const FILE = process.env['EXP_SSR_SITE_CONFIG'] || join(dirname(fileURLToPath(import.meta.url)), '..', 'site.config.json');

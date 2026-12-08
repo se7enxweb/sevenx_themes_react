@@ -43,7 +43,13 @@ every answer is the PHP page. A visitor with a session cookie gets them from PHP
 session's form token.
 
 The kernel keeps a basket per session, so a visitor without a session cookie has none: `shop/basket` is media's
-empty basket for them, and the PHP page for everyone else.
+empty basket for them. With `"enabledModules": ["shop/basket"]` in `site.config.json` (off by default; it needs a
+kernel whose commerce basket answers the web session's basket through `graphql/query`, the commerce set and the
+policy `graphql/query` for the visitors), an anonymous visitor with a session gets the session's basket too: the
+service reads it with the visitor's cookie from `<prefix>/graphql/query`, renders it for that request only (no page
+cache, no API cache, `private, no-store`), and its forms post to the kernel as media's do. Everything else stays
+with PHP: a signed-in visitor (the forms need the session's form token), a basket with a shipping line (the
+handler's link is not in the API), and any answer of the end point that is not the basket.
 
 Only forms that need nothing from a session or from data the API does not give are drawn here. These stay with PHP:
 

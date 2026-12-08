@@ -3,7 +3,7 @@
 import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
 import { aliasHref, jsonForScript } from './lib.js';
-import { EmptyBasket } from './module/Basket.js';
+import { Basket } from './module/Basket.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
 import { Footer } from './pagelayout/Footer.js';
@@ -92,7 +92,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
       <div id="page" role="main">
         <div id="main" className="main-content-block">
           {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
-          {page.module?.kind === 'basket' && <EmptyBasket page={page} />}
+          {page.module?.kind === 'basket' && <Basket page={page} />}
         </div>
         <Footer page={page} />
       </div>

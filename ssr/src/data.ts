@@ -3,7 +3,7 @@
 import { createClient, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ModuleRoute, type ServiceConfig } from './lib.js';
+import { aliasHref, basketView, classSlug, formatDate, localizeHtml, siteHref, stripOrigin, type ApiBasket, type BasketView, type ModuleRoute, type ServiceConfig } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
@@ -268,7 +268,47 @@ function buildChrome(data: Raw, config: ServiceConfig, menuIds: number[], pathAr
 }
 
 /** A page of a module that react_media draws itself (MODULE_PAGES): the page around it, from the API; the form is static. */
-export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute): Promise<{ page: PageData; cacheTags: string[] }> {
+/** The fields of commerce.basket.get that media's basket shows. */
+const SESSION_BASKET_QUERY = `query ReactMediaSessionBasket { commerceBasketGet {
+  currency vatKnown
+  lines { id nodeId name count unitIncVat vatPercent discountPercent totalIncVat totalExVat options { name value additionalPrice } }
+  totals { totalIncVat totalExVat shippingIncVat shippingExVat } } }`;
+
+/**
+ * The basket of the visitor's own web session, through the site's session end point (graphql/query) with the
+ * visitor's cookie: the basket the shop's forms fill. Read only (no form token needed); never cached. Declined
+ * (NotMine) when the end point does not give it (an older kernel, the commerce set off, no graphql/query policy) or
+ * when the page needs what the API does not give.
+ */
+export async function loadSessionBasket(config: ServiceConfig, cookie: string): Promise<BasketView | null> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), config.timeoutMs);
+  let body: { data?: { commerceBasketGet?: ApiBasket | null } | null; errors?: { message?: string }[] };
+  try {
+    const res = await fetch(`${config.siteUrl}${config.prefix}/graphql/query`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: cookie, Origin: config.siteUrl, 'X-Exp-SSR': 'off' },
+      body: JSON.stringify({ query: SESSION_BASKET_QUERY }),
+      redirect: 'manual',
+      signal: ctrl.signal,
+    });
+    if (res.status !== 200) throw new NotMine(`session basket: HTTP ${res.status}`);
+    body = (await res.json()) as typeof body;
+  } catch (e) {
+    if (e instanceof NotMine) throw e;
+    throw new NotMine(`session basket: ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+  const basket = body.data?.commerceBasketGet;
+  if (body.errors?.length || !basket) throw new NotMine(`session basket: ${body.errors?.[0]?.message ?? 'no answer'}`);
+  if (basket.lines.length === 0) return null;
+  const view = basketView(basket, config.prefix, getSiteConfig().language);
+  if (!view) throw new NotMine('session basket: a shipping line (its link is not in the API)');
+  return view;
+}
+
+export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute, basket: BasketView | null = null): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
   const base = await client.execute<Raw>(chromeQuery([...new Set(menuIds)]), { siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
@@ -287,7 +327,7 @@ export async function loadModulePage(client: ExponentialClient, config: ServiceC
       full: null,
       zones: [],
       ...buildChrome(data, config, menuIds, [], 0),
-      module: { kind: route.kind, title: route.title },
+      module: { kind: route.kind, title: route.title, basket },
     },
     cacheTags: [...new Set(base.cacheTags)],
   };

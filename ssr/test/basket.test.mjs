@@ -1,0 +1,48 @@
+// media's basket from commerce.basket.get, and when the session's basket is rendered (dist/lib.js).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { basketView, formatMoney, isSignedIn, moduleEnabled } from '../dist/lib.js';
+
+const basket = (over = {}) => ({
+  currency: 'USD',
+  vatKnown: true,
+  lines: [
+    { id: 7, nodeId: 301, name: 'Yoga mat', count: 2, unitIncVat: 25, vatPercent: 25, discountPercent: 0, totalIncVat: 50, totalExVat: 40, options: [] },
+    { id: 8, nodeId: null, name: 'Gone', count: 1, unitIncVat: 10, vatPercent: -1, discountPercent: 12.5, totalIncVat: 8.75, totalExVat: 7, options: [{ name: 'Size', value: 'L', additionalPrice: 1.5 }] },
+  ],
+  totals: { totalIncVat: 58.75, totalExVat: 47, shippingIncVat: null, shippingExVat: null },
+  ...over,
+});
+
+test('formatMoney: as the site language writes a currency, empty for none', () => {
+  assert.equal(formatMoney(1234.5, 'USD', 'en-US'), '$1,234.50');
+  assert.equal(formatMoney(null, 'USD', 'en-US'), '');
+  assert.equal(formatMoney(3, '', 'en-US'), '$3.00');
+});
+
+test('basketView: the rows and the summary of media basket.tpl', () => {
+  const v = basketView(basket(), '/react', 'en-US');
+  assert.ok(v);
+  assert.equal(v.lines[0].href, '/react/content/view/full/301');
+  assert.equal(v.lines[0].vat, '25 %');
+  assert.equal(v.lines[0].priceIncVat, '$25.00');
+  assert.equal(v.lines[0].discount, '0%');
+  assert.equal(v.lines[1].vat, 'Unknown', 'vat_value -1');
+  assert.equal(v.lines[1].discount, '12.5%');
+  assert.deepEqual(v.lines[1].options, [{ name: 'Size', value: 'L', price: '$1.50' }]);
+  assert.equal(v.subtotalExVat, '$47.00');
+  assert.equal(v.subtotalIncVat, '$58.75');
+});
+
+test('basketView: a shipping line needs its handler link, which the API does not give: PHP', () => {
+  assert.equal(basketView(basket({ totals: { totalIncVat: 63.75, totalExVat: 51, shippingIncVat: 5, shippingExVat: 4 } }), '/react', 'en-US'), null);
+});
+
+test('isSignedIn and moduleEnabled: who gets the session basket from React', () => {
+  assert.equal(isSignedIn('eZSESSID=a; is_logged_in=true'), true);
+  assert.equal(isSignedIn('eZSESSID=a'), false);
+  assert.equal(isSignedIn('is_logged_in=truex'), false);
+  assert.equal(moduleEnabled(undefined, 'shop/basket'), false, 'off by default');
+  assert.equal(moduleEnabled([], 'shop/basket'), false);
+  assert.equal(moduleEnabled(['shop/basket'], 'shop/basket'), true);
+});
