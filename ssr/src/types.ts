@@ -145,6 +145,8 @@ export interface PageData {
   prefix: string;
   /** The page's own address in the siteaccess. */
   href: string;
+  /** A node's view (sitemap, tag cloud): the node's own address, which media's share_metadata() names (og:url). */
+  nodeHref?: string;
   siteName: string;
   language: string;
   /** introHtml: the full intro of a topic (content/parts/topic_header.tpl). */

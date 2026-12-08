@@ -657,6 +657,7 @@ export async function loadNodeViewPage(client: ExponentialClient, config: Servic
     page: {
       prefix: config.prefix,
       href: aliasHref(config.prefix, alias),
+      nodeHref: aliasHref(config.prefix, nodeAlias),
       siteName: siteConfig.siteName,
       language: siteConfig.language,
       node: { locationId: route.nodeId, contentId, name, classIdentifier: '', pathArray },

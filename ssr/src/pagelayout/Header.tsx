@@ -14,15 +14,15 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
-import { aliasHref, htmlAttr, pageWithoutNode } from '../lib.js';
+import { aliasHref, htmlAttr } from '../lib.js';
 import type { MenuItem, PageData } from '../types.js';
 
 const LOGO = '/extension/sevenx_themes_media/design/media/images/site-logo.svg';
 
 export function SiteLogo({ page }: { page: PageData }): ReactElement {
-  // A module's page: the image as markup, not an <img> element, for which React would put a preload link at the top
-  // of the head; media's pagelayout writes no preload without a node. Content pages keep it.
-  if (pageWithoutNode(page.module)) {
+  // A module's page or a node's view (sitemap, tag cloud): the image as markup, not an <img> element, for which React
+  // would put a preload link at the top of the head; media writes that preload on content pages only, which keep it.
+  if (page.module) {
     return <a className="site-logo" href={aliasHref(page.prefix, '')} title={page.siteName} dangerouslySetInnerHTML={{ __html: `<img src="${LOGO}" alt="${htmlAttr(page.siteName)}" />` }} />;
   }
   return (
