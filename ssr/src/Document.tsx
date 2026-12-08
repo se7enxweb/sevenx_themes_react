@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react';
 import { Layout } from './explayouts/Layout.js';
-import { aliasHref, jsonForScript } from './lib.js';
+import { aliasHref, jsonForScript, pageWithoutNode } from './lib.js';
 import { ForgotPassword } from './module/ForgotPassword.js';
 import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
@@ -35,6 +35,11 @@ function breadcrumbJson(doc: DocumentData, page: PageData): string {
 }
 
 export function Document({ doc, page }: { doc: DocumentData; page: PageData }): ReactElement {
+  // xrowmetadata's share_metadata(): a module's page has no node, so the site's name and no address or locale
+  const nodeless = pageWithoutNode(page.module);
+  const share = nodeless
+    ? { title: page.siteName, url: '', locale: '' }
+    : { title: page.node.name, url: `${doc.siteUrl}${page.href}`.replace(/\/+$/, ''), locale: page.language.replace('-', '_') };
   const home = aliasHref(page.prefix, '');
   return (
     <html lang={page.language}>
@@ -51,12 +56,12 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
         {/* media's page head: the site description for every page, the page's own address as requested */}
         <meta property="og:site_name" content={page.siteName} />
         <meta property="og:type" content="website" />
-        <meta property="og:title" content={page.node.name} />
+        <meta property="og:title" content={share.title} />
         <meta property="og:description" content={doc.siteDescription} />
-        <meta property="og:url" content={`${doc.siteUrl}${page.href}`.replace(/\/+$/, '')} />
-        <meta property="og:locale" content={page.language.replace('-', '_')} />
+        <meta property="og:url" content={share.url} />
+        <meta property="og:locale" content={share.locale} />
         <meta name="twitter:card" content="summary" />
-        <meta name="twitter:title" content={page.node.name} />
+        <meta name="twitter:title" content={share.title} />
         <meta name="twitter:description" content={doc.siteDescription} />
         <link rel="license" href={LICENSE} />
         <link rel="schema.dcterms" href="http://purl.org/dc/terms/" />

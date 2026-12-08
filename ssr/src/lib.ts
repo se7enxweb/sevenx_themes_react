@@ -730,3 +730,17 @@ export function lineHref(prefix: string, nodeId: number | null, aliases: Readonl
   const alias = nodeId !== null ? aliases.get(nodeId) : undefined;
   return aliasHref(prefix, alias !== undefined && alias !== '' ? alias : `content/view/full/${nodeId ?? 0}`);
 }
+
+/**
+ * A module's page drawn without a node (search, sign-in, basket ...): media's pagelayout then has no $node, which
+ * shapes its head (share_metadata() without a node; no image preload). The site map and the tag cloud are views of a
+ * node and are not.
+ */
+export function pageWithoutNode(module: { kind: string } | null | undefined): boolean {
+  return !!module && module.kind !== 'sitemap' && module.kind !== 'tagcloud';
+}
+
+/** A value as an HTML attribute value, as |wash writes it. */
+export function htmlAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#039;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
