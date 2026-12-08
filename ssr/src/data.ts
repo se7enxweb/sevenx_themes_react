@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig } from './lib.js';
+import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import type { BlockData, FullData, ImageData, Item, MenuItem, PageData, Person, ZoneData } from './types.js';
@@ -33,8 +33,22 @@ export const ITEM_SELECTION = [
 /** Children per page of a category, as media's ng_query('subtree') pages them. */
 export const CATEGORY_PAGE_SIZE = 12;
 
-function pageQuery(menuIds: number[]): string {
+/** What every page around its content shows: the social links of the site info, the footer links, the menus' nodes. */
+function chromeFields(menuIds: number[]): string {
   const menu = menuIds.map((id) => `m${id}: node(id: ${Math.trunc(id)}) { id name urlAlias }`).join(' ');
+  return `siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
+  footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
+  ${menu}`;
+}
+
+/** A page of a module (no content node): only what is around it. */
+function chromeQuery(menuIds: number[]): string {
+  return `query ReactMediaChrome($siteInfo: String!, $footerLinks: String!) {
+  ${chromeFields(menuIds)}
+}`;
+}
+
+function pageQuery(menuIds: number[]): string {
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
   node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
     ... on ng_news { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } teaser_image { alt url(alias: "i1320") } full_intro { html } body { html } }
@@ -44,9 +58,7 @@ function pageQuery(menuIds: number[]): string {
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
     ... on ng_topic { topicIntro: full_intro { html } }
     ... on ng_recipe { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } serving_calories serving_fat serving_carbohydrates serving_protein preparation_time } }
-  siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
-  footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
-  ${menu}
+  ${chromeFields(menuIds)}
 }`;
 }
 
@@ -326,6 +338,71 @@ async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, 
   return crumbs;
 }
 
+type Chrome = Pick<PageData, 'mainMenu' | 'footerMenu' | 'footerLinks' | 'social' | 'cookiePolicyHref' | 'footerNotice'>;
+
+/** The menus, the footer links and the social links from the answer of chromeFields(). */
+function buildChrome(data: Raw, config: ServiceConfig, menuIds: number[], pathArray: number[], contentId: number): Chrome {
+  const siteConfig = getSiteConfig();
+  const menuNodes = new Map<number, Raw>();
+  for (const id of menuIds) {
+    const o = obj(data[`m${id}`]);
+    if (o) menuNodes.set(id, o);
+  }
+  const menu = (entries: { nodeId: number; displayId: number }[]): MenuItem[] =>
+    entries.flatMap((e) => {
+      const n = menuNodes.get(e.nodeId);
+      if (!n) return [];
+      return [{ id: e.displayId, name: str(n['name']) ?? '', href: aliasHref(config.prefix, str(n['urlAlias']) ?? ''), active: pathArray.includes(e.nodeId) }];
+    });
+  const siteInfo = obj(data['siteInfo']) ?? {};
+  const edges = obj(obj(obj(data['footerLinks'])?.['mainLocation'])?.['children'])?.['edges'];
+  const homeId = siteConfig.homeNodeId;
+  const footerLinks: MenuItem[] = (Array.isArray(edges) ? (edges as unknown[]) : []).flatMap((e) => {
+    const n = obj(obj(e)?.['node']);
+    if (!n) return [];
+    let url = (str(obj(n['item_url'])?.['url']) ?? '').trim();
+    if (url === '') return [];
+    if (url === '/content/edit') url = contentId ? `/content/edit/${contentId}` : '/user/login';
+    else if (url === '/content/view/sitemap' || url === '/content/view/tagcloud') url = `${url}/${homeId}`;
+    return [{ id: num(obj(n['location'])?.['id']) ?? 0, name: str(n['name']) ?? '', href: url.startsWith('http') ? url : siteHref(config.prefix, url), active: false }];
+  });
+  return {
+    mainMenu: menu(siteConfig.mainMenu),
+    footerMenu: menu(siteConfig.footerMenu),
+    footerLinks,
+    social: { facebook: str(obj(siteInfo['facebook'])?.['url']), twitter: str(obj(siteInfo['twitter'])?.['url']), instagram: str(obj(siteInfo['instagram'])?.['url']), linkedin: str(obj(siteInfo['linkedin'])?.['url']) },
+    // media links the cookie policy with ezroot (no siteaccess prefix)
+    cookiePolicyHref: '/cookie-policy#cookie-settings',
+    footerNotice: siteConfig.footerNotice ?? 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.',
+  };
+}
+
+/** A page of a module that react_media draws itself (MODULE_PAGES): the page around it, from the API; the form is static. */
+export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute): Promise<{ page: PageData; cacheTags: string[] }> {
+  const siteConfig = getSiteConfig();
+  const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
+  const base = await client.execute<Raw>(chromeQuery([...new Set(menuIds)]), { siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId });
+  const data = base.data ?? {};
+  return {
+    page: {
+      prefix: config.prefix,
+      href: aliasHref(config.prefix, alias),
+      siteName: siteConfig.siteName,
+      language: siteConfig.language,
+      // no node: the user menu's sitemap and tag cloud start at the site root, as media's pagelayout does
+      node: { locationId: siteConfig.homeNodeId, contentId: 0, name: route.title, classIdentifier: '', pathArray: [] },
+      layoutType: '',
+      breadcrumb: [],
+      descriptionHtml: null,
+      full: null,
+      zones: [],
+      ...buildChrome(data, config, menuIds, [], 0),
+      module: { kind: route.kind, title: route.title },
+    },
+    cacheTags: [...new Set(base.cacheTags)],
+  };
+}
+
 /** The whole page: the node, its layout (header and footer come from the shared layout's linked zones), menus. */
 /**
  * layout.tpl's hidden description: the page's teaser_intro, asked on its own for the page's class, because not every
@@ -384,30 +461,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   if (declined) throw new NotMine(declined);
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
-  const menuNodes = new Map<number, Raw>();
-  for (const id of menuIds) {
-    const o = obj(data[`m${id}`]);
-    if (o) menuNodes.set(id, o);
-  }
-  const menu = (entries: { nodeId: number; displayId: number }[]): MenuItem[] =>
-    entries.flatMap((e) => {
-      const n = menuNodes.get(e.nodeId);
-      if (!n) return [];
-      return [{ id: e.displayId, name: str(n['name']) ?? '', href: aliasHref(config.prefix, str(n['urlAlias']) ?? ''), active: pathArray.includes(e.nodeId) }];
-    });
-  const siteInfo = obj(data['siteInfo']) ?? {};
-  const edges = obj(obj(obj(data['footerLinks'])?.['mainLocation'])?.['children'])?.['edges'];
-  const homeId = siteConfig.homeNodeId;
   const contentId = num(node['id']) ?? 0;
-  const footerLinks: MenuItem[] = (Array.isArray(edges) ? (edges as unknown[]) : []).flatMap((e) => {
-    const n = obj(obj(e)?.['node']);
-    if (!n) return [];
-    let url = (str(obj(n['item_url'])?.['url']) ?? '').trim();
-    if (url === '') return [];
-    if (url === '/content/edit') url = contentId ? `/content/edit/${contentId}` : '/user/login';
-    else if (url === '/content/view/sitemap' || url === '/content/view/tagcloud') url = `${url}/${homeId}`;
-    return [{ id: num(obj(n['location'])?.['id']) ?? 0, name: str(n['name']) ?? '', href: url.startsWith('http') ? url : siteHref(config.prefix, url), active: false }];
-  });
+  const chrome = buildChrome(data, config, menuIds, pathArray, contentId);
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
   await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks)))]);
   return {
@@ -423,13 +478,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       breadcrumb,
       full,
       zones,
-      mainMenu: menu(siteConfig.mainMenu),
-      footerMenu: menu(siteConfig.footerMenu),
-      footerLinks,
-      social: { facebook: str(obj(siteInfo['facebook'])?.['url']), twitter: str(obj(siteInfo['twitter'])?.['url']), instagram: str(obj(siteInfo['instagram'])?.['url']), linkedin: str(obj(siteInfo['linkedin'])?.['url']) },
-      // media links the cookie policy with ezroot (no siteaccess prefix)
-      cookiePolicyHref: '/cookie-policy#cookie-settings',
-      footerNotice: siteConfig.footerNotice ?? 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.',
+      ...chrome,
+      module: null,
     },
     cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags, ...extraTags])],
   };
