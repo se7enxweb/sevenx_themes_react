@@ -4,6 +4,8 @@
  *
  * Environment: EXP_SSR_LISTEN (127.0.0.1:7390), EXP_SSR_SITE_URL (origin of the site), EXP_SSR_API_URL (default the
  * site), EXP_SSR_SITEACCESS (react), EXP_SSR_PATH_PREFIX (/react), EXP_SSR_LOG (file; default stdout).
+ * The cache of API answers: EXP_SSR_API_CACHE (on/off), EXP_SSR_VALKEY_URL (none: in this process), EXP_SSR_VALKEY_PREFIX,
+ * EXP_SSR_API_CACHE_TTL. Purges: EXP_SSR_WEBHOOK_SECRET switches on the kernel's webhooks at POST /_ssr/webhook.
  */
 
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFile, type WriteStream } from 'node:fs';
@@ -13,16 +15,22 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
+import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadPage, makeClient, NotMine } from './data.js';
 import { Document } from './Document.js';
 import { parseRequestPath, readConfig } from './lib.js';
 import { themeAssets } from './theme.js';
 import type { DocumentData } from './types.js';
+import { makeWebhookHandler } from './webhook.js';
 
 const VERSION = '0.0.1.0';
 const here = dirname(fileURLToPath(import.meta.url));
 const config = readConfig(process.env);
-const client = makeClient(config);
+const apiCache = readApiCacheConfig(process.env, config.siteaccess);
+const apiStore = apiCache.enabled ? makeStore(apiCache) : null;
+const apiStats = newStats();
+const client = makeClient(config, apiStore ? cachingFetch({ store: apiStore, ttlSeconds: apiCache.ttlSeconds, stats: apiStats }) : undefined);
+const webhookSecret = process.env['EXP_SSR_WEBHOOK_SECRET'] ?? '';
 const log: WriteStream | NodeJS.WriteStream = config.logFile ? createWriteStream(config.logFile, { flags: 'a' }) : process.stdout;
 const stats = { started: new Date().toISOString(), rendered: 0, passed: 0, errors: 0 };
 
@@ -76,7 +84,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (url.pathname === '/_ssr/health' || url.pathname === `${config.prefix}/_ssr/health`) {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ status: 'ok', version: VERSION, siteaccess: config.siteaccess, prefix: config.prefix, client: CLIENT !== null, cached: pageCache.size, ...stats }));
+    const apiCached = apiStore ? await apiStore.size().catch(() => null) : null;
+    res.end(JSON.stringify({ status: 'ok', version: VERSION, siteaccess: config.siteaccess, prefix: config.prefix, client: CLIENT !== null, cached: pageCache.size, apiCache: apiStore ? { store: apiStore.kind, ttl: apiCache.ttlSeconds, entries: apiCached, ...apiStats } : null, webhook: webhookSecret !== '', ...stats }));
     return;
   }
   if (url.pathname === '/_ssr/purge' && req.method === 'POST') {
@@ -89,10 +98,18 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     } catch {
       /* no body: everything */
     }
-    const n = purge(tags);
-    warmUp().catch(() => undefined);
+    const n = await purgeEverywhere(tags);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify({ purged: n }));
+    res.end(JSON.stringify(n));
+    return;
+  }
+  if ((url.pathname === '/_ssr/webhook' || url.pathname === `${config.prefix}/_ssr/webhook`) && req.method === 'POST') {
+    if (!webhook) {
+      res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('no webhook secret (EXP_SSR_WEBHOOK_SECRET)\n');
+      return;
+    }
+    await webhook(req, res);
     return;
   }
   if (url.pathname.startsWith(ASSET_PREFIX)) {
@@ -244,13 +261,14 @@ async function cached(alias: string): Promise<Entry> {
 }
 
 /**
- * Marks the pages that showed any of these cache tags (all pages without tags) as out of date and renders them again:
- * until the new render is there, the old copy is still served. Loopback only: the front never sends POST here.
+ * Marks the pages that showed any of these cache tags (all pages without tags, or with ez-all) as out of date and
+ * renders them again: until the new render is there, the old copy is still served.
  */
 function purge(tags: string[]): number {
   let n = 0;
+  const all = purgesAll(tags);
   for (const [alias, entry] of pageCache) {
-    if (tags.length === 0 || (entry.tags ?? []).some((t) => tags.includes(t))) {
+    if (all || (entry.tags ?? []).some((t) => tags.includes(t))) {
       entry.at = 0;
       render(alias).catch(() => undefined);
       n++;
@@ -258,6 +276,30 @@ function purge(tags: string[]): number {
   }
   return n;
 }
+
+/**
+ * The API answers first, then the pages: a page rendered again must not find the old answers. A failure of the shared
+ * store (Valkey) is thrown after the pages are marked, so a webhook is retried.
+ */
+async function purgeEverywhere(tags: string[]): Promise<{ purged: number; answers: number }> {
+  let failure: unknown = null;
+  const answers = apiStore ? await apiStore.purge(tags).catch((e: unknown) => ((failure = e), 0)) : 0;
+  const purged = purge(tags);
+  warmUp().catch(() => undefined);
+  line({ event: 'purge', tags: tags.slice(0, 50), pages: purged, answers, ...(failure ? { error: String(failure) } : {}) });
+  if (failure) throw failure;
+  return { purged, answers };
+}
+
+const webhook = webhookSecret === ''
+  ? null
+  : makeWebhookHandler({
+      secret: webhookSecret,
+      invalidate: async (tags) => {
+        await purgeEverywhere(tags);
+      },
+      onOutcome: (o, info) => line({ event: 'webhook', status: o.status, kind: info.event, delivery: info.delivery, ...('reason' in o ? { reason: o.reason } : {}), ...('tags' in o ? { tags: o.tags.length } : {}) }),
+    });
 
 /** Every address of this siteaccess a page links to (front page, menus, lists), without view parameters. */
 function linkedAliases(html: string): string[] {
@@ -313,7 +355,7 @@ server.keepAliveTimeout = 65_000;
 server.listen(config.port, config.host, () => {
   const restored = restoreCache();
   warmUp().catch(() => undefined);
-  line({ event: 'listening', restored, version: VERSION, host: config.host, port: config.port, siteaccess: config.siteaccess, prefix: config.prefix, site: config.siteUrl, client: CLIENT });
+  line({ event: 'listening', restored, version: VERSION, host: config.host, port: config.port, siteaccess: config.siteaccess, prefix: config.prefix, site: config.siteUrl, client: CLIENT, apiCache: apiStore ? `${apiStore.kind} ${apiCache.ttlSeconds}s` : 'off', webhook: webhookSecret !== '' });
 });
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, () => {

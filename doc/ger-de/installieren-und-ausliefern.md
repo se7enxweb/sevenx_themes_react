@@ -44,6 +44,9 @@ Drei Betriebsarten:
 
 Zustand: `GET http://127.0.0.1:7390/_ssr/health`.
 
+Der Seiten-Cache, der Cache der API-Antworten (in Valkey mit `EXP_SSR_VALKEY_URL`) und der Webhook des Kernels, der
+sie leert (`EXP_SSR_WEBHOOK_SECRET`): [Cache und Leeren](cache-und-leeren.md).
+
 ## Wie Requests geleitet werden
 
 `GET`- und `HEAD`-Requests unterhalb des Präfix gehen an Node. Eine gerenderte Seite trägt `X-Exp-Render: react-ssr`;
