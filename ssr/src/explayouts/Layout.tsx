@@ -1,7 +1,7 @@
 /** design/media/templates/explayouts: layout.tpl, zone.tpl, block/block.tpl and the block templates the front page uses. */
 
 import { useEffect, useState, type ReactElement } from 'react';
-import { FullView } from '../content/full.js';
+import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
 import { ItemView } from '../content/views.js';
 import { blockClassName, layoutTypeClass, param, siteHref, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
@@ -53,6 +53,13 @@ function TplBlock({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement 
   if (name === 'header') return <Header page={ctx.page} />;
   if (name === 'footer') return <Footer page={ctx.page} />;
   if (name === 'breadcrumb') return <Breadcrumb page={ctx.page} />;
+  // the parts of a full view that a layout places one by one (explayouts/tpl_block/<name>.tpl)
+  const full = ctx.page.full;
+  if (!full) return null;
+  if (name === 'article_header') return <FullHeader full={full} name={ctx.page.node.name} />;
+  if (name === 'article_media' || name === 'image') return <FullImage full={full} name={ctx.page.node.name} />;
+  if (name === 'article_body' || name === 'body') return <FullBody full={full} />;
+  if (name === 'recipe_info') return <RecipeInfo full={full} />;
   return null;
 }
 
@@ -288,6 +295,25 @@ function Zone({ zone, ctx }: { zone: ZoneData; ctx: Ctx }): ReactElement {
   );
 }
 
+/** layout.tpl, layout_4 (full views): post_header, then left and right in a bootstrap row, then the other zones. */
+function Layout4({ mid, ctx }: { mid: ZoneData[]; ctx: Ctx }): ReactElement {
+  const zone = (id: string) => mid.filter((z) => z.identifier === id).map((z) => <Zone key={z.identifier} zone={z} ctx={ctx} />);
+  return (
+    <>
+      {zone('post_header')}
+      <div className="container">
+        <div className="row">
+          <div className="col-lg-8">{zone('left')}</div>
+          <div className="col-lg-4">{zone('right')}</div>
+        </div>
+      </div>
+      {mid.filter((z) => !['post_header', 'left', 'right'].includes(z.identifier)).map((z) => (
+        <Zone key={z.identifier} zone={z} ctx={ctx} />
+      ))}
+    </>
+  );
+}
+
 /** layout.tpl: header zones, <main> with the content zones, footer zones. */
 export function Layout({ page }: { page: PageData }): ReactElement {
   const ctx: Ctx = { page };
@@ -302,10 +328,9 @@ export function Layout({ page }: { page: PageData }): ReactElement {
       <main className="main-content-block" itemScope itemType="http://schema.org/WebPage">
         <header className="visually-hidden">
           <h1 itemProp="name">{page.node.name}</h1>
+          {page.descriptionHtml && <div itemProp="description" dangerouslySetInnerHTML={{ __html: page.descriptionHtml }} />}
         </header>
-        {mid.map((z) => (
-          <Zone key={z.identifier} zone={z} ctx={ctx} />
-        ))}
+        {page.layoutType === 'layout_4' ? <Layout4 mid={mid} ctx={ctx} /> : mid.map((z) => <Zone key={z.identifier} zone={z} ctx={ctx} />)}
       </main>
       {post.map((z) => (
         <Zone key={z.identifier} zone={z} ctx={ctx} />

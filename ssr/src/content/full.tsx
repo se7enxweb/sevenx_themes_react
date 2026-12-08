@@ -105,6 +105,149 @@ function Article({ full }: { full: FullData }): ReactElement {
   );
 }
 
+/** content/parts/full_header.tpl (tpl_block article_header): eyebrow, the name as h1, the author line. */
+export function FullHeader({ full, name }: { full: FullData; name: string }): ReactElement {
+  return (
+    <header className="full-page-header">
+      <div className="container">
+        {full.mainTopic && (
+          <div className="full-page-eyebrow">
+            <a className="main-topic" href={full.mainTopic.href}>
+              {full.mainTopic.name}
+            </a>
+          </div>
+        )}
+        <h1 className="full-page-title">
+          <span className="exp_string-field">{name}</span>
+        </h1>
+        <div className="full-page-info">
+          {full.authors.map((a, i) => (
+            <a key={i} className="author" href={a.href}>
+              {a.name}
+            </a>
+          ))}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** content/parts/full_image.tpl (tpl_block article_media). */
+export function FullImage({ full, name }: { full: FullData; name: string }): ReactElement | null {
+  if (!full.image) return null;
+  // full_image.tpl: alternative_text|first_set($node.name), which in practice writes the content's name
+  return (
+    <div className="full-page-image">
+      <div>
+        <figure className="image-wrapper">
+          <img src={full.image.src} loading="lazy" alt={name} />
+        </figure>
+      </div>
+    </div>
+  );
+}
+
+function Tags({ full }: { full: FullData }): ReactElement | null {
+  if (full.tags.length === 0) return null;
+  return (
+    <div className="full-page-tags" role="list" aria-label="Related tags">
+      {full.tags.map((t) => (
+        <a key={t.href} href={t.href} aria-label={`Tag ${t.name}`} role="listitem">
+          {t.name}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** content/parts/full_body.tpl (tpl_block article_body): intro, body, tags. */
+export function FullBody({ full }: { full: FullData }): ReactElement {
+  return (
+    <div className="full-page-body">
+      {full.introHtml && (
+        <div className="full-page-intro">
+          <Html html={full.introHtml} />
+        </div>
+      )}
+      {full.bodyHtml && <Html html={full.bodyHtml} />}
+      <Tags full={full} />
+    </div>
+  );
+}
+
+function ShareButtons({ full }: { full: FullData }): ReactElement {
+  const u = phpUrlencode(full.shareUrl);
+  const t = phpUrlencode(full.title);
+  const links: [string, string, string][] = [
+    ['Twitter', 'twitter', `https://twitter.com/intent/tweet?url=${u}`],
+    ['LinkedIn', 'linkedin', `https://www.linkedin.com/shareArticle?mini=true&url=${u}&title=${t}`],
+    ['Facebook', 'facebook', `https://www.facebook.com/sharer.php?u=${u}&t=${t}`],
+  ];
+  return (
+    <div className="social-share-wrapper">
+      <div className="social-share static-social-buttons">
+        <ul className="social">
+          {links.map(([label, icon, href]) => (
+            <li key={icon}>
+              <a className="static-social-button" aria-label={`Share on ${label}`} target="_blank" rel="nofollow" href={href}>
+                <i className={`icon-${icon}`}></i>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+const Int = ({ n }: { n: number }): ReactElement => <span className="exp_integer-field">{n}</span>;
+
+/** content/parts/full_recipe_info.tpl (tpl_block recipe_info): calories, fat, carbs, protein, time, share. */
+export function RecipeInfo({ full }: { full: FullData }): ReactElement | null {
+  const r = full.recipe;
+  if (!r) return null;
+  const serving: [number | null, string][] = [[r.fat, 'fat'], [r.carbs, 'carbs'], [r.protein, 'protein']];
+  return (
+    <div className="full-recipe-info">
+      {r.calories !== null && (
+        <div className="recipe-calories">
+          <Int n={r.calories} /> cal
+        </div>
+      )}
+      <ul className="recipe-serving-info">
+        {serving.filter(([n]) => n !== null).map(([n, label]) => (
+          <li key={label}>
+            <Int n={n as number} /> <span className="tt">{label}</span>
+          </li>
+        ))}
+      </ul>
+      {r.preparationTime !== null && (
+        <div className="recipe-time">
+          Preparation time{' '}
+          <time>
+            <Int n={r.preparationTime} /> min
+          </time>
+        </div>
+      )}
+      <ShareButtons full={full} />
+    </div>
+  );
+}
+
+/** views/full/ng_recipe.tpl, for a layout that shows the recipe in one full_view block. */
+function Recipe({ full }: { full: FullData }): ReactElement {
+  return (
+    <article className="view-type view-type-full ng-recipe">
+      <FullHeader full={full} name={full.title} />
+      {full.image && <FullImage full={full} name={full.title} />}
+      <div className="container container-narrow">
+        <FullBody full={full} />
+        <RecipeInfo full={full} />
+      </div>
+    </article>
+  );
+}
+
 const COLUMN_CLASS: Record<string, string> = { '1': 'col-12', '2': 'col-sm-6', '3': 'col-md-4 col-sm-6', '4': 'col-lg-3 col-md-4 col-sm-6' };
 
 /** pagerfanta's ngsite view, page 1 (later pages are media's until view parameters are rendered here). */
@@ -193,6 +336,7 @@ export const FULL_VIEWS: Record<string, (props: { full: FullData; href: string }
   ng_article: Article,
   ng_blog_post: Article,
   ng_category: Category,
+  ng_recipe: Recipe,
 };
 
 export function FullView({ full, href }: { full: FullData | null; href: string }): ReactElement | null {

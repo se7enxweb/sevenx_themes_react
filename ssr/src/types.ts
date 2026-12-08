@@ -72,6 +72,8 @@ export interface FullData {
   tags: { name: string; href: string }[];
   /** The page's absolute address, for the share buttons. */
   shareUrl: string;
+  /** ng_recipe: the nutrition box (content/parts/full_recipe_info.tpl); null fields are empty. */
+  recipe: { calories: number | null; fat: number | null; carbs: number | null; protein: number | null; preparationTime: number | null } | null;
   /** ng_category: its children (first page), as the category shows them. */
   children: Item[];
   childrenTotal: number;
@@ -89,6 +91,8 @@ export interface PageData {
   language: string;
   node: { locationId: number; contentId: number; name: string; classIdentifier: string; pathArray: number[] };
   layoutType: string;
+  /** layout.tpl's hidden page description: the first of description, teaser_intro and intro that has content. */
+  descriptionHtml: string | null;
   /** Site root first, the page last (no link). Empty on the site root. */
   breadcrumb: Person[];
   full: FullData | null;

@@ -34,9 +34,12 @@ function pageQuery(menuIds: number[]): string {
   const menu = menuIds.map((id) => `m${id}: node(id: ${Math.trunc(id)}) { id name urlAlias }`).join(' ');
   return `query ReactMediaPage($alias: String!, $siteInfo: String!, $footerLinks: String!) {
   node(urlAlias: $alias) { id name classIdentifier published location { id pathString }
+    ... on ng_article { pageIntro: teaser_intro { html } } ... on ng_blog_post { pageIntro: teaser_intro { html } } ... on ng_recipe { pageIntro: teaser_intro { html } }
+    ... on ng_category { pageIntro: teaser_intro { html } } ... on ng_frontpage { pageIntro: teaser_intro { html } }
     ... on ng_article { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
     ... on ng_blog_post { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } }
-    ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns } }
+    ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
+    ... on ng_recipe { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } serving_calories serving_fat serving_carbohydrates serving_protein preparation_time } }
   siteInfo: content(remoteId: $siteInfo) { ... on ng_site_info { facebook { url } twitter { url } instagram { url } linkedin { url } } }
   footerLinks: content(remoteId: $footerLinks) { mainLocation { children(classes: ["ng_menu_item"], limit: 50) { edges { node { name location { id } ... on ng_menu_item { item_url { url } target_blank } } } } } }
   ${menu}
@@ -165,6 +168,9 @@ function toFull(node: Raw, config: ServiceConfig, alias: string): FullData | nul
     // media lists the main topic first, then the tags, each once
     tags: [...tags(node['main_topic']), ...tags(node['tags'])].filter((t, i, all) => all.findIndex((u) => u.href === t.href) === i),
     shareUrl: `${config.siteUrl}${aliasHref(config.prefix, alias)}`,
+    recipe: cls === 'ng_recipe'
+      ? { calories: num(node['serving_calories']), fat: num(node['serving_fat']), carbs: num(node['serving_carbohydrates']), protein: num(node['serving_protein']), preparationTime: num(node['preparation_time']) }
+      : null,
     ...categoryChildren(node, config),
   };
 }
@@ -268,6 +274,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       language: siteConfig.language,
       node: { locationId: num(loc?.['id']) ?? 0, contentId, name: str(node['name']) ?? '', classIdentifier: str(node['classIdentifier']) ?? '', pathArray },
       layoutType: layout.layout.type ?? '',
+      descriptionHtml: html(obj(node['pageIntro'])?.['html'], config),
       breadcrumb,
       full,
       zones,
