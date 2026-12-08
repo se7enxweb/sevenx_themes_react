@@ -80,6 +80,29 @@
     "starter",
     "starter_ger"
   ],
+  "relatedSites": [
+    {
+      "siteaccess": "site",
+      "prefix": "",
+      "locale": "",
+      "homePath": "/1/2/89/",
+      "homeAlias": ""
+    },
+    {
+      "siteaccess": "bold",
+      "prefix": "/bold",
+      "locale": "",
+      "homePath": "/1/2/73/",
+      "homeAlias": "bold-agency"
+    },
+    {
+      "siteaccess": "bold_ger",
+      "prefix": "/bold_ger",
+      "locale": "",
+      "homePath": "/1/2/73/",
+      "homeAlias": "bold-agency"
+    }
+  ],
   "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React",
   "holdAliases": {
     "video": "its manual collection still shows more items than media after PR 473"

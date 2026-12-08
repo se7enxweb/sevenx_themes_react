@@ -12,8 +12,8 @@ export type Signer = (url: string, method: string) => string | null;
 
 const SIZE = 'mqdefault';
 export const VIDEO_PLACEHOLDER = '/extension/sevenx_themes_media/design/media/images/video-placeholder.svg';
-export const youtubeThumbPath = (id: string): string => `/var/site/storage/images/_video-thumbnails/youtube-${id}-${SIZE}.jpg`;
-const shippedThumbPath = (id: string): string => `/extension/sevenx_themes_media/design/media/images/video-thumbnails/youtube-${id}-${SIZE}.jpg`;
+export const youtubeThumbPath = (id: string, size: string = SIZE): string => `/var/site/storage/images/_video-thumbnails/youtube-${id}-${size}.jpg`;
+const shippedThumbPath = (id: string, size: string = SIZE): string => `/extension/sevenx_themes_media/design/media/images/video-thumbnails/youtube-${id}-${size}.jpg`;
 
 const known = new Map<string, { path: string; until: number }>();
 const NOT_FOUND_FOR = 10 * 60 * 1000;
@@ -29,16 +29,18 @@ async function exists(siteUrl: string, path: string, sign?: Signer): Promise<boo
   }
 }
 
-export async function videoThumb(id: string, siteUrl: string, now = Date.now(), sign?: Signer): Promise<string> {
-  const k = known.get(id);
+export async function videoThumb(id: string, siteUrl: string, now = Date.now(), sign?: Signer, size: string = SIZE): Promise<string> {
+  // the video modal's trigger asks for hqdefault (videoOptions()), the item views for mqdefault
+  const key = size === SIZE ? id : `${id}-${size}`;
+  const k = known.get(key);
   if (k && k.until > now) return k.path;
-  for (const path of [youtubeThumbPath(id), shippedThumbPath(id)]) {
+  for (const path of [youtubeThumbPath(id, size), shippedThumbPath(id, size)]) {
     if (await exists(siteUrl, path, sign)) {
-      known.set(id, { path, until: Infinity });
+      known.set(key, { path, until: Infinity });
       return path;
     }
   }
-  known.set(id, { path: VIDEO_PLACEHOLDER, until: now + NOT_FOUND_FOR });
+  known.set(key, { path: VIDEO_PLACEHOLDER, until: now + NOT_FOUND_FOR });
   return VIDEO_PLACEHOLDER;
 }
 

@@ -46,6 +46,9 @@ Blöcke, die React rendert: `tpl_block`, `title`, `rich_text`, `column`, `two_co
 Collection ohne Gesamtzahl (ein älterer Kernel ohne `LayoutBlock.totalCount`), die leer oder seitenweise ist, schickt
 die Seite ebenfalls an PHP.
 
+Auch die Komponenten-Blöcke werden gerendert: `exp_component_hero` (Stile 1-3), `_lead` (1-2), `_quote` (1), `_logos`
+(1-2), `_features` (1-7) und `_about` (1-5); siehe [Layouts und Blöcke](layouts-und-bloecke.md#die-komponenten-blöcke).
+
 ## Parität ist die Schranke, und sie steht noch nicht bei 100 %
 
 Ein Seitentyp wird eingeschaltet, wenn er media sehr nahe kommt, nicht wenn er perfekt ist. Die Untergrenze des

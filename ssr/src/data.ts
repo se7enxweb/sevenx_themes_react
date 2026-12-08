@@ -9,6 +9,7 @@ import { resolveVideoThumbs } from './videothumb.js';
 import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
+import { loadComponents } from './explayouts/component-data.js';
 import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
 
 type Raw = Record<string, unknown>;
@@ -720,7 +721,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const contentId = num(node['id']) ?? 0;
   const chrome = buildChrome(data, config, menuIds, pathArray, contentId);
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
-  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl, ownRequestSignature), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks)))]);
+  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl, ownRequestSignature), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks))), loadComponents(client, config, zones.flatMap((z) => z.blocks), ownRequestSignature)]);
   return {
     page: {
       prefix: config.prefix,

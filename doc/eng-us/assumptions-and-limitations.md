@@ -43,6 +43,9 @@ types `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion`, 
 `slider`, `thumb_gallery`, `grid_gallery`) and `product_highlight`. A dynamic collection without
 its total (an older kernel without `LayoutBlock.totalCount`) that is empty or paged sends the page to PHP too.
 
+The component blocks are rendered too: `exp_component_hero` (styles 1-3), `_lead` (1-2), `_quote` (1), `_logos`
+(1-2), `_features` (1-7) and `_about` (1-5); see [Layouts and blocks](layouts-and-blocks.md#the-component-blocks).
+
 ## Parity is the gate, and it is not 100 % yet
 
 A page type is switched on when it matches media closely, not perfectly. The parity workflow's floor is 96 % of the
