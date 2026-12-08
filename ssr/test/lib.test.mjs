@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals } from '../dist/lib.js';
+import { aliasHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -212,4 +212,13 @@ test('metaDescription: media meta.tpl (tags to spaces, simplify, shorten(160))',
   const d = metaDescription(long, 'Site');
   assert.ok(d.endsWith('...'));
   assert.equal(d, (' ' + 'word '.repeat(60)).replace(/\s+/g, ' ').slice(0, 157).trim() + '...');
+test('basketViewName: the configured token, else basket', () => {
+  assert.equal(basketViewName('cart'), 'cart');
+  assert.equal(basketViewName(' buyer '), 'buyer');
+  assert.equal(basketViewName('my_cart-2'), 'my_cart-2');
+  assert.equal(basketViewName(undefined), 'basket');
+  assert.equal(basketViewName(''), 'basket');
+  assert.equal(basketViewName('../admin'), 'basket');
+  assert.equal(basketViewName('cart/x'), 'basket');
+  assert.equal(aliasHref('/react', `shop/${basketViewName('cart')}`), '/react/shop/cart');
 });

@@ -24,6 +24,8 @@ export interface SiteConfig {
   homeNodeId: number;
   cookiePolicyNodeId?: number;
   privacyPolicyNodeId?: number;
+  /** shop.ini [BasketSettings] BasketViewName: the shop's basket page is /shop/<name>. Absent: basket. */
+  basketViewName?: string;
   /** The footer line, as the siteaccess translates it (exp:react:config). */
   footerNotice?: string;
   /**

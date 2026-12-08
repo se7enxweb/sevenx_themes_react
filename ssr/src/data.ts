@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute, type NodeViewRoute } from './lib.js';
+import { aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleRoute, type NodeViewRoute, basketViewName } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
@@ -354,7 +354,7 @@ async function loadBreadcrumb(client: ExponentialClient, config: ServiceConfig, 
   return crumbs;
 }
 
-type Chrome = Pick<PageData, 'mainMenu' | 'footerMenu' | 'footerLinks' | 'social' | 'cookiePolicyHref' | 'footerNotice'>;
+type Chrome = Pick<PageData, 'mainMenu' | 'footerMenu' | 'footerLinks' | 'social' | 'cookiePolicyHref' | 'footerNotice' | 'basketViewName'>;
 
 /** The menus, the footer links and the social links from the answer of chromeFields(). */
 function buildChrome(data: Raw, config: ServiceConfig, menuIds: number[], pathArray: number[], contentId: number): Chrome {
@@ -390,6 +390,7 @@ function buildChrome(data: Raw, config: ServiceConfig, menuIds: number[], pathAr
     // media links the cookie policy with ezroot (no siteaccess prefix)
     cookiePolicyHref: '/cookie-policy#cookie-settings',
     footerNotice: siteConfig.footerNotice ?? 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.',
+    basketViewName: basketViewName(siteConfig.basketViewName),
   };
 }
 

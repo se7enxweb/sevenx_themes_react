@@ -82,6 +82,16 @@ export function parseRequestPath(pathname: string, prefix: string): RequestPath 
 }
 
 /** The address of a URL alias in the siteaccess, as media's `|ezurl` writes it: `/react/fitness`, `/react` for the root. */
+/**
+ * The basket page's view name (shop.ini [BasketSettings] BasketViewName, written to site.config.json by
+ * exp:react:config): the shop is served at /shop/<name>. Anything that is not a simple token is refused, as the
+ * kernel's eZBasket::viewName() does, and basket is used.
+ */
+export function basketViewName(name: string | undefined | null): string {
+  const n = (name ?? '').trim();
+  return /^[A-Za-z0-9_-]+$/.test(n) ? n : 'basket';
+}
+
 export function aliasHref(prefix: string, alias: string): string {
   const a = alias.replace(/^\/+|\/+$/g, '');
   if (a === '') return prefix === '' ? '/' : prefix;

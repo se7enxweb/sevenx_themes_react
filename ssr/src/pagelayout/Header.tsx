@@ -187,7 +187,7 @@ function UserMenu({ page, open, setOpen, buttonRef, wrapRef }: { page: PageData;
         <ul className="header-user-links">
           <li><a href={aliasHref(p, 'user/login')} data-exp-um="login">Sign in</a></li>
           <li><a href={aliasHref(p, 'user/register')} data-exp-um="register">Register</a></li>
-          <li><a href={aliasHref(p, 'shop/basket')} data-exp-um="basket">Cart</a></li>
+          <li><a href={aliasHref(p, `shop/${page.basketViewName}`)} data-exp-um="basket">Cart</a></li>
         </ul>
         <ul className="header-user-links header-user-site">
           <li><a href={aliasHref(p, `content/view/sitemap/${page.node.pathArray[2] ?? page.node.locationId}`)} data-exp-um="sitemap">Sitemap</a></li>

@@ -140,6 +140,8 @@ export interface TagCloudData {
   nodeId: number;
   name: string;
   tags: { keyword: string; href: string; count: number; fontSize: number }[];
+  /** The basket page's view name (/shop/<name>), from shop.ini [BasketSettings] BasketViewName. */
+  basketViewName: string;
 }
 
 /** What only the server renders (the head and the end of the body); never hydrated. */

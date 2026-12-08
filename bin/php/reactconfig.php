@@ -54,6 +54,8 @@ $config = array(
     'homeNodeId' => $home,
     'cookiePolicyNodeId' => (int)$get( $menu, 'SiteInfo', 'CookiePolicyID', 0 ),
     'privacyPolicyNodeId' => (int)$get( $menu, 'SiteInfo', 'PrivacyPolicyID', 0 ),
+    // shop.ini [BasketSettings] BasketViewName: the header's cart link goes to /shop/<name>
+    'basketViewName' => method_exists( 'eZBasket', 'viewName' ) ? eZBasket::viewName() : 'basket',
     // the footer line as the siteaccess translates it (react_media's translation names React)
     'footerNotice' => ezpI18n::tr( 'design/media/pagelayout', 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.' ),
 );
