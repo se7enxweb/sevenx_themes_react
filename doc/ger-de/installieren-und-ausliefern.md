@@ -18,6 +18,21 @@ Release, wenn npm nicht erreichbar ist, geprüft gegen die SHA-256, die in der E
 (`ssr/bundle.sha256`, Teil des getaggten Release); ein Paket, das nicht passt, wird abgelehnt. Die `.sha256` am
 GitHub-Release ist nur eine Hilfe.
 
+## Der fertige Dienst nach einem Update
+
+Ein Update über Composer oder xne bringt die Quellen der Erweiterung, nicht ihren Build (`ssr/dist`). Der
+Upgrade-Schritt `expReactUpgradeStepSsrBundle` (Stufe scripts von `./console exp:upgrade --apply`, die xne
+ausführt) legt ihn wieder an:
+
+- Er greift, wenn `ssr/dist/server.js` fehlt oder `ssr/dist` ein älteres Release-Bundle ist.
+- Er lädt `sevenx_themes_react-ssr-dist-<Version>.tar.gz` aus dem Release der installierten Version.
+- Er nimmt die Datei nur an, wenn ihr SHA-256 gleich `ssr/bundle.sha256` ist, entpackt sie nach `ssr/dist` und
+  markiert sie (`ssr/dist/.bundle.sha256`).
+- Ein eigener Build (`npm run build`, ohne Markierung) wird nie ersetzt.
+
+Danach den SSR-Dienst neu starten (`vcc node restart <Site>` oder `systemctl restart exp-react-ssr@<Benutzer>`).
+Prüfen, ohne etwas zu ändern: `./console exp:upgrade --stages=scripts`.
+
 ## Den SSR-Dienst betreiben
 
 Der Dienst lauscht nur auf 127.0.0.1 und läuft als eigener Benutzer der Site. Einstellungen per Umgebung:
