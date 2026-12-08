@@ -186,6 +186,9 @@ function render(alias: string): Promise<Entry> {
   return p;
 }
 
+/** How long a request waits for a fresh render before it is answered from an old copy (or by PHP). */
+const WAIT_MS = Number(process.env['EXP_SSR_RENDER_WAIT_MS'] ?? 3500);
+
 async function cached(alias: string): Promise<Entry> {
   const entry = pageCache.get(alias);
   const age = entry ? Date.now() - entry.at : Infinity;
@@ -193,6 +196,14 @@ async function cached(alias: string): Promise<Entry> {
   if (entry && age < STALE_MS) {
     render(alias).catch(() => undefined);
     return { ...entry, state: 'STALE' };
+  }
+  if (entry) {
+    // Older than the stale window: try a fresh render for a moment; when it fails or is slow, the old copy is still
+    // better than PHP's answer after a timeout (the render goes on and replaces it when it is done).
+    const fresh = render(alias);
+    const timeout = new Promise<null>((ok) => setTimeout(() => ok(null), WAIT_MS).unref());
+    const got = await Promise.race([fresh.catch(() => null), timeout]);
+    return got ? { ...got, state: 'MISS' } : { ...entry, state: 'STALE' };
   }
   return { ...(await render(alias)), state: 'MISS' };
 }
@@ -209,17 +220,45 @@ function purge(tags: string[]): number {
   return n;
 }
 
-/** After a start: the front page, then the pages of its main menu, so the first visitors get cached pages. */
-async function warmUp(): Promise<void> {
-  const t0 = performance.now();
-  const front = await render('').catch(() => null);
-  const hrefs = front?.html ? Array.from(front.html.matchAll(/id="menu-item-main_menu[^"]*"[^>]*><a href="([^"]+)"/g), (m) => m[1] ?? '') : [];
-  for (const href of hrefs) {
-    const p = parseRequestPath(href, config.prefix);
-    if (p) await render(p.alias).catch(() => undefined);
+/** Every address of this siteaccess a page links to (front page, menus, lists), without view parameters. */
+function linkedAliases(html: string): string[] {
+  const out = new Set<string>();
+  const re = new RegExp(`href="(${config.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:/[^"#?]*)?)"`, 'g');
+  for (const m of html.matchAll(re)) {
+    const p = parseRequestPath(m[1] ?? '', config.prefix);
+    if (p && Object.keys(p.viewParameters).length === 0 && !p.alias.startsWith('_ssr') && !/\.[a-z0-9]{2,4}$/i.test(p.alias)) out.add(p.alias);
   }
-  line({ event: 'warm', pages: 1 + hrefs.length, ms: Math.round(performance.now() - t0) });
+  return [...out];
 }
+
+/**
+ * Keeps the cache warm: the front page, then every address it links to (menus, lists, footer), two at a time; and
+ * again every EXP_SSR_REWARM_SECONDS (240) for the addresses known by then, so visitors never wait for a render.
+ */
+const REWARM_MS = Number(process.env['EXP_SSR_REWARM_SECONDS'] ?? 240) * 1000;
+let warming = false;
+async function warmUp(): Promise<void> {
+  if (warming) return;
+  warming = true;
+  const t0 = performance.now();
+  try {
+    const front = await render('').catch(() => null);
+    const aliases = new Set<string>([...pageCache.keys(), ...(front?.html ? linkedAliases(front.html) : [])]);
+    aliases.delete('');
+    const queue = [...aliases];
+    const worker = async (): Promise<void> => {
+      for (let a = queue.shift(); a !== undefined; a = queue.shift()) {
+        const e = await render(a).catch(() => null);
+        if (e?.html) for (const more of linkedAliases(e.html)) if (!aliases.has(more) && aliases.size < MAX_ENTRIES) { aliases.add(more); queue.push(more); }
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    line({ event: 'warm', pages: aliases.size + 1, cached: pageCache.size, ms: Math.round(performance.now() - t0) });
+  } finally {
+    warming = false;
+  }
+}
+setInterval(() => warmUp().catch(() => undefined), REWARM_MS).unref();
 
 const server = createServer((req, res) => {
   handle(req, res).catch((e: unknown) => {
