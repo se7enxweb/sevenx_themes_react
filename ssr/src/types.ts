@@ -122,7 +122,16 @@ export interface PageData {
   /** The basket page's view name (/shop/<name>), from shop.ini [BasketSettings] BasketViewName. */
   basketViewName: string;
   /** A page of a module (lib.ts moduleRoute, nodeViewRoute), drawn without a layout; null for content. */
-  module: { kind: 'forgotpassword' | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData } | null;
+  module: { kind: ModuleKind | 'sitemap' | 'tagcloud'; title: string; sitemap?: SitemapData; tagCloud?: TagCloudData } | null;
+  /**
+   * The signed-in user of a page drawn for one session (user/edit): the header's user menu and the form token
+   * ezformtoken writes into every POST form of the page. Absent or null on every page drawn for anyone.
+   */
+  account?: AccountChrome | null;
+  /** The sign-in form of user/login, for the session it was drawn for (accountForms.login). */
+  login?: LoginForm | null;
+  /** The profile of user/edit (accountForms.profile). */
+  profile?: ProfileData | null;
 }
 
 /** node/view/sitemap.tpl of media: the sections under a node, each with its first pages. */
@@ -155,4 +164,52 @@ export interface DocumentData {
   stylesheets: string[];
   headScripts: string[];
   clientScript: string | null;
+}
+
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile';
+
+/** accountForms.profile.menu with the user's name and the session's form token. */
+export interface AccountChrome {
+  name: string;
+  contentId: number;
+  formToken: string | null;
+  formTokenField: string;
+  menu: { profile: boolean; edit: boolean; password: boolean; basket: boolean; adminHref: string | null };
+}
+
+/** accountForms.login: the sign-in form as a visitor first sees it. */
+export interface LoginForm {
+  passkeyOptions: string | null;
+  rememberMe: boolean;
+  canRegister: boolean;
+  socialLogin: boolean;
+}
+
+/** accountForms.profile: what user/edit.tpl of media shows. */
+export interface ProfileData {
+  id: number;
+  login: string;
+  email: string;
+  name: string;
+  /** The hidden RedirectIfDiscarded of the form: the page Cancel returns to; null for none. */
+  redirectIfDiscarded: string | null;
+  links: {
+    apiKeysCanCreate: boolean;
+    apiKeysTotal: number;
+    apiKeysActive: number;
+    twoFactorSetup: boolean;
+    twoFactorPresent: boolean;
+    twoFactorActive: boolean;
+    twoFactorMethod: string | null;
+    passkeys: boolean;
+    sessions: boolean;
+    security: boolean;
+    bookmarks: boolean;
+    drafts: boolean;
+    orders: boolean;
+    pendingList: boolean;
+    notifications: boolean;
+    shop: boolean;
+    basketCount: number;
+  };
 }

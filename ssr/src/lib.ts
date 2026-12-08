@@ -1,5 +1,9 @@
 /** Pure helpers of the SSR service: no network, no React. Exported on their own (dist/lib.js) for the tests. */
 
+import type { ModuleKind } from './types.js';
+
+export type { ModuleKind };
+
 export interface ServiceConfig {
   host: string;
   port: number;
@@ -436,7 +440,7 @@ export function tocAnchors(h: string): string {
   return h.replace(/(\b(?:name|id)="|href="#)eztoc\d+_(?=\d)/g, '$1eztoc');
 }
 
-export type ModuleKind = 'forgotpassword';
+
 
 /** A page of a module that react_media draws itself: the kind of page and the last element of media's path (the title). */
 export interface ModuleRoute {
@@ -446,13 +450,15 @@ export interface ModuleRoute {
 
 /**
  * The pages of modules the service renders, by their address in the siteaccess (no view parameters, no query string).
- * Only forms that need nothing from the visitor's session: user/login (a new passkey challenge every time it is
- * shown, the redirect address), user/register (the draft account of the session and its attribute ids),
- * content/search (class ids and order, sort orders) and the information collection forms (content attribute ids)
+ * user/login and user/edit are drawn for one session (SESSION_KINDS): what they show comes from the session end point
+ * (accountForms) with the visitor's own cookie, and is never cached. user/register (the draft account of the session
+ * and its attribute ids), content/search (class ids and order, sort orders) and the information collection forms (content attribute ids)
  * stay with the PHP design.
  */
 const MODULE_PAGES: Record<string, ModuleRoute> = {
   'user/forgotpassword': { kind: 'forgotpassword', title: 'Forgot password' },
+  'user/login': { kind: 'login', title: 'Login' },
+  'user/edit': { kind: 'profile', title: 'User profile' },
 };
 
 /** The page modules switched on in site.config.json (enabledModules), e.g. shop/basket for the session's basket. */
@@ -516,4 +522,20 @@ export function moduleSwitchedOff(alias: string, enabled: readonly string[] | un
   const view = /^content\/view\/(sitemap|tagcloud)\/[1-9][0-9]{0,9}$/.exec(alias);
   if (view) return !moduleEnabled(enabled, `content/view/${view[1]}`);
   return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) && !moduleEnabled(enabled, alias);
+}
+
+/** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */
+export const SESSION_KINDS: readonly ModuleKind[] = ['login', 'profile'];
+
+/** The kernel's is_logged_in cookie: a signed-in visitor. */
+export function isSignedIn(cookie: string): boolean {
+  return /(?:^|;\s*)is_logged_in=true(?:;|$)/.test(cookie);
+}
+
+/**
+ * The address the header's "Administration" opens for a siteaccess (siteaccess_href() of media under URI matching:
+ * the siteaccess's name as the first element, from the installation's root).
+ */
+export function adminHref(siteaccess: string | null): string | null {
+  return siteaccess && /^[A-Za-z0-9_-]+$/.test(siteaccess) ? `/${siteaccess}/` : null;
 }
