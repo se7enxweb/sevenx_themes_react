@@ -99,6 +99,7 @@
   ],
   "enabledModules": [
     "content/view/sitemap",
+    "content/view/tagcloud",
     "user/forgotpassword",
     "shop/cart",
     "content/search"

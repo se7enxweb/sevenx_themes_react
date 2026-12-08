@@ -36,3 +36,9 @@ test('the site map is a view of a node: its own title and address', () => {
   const h = head(renderDocument(doc, { ...base, href: '/react/content/view/sitemap/89', node: { ...base.node, name: 'Home' }, module: { kind: 'sitemap', title: 'Site map', sitemap: { nodeId: 89, name: 'Home', parentNodeId: 1, sections: [], sectionTotal: 0, pageLimit: 10, sectionLimit: 10 } } }));
   assert.equal(meta(h, 'og:title'), 'Home');
 });
+
+test('the tag cloud keeps a space before every tag, as tagcloud.tpl writes it (the inline tags stay apart)', () => {
+  const tags = [{ keyword: 'Asian', href: '/react/tags/view/Topics/Asian', count: 5, fontSize: 106 }, { keyword: 'Cooking', href: '/react/tags/view/Topics/Cooking', count: 18, fontSize: 132.5 }];
+  const html = renderDocument(doc, { ...base, href: '/react/content/view/tagcloud/89', node: { ...base.node, name: 'Fit & Healthy' }, module: { kind: 'tagcloud', title: 'Fit & Healthy', tagCloud: { nodeId: 89, name: 'Fit & Healthy', tags } } });
+  assert.match(html, /<div class="site-tag-cloud-tags"> <a href="\/react\/tags\/view\/Topics\/Asian"[^>]*>Asian<\/a> <a href="\/react\/tags\/view\/Topics\/Cooking"[^>]*>Cooking<\/a><\/div>/);
+});
