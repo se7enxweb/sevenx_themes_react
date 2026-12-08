@@ -22,6 +22,7 @@ Die Seite zum vertrauten Stack wählen; jede überträgt dessen Begriffe auf die
 | Astro und Islands | [von-astro.md](von-astro.md) |
 | Reines JavaScript ohne Framework | [von-vanilla-js.md](von-vanilla-js.md) |
 | jQuery | [von-jquery.md](von-jquery.md) |
+| ezjscore und Exponential UI (expui): Serverfunktionen, der Packer, `$.ez()`, `Exp.io` | [von-ezjscore-expui.md](von-ezjscore-expui.md) |
 | Nur Server-Templates (Twig, Smarty, Exponential TPL) | [von-server-templates.md](von-server-templates.md) |
 | Vue | [von-vue.md](von-vue.md) |
 | Svelte | [von-svelte.md](von-svelte.md) |
