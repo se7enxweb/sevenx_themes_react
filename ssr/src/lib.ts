@@ -269,6 +269,45 @@ export function totalPages(total: number | null, pageSize: number): number {
   return Math.ceil(total / pageSize);
 }
 
+/** media's ajax-load-more.js: the end point when the link names none (data-url, built by the page under its siteaccess). */
+export const LOAD_MORE_ENDPOINT = '/ezjscore/call/expajaxloadmore::loadMore';
+
+/**
+ * The address of a page of a paged collection, as media's ajax-load-more.js builds it: the ezjscore call of explayouts
+ * (expLayoutsAjaxLoadMoreServer::loadMore) with the block, the page and the page's node. The layout API has no paging
+ * of a block's items, so the browser asks the same public end point media's script asks, and gets media's markup.
+ */
+export function loadMoreUrl(endpoint: string | null | undefined, blockId: string | number, page: number, nodeId: string | number): string {
+  return `${endpoint || LOAD_MORE_ENDPOINT}::${encodeURIComponent(String(blockId))}::${encodeURIComponent(String(page))}?ContentType=json&node_id=${encodeURIComponent(String(nodeId))}`;
+}
+
+/** The HTML of an answer of the load-more end point ('' for none); an answer with an error_text is an error, as in media. */
+export function loadMoreFragment(answer: unknown): string {
+  if (answer === null || typeof answer !== 'object') return '';
+  const a = answer as Record<string, unknown>;
+  if (typeof a['error_text'] === 'string' && a['error_text'] !== '') throw new Error(a['error_text']);
+  return typeof a['content'] === 'string' ? a['content'] : '';
+}
+
+/** Where a paged collection's navigation stands after a page came back (media: the next page, or hidden at the end). */
+export function loadMoreNext(page: number, total: number, html: string): { page: number; done: boolean } {
+  if (html.trim() === '' || page >= total) return { page, done: true };
+  return { page: page + 1, done: false };
+}
+
+/** Whether a page may be asked at all (media hides the navigation of a link without block, node or a page in range). */
+export function loadMoreAskable(blockId: string, nodeId: string, page: number, total: number): boolean {
+  return blockId !== '' && nodeId !== '' && Number.isFinite(page) && page > 0 && page <= total;
+}
+
+/**
+ * Where media appends a page: inside the list's ajax-container, but before the navigation for a grid (its container
+ * is the bootstrap row of the first page; the page comes as a row of its own).
+ */
+export function loadMoreAppendsInside(containerClassName: string | null | undefined): boolean {
+  return containerClassName != null && !/(^|\s)row(\s|$)/.test(containerClassName);
+}
+
 /** A block's link parameter (explayouts' expLayoutsLinkParameter): its type, value, suffix, in either stored shape. */
 export interface BlockLink {
   type: string;

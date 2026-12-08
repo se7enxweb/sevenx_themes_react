@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
 import { Tour } from '../content/tour.js';
 import { ItemView } from '../content/views.js';
+import { LoadMore } from './LoadMore.js';
 import { blockClassName, buttonClass, layoutTitle, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
 import { Header } from '../pagelayout/Header.js';
@@ -177,7 +178,8 @@ function Grid({ block, rowClass }: { block: BlockData; rowClass?: string }): Rea
 
 /**
  * A paged collection (paged_collections:enabled): media's ajax-collection wrapper and its navigation (list.tpl): the
- * pages from the collection's total, and the "Load more" link of the next page when there is one.
+ * pages from the collection's total, and the "Load more" link of the next page when there is one (LoadMore: it appends
+ * the next pages in the browser as media's ajax-load-more.js does).
  */
 function Paged({ block, rowClass, ctx, children }: { block: BlockData; rowClass: string | null; ctx: Ctx; children: ReactElement }): ReactElement {
   const inner = rowClass === null ? <div className="ajax-container">{children}</div> : children;
@@ -185,13 +187,7 @@ function Paged({ block, rowClass, ctx, children }: { block: BlockData; rowClass:
   return (
     <div className="ajax-collection">
       {inner}
-      <nav className="ajax-navigation" data-page="1" data-total-pages={String(pages)} data-type={param(block.parameters, 'paged_collections:type')}>
-        {pages > 1 ? (
-          <a href="#" className="ajax-load-more" data-page="2" data-block-id={String(block.id)} data-node-id={String(ctx.page.node.locationId)} data-url={siteHref(ctx.page.prefix, '/ezjscore/call/expajaxloadmore::loadMore')} rel="nofollow noopener noreferrer">
-            Load more
-          </a>
-        ) : null}
-      </nav>
+      <LoadMore totalPages={pages} type={param(block.parameters, 'paged_collections:type')} blockId={String(block.id)} nodeId={String(ctx.page.node.locationId)} url={siteHref(ctx.page.prefix, '/ezjscore/call/expajaxloadmore::loadMore')} />
     </div>
   );
 }
