@@ -259,12 +259,17 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
   const signedIn = isSignedIn(cookie);
   if (route.kind === 'login' && signedIn) return pass(res, rid, 'signed in', path);
   if (route.kind === 'profile' && !signedIn) return pass(res, rid, 'not signed in', path);
+  // user/register checks first that the browser keeps cookies (a redirect to user/register/2): a visitor without the
+  // kernel's session cookie gets that from PHP, and the form from React once the session is there
+  if (route.kind === 'register' && signedIn) return pass(res, rid, 'signed in', path);
+  if (route.kind === 'register' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(cookie)) return pass(res, rid, 'no session yet', path);
   const t0 = performance.now();
   try {
     const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature)]);
     if (route.kind === 'login' && !forms.login) return pass(res, rid, 'no sign-in form', path);
     if (route.kind === 'profile' && !forms.profile) return pass(res, rid, 'no profile', path);
-    const html = renderDocument(alias, { ...page, login: forms.login, profile: forms.profile, account: forms.account }, true, theme);
+    if (route.kind === 'register' && !forms.register) return pass(res, rid, 'no registration form', path);
+    const html = renderDocument(alias, { ...page, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
     stats.rendered++;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',

@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { adminHref, hasSession, isSignedIn, moduleRoute, parseRequestPath, SESSION_KINDS } from '../dist/lib.js';
 
-const ON = ['user/forgotpassword', 'user/login', 'user/edit'];
+const ON = ['user/forgotpassword', 'user/login', 'user/edit', 'user/register'];
 
 test('moduleRoute: the forgotten password form, the sign-in form and the profile, each when switched on', () => {
   assert.deepEqual(moduleRoute('user/forgotpassword', ON), { kind: 'forgotpassword', title: 'Forgot password' });
   assert.deepEqual(moduleRoute('user/login', ON), { kind: 'login', title: 'Login' });
   assert.deepEqual(moduleRoute('user/edit', ON), { kind: 'profile', title: 'User profile' });
   assert.equal(moduleRoute('user/login', ['user/forgotpassword']), null);
-  assert.deepEqual(SESSION_KINDS, ['login', 'profile']);
+  assert.deepEqual(moduleRoute('user/register', ON), { kind: 'register', title: 'Register' });
+  assert.deepEqual(SESSION_KINDS, ['login', 'profile', 'register']);
   assert.equal(moduleRoute(parseRequestPath('/react/user/forgotpassword/', '/react').alias, ON)?.kind, 'forgotpassword');
   // a session, a challenge, ids the API does not give: PHP
-  for (const a of ['user/login/x', 'user/edit/14', 'user/register', 'content/search', 'shop/basket', 'shop/wishlist', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
+  for (const a of ['user/login/x', 'user/edit/14', 'user/register/2', 'content/search', 'shop/basket', 'shop/wishlist', 'contact', 'user/forgotpassword/x', 'User/ForgotPassword', '', 'constructor', '__proto__', 'toString']) {
     assert.equal(moduleRoute(a, [...ON, a]), null, a);
   }
 });

@@ -8,6 +8,7 @@ import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
 import { Login } from './module/Login.js';
 import { Profile } from './module/Profile.js';
+import { Register } from './module/Register.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
 import { Footer } from './pagelayout/Footer.js';
 import { Header } from './pagelayout/Header.js';
@@ -108,6 +109,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
           {page.module?.tagCloud && <TagCloud cloud={page.module.tagCloud} />}
           {page.module?.kind === 'login' && page.login && <Login page={page} form={page.login} />}
           {page.module?.kind === 'profile' && page.profile && <Profile page={page} profile={page.profile} />}
+          {page.module?.kind === 'register' && page.register && <Register page={page} form={page.register} />}
         </div>
         <Footer page={page} />
       </div>

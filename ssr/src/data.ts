@@ -7,7 +7,7 @@ import { adminHref, aliasHref, siteRootUrl, tocAnchors, topicPaths, blockLink, b
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
-import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, SitemapData, TagCloudData, ZoneData } from './types.js';
+import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -629,6 +629,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
 /** What a page drawn for one session reads from the session end point (accountForms), and the cookies it set. */
 export interface SessionForms {
   login: LoginForm | null;
+  register: RegisterForm | null;
   profile: ProfileData | null;
   account: AccountChrome | null;
   /** The Set-Cookie headers of the kernel's answer (a session it started for the passkey challenge), for the browser. */
@@ -640,6 +641,7 @@ const PROFILE_FIELDS = `id login email name redirectIfDiscarded ${ACCOUNT_CHROME
 
 /** The accountForms query of a page kind. */
 export function sessionFormsQuery(kind: ModuleKind): string {
+  if (kind === 'register') return 'query ReactMediaRegisterForm { accountForms { register { attributes { id classAttributeId identifier name dataType classIdentifier } errorMessage mailCategories { identifier name description doubleOptIn } requireConfirmEmail socialLogin } } }';
   if (kind === 'login') return 'query ReactMediaLoginForm { accountForms { login { passkeyOptions rememberMe canRegister socialLogin } } }';
   return `query ReactMediaProfile { accountForms { profile { ${PROFILE_FIELDS} } } }`;
 }
@@ -685,7 +687,24 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
         },
       }
     : null;
+  const reg = obj(forms['register']);
+  const register: RegisterForm | null = reg
+    ? {
+        attributes: (Array.isArray(reg['attributes']) ? (reg['attributes'] as unknown[]) : []).flatMap((a) => {
+          const o = obj(a);
+          return o ? [{ id: num(o['id']) ?? 0, classAttributeId: num(o['classAttributeId']) ?? 0, identifier: str(o['identifier']) ?? '', name: typeof o['name'] === 'string' ? o['name'] : '', dataType: str(o['dataType']) ?? '', classIdentifier: str(o['classIdentifier']) ?? '' }] : [];
+        }),
+        errorMessage: str(reg['errorMessage']),
+        mailCategories: (Array.isArray(reg['mailCategories']) ? (reg['mailCategories'] as unknown[]) : []).flatMap((c) => {
+          const o = obj(c);
+          return o ? [{ identifier: str(o['identifier']) ?? '', name: str(o['name']) ?? '', description: typeof o['description'] === 'string' ? o['description'] : '', doubleOptIn: o['doubleOptIn'] === true }] : [];
+        }),
+        requireConfirmEmail: reg['requireConfirmEmail'] === true,
+        socialLogin: reg['socialLogin'] === true,
+      }
+    : null;
   return {
+    register,
     login: login
       ? { passkeyOptions: str(login['passkeyOptions']), rememberMe: login['rememberMe'] === true, canRegister: login['canRegister'] === true, socialLogin: login['socialLogin'] === true }
       : null,

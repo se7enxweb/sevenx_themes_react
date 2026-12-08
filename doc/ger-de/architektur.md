@@ -34,11 +34,12 @@ Eine Komponente je media-Template, mit den Klassen und dem Markup von media:
 | `user/forgotpassword.tpl` (das leere Formular) | `src/module/ForgotPassword.tsx` (`moduleRoute()` in `src/lib.ts`) |
 | `user/login.tpl` (mit `user/parts/passkey_login.tpl`) | `src/module/Login.tsx` (für eine Sitzung gezeichnet) |
 | `user/edit.tpl` (das Profil) | `src/module/Profile.tsx` (für eine Sitzung gezeichnet) |
+| `user/register.tpl` (mit den Bearbeitungs-Templates `ezstring`, `ezuser` und `mailpreferences/parts/signup.tpl` von media) | `src/module/Register.tsx` (für eine Sitzung gezeichnet) |
 | `pagelayout/header/user_menu.tpl` (angemeldet) | `src/pagelayout/Header.tsx` (`page.account`) |
 
 ### Seiten, die für eine Sitzung gezeichnet werden
 
-`user/login` und `user/edit` hängen von der Sitzung des Besuchers ab. Sie werden bei jeder Anfrage gezeichnet und nie
+`user/login`, `user/edit` und `user/register` hängen von der Sitzung des Besuchers ab. Sie werden bei jeder Anfrage gezeichnet und nie
 aufbewahrt (`SESSION_KINDS` in `src/lib.ts`, `renderSession()` in `src/server.ts`). `loadSessionForms()` schickt die
 Abfrage `accountForms` des Kernels **mit dem eigenen Cookie des Besuchers** an den Sitzungs-Endpunkt
 (`<prefix>/graphql/query`); die Sitzung des Kernels bleibt so die einzige Wahrheit:
@@ -49,6 +50,10 @@ Abfrage `accountForms` des Kernels **mit dem eigenen Cookie des Besuchers** an d
 - `user/edit` (angemeldet): die Kontodaten, die Links des Profils, das Benutzermenü im Seitenkopf (`page.account`)
   und das Formular-Token der Sitzung in jedem POST-Formular und im Kopf, wie ezformtoken sie schreibt. Ein nicht
   angemeldeter Besucher bekommt die PHP-Seite, die zur Anmeldung weiterleitet.
+- `user/register` (mit Sitzungs-Cookie, nicht angemeldet): die Attribute des Kontoentwurfs der Sitzung
+  (`RegisterUserID`, vom Kernel wie in seiner Ansicht angelegt), die optionalen E-Mails und die Knöpfe; das Formular
+  sendet an `user/register`, dessen Ansicht ihren Entwurf findet. Ein erster Besuch ohne Sitzungs-Cookie bekommt die
+  Cookie-Prüfung von PHP (die Weiterleitung nach `user/register/2`).
 - Die Antworten tragen `Cache-Control: private, no-store`; lehnt der Sitzungs-Endpunkt ab, übernimmt PHP.
 - Jedes Formular sendet an den Kernel. Ein zweiter Anmeldeschritt (Zwei-Faktor) und jede Antwort nach dem Absenden
   bleiben PHP-Seiten.
