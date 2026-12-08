@@ -14,7 +14,9 @@ npm run deps && npm run build        # or unpack the prebuilt bundle of the GitH
 ```
 
 The site package `sevenx_multisite_react` does all of this at install time, and uses the prebuilt bundle of the
-release (checked against its `.sha256`) when npm is not reachable.
+release when npm is not reachable, checked against the SHA-256 pinned in the extension itself
+(`ssr/bundle.sha256`, part of the tagged release); a bundle that does not match is refused. The `.sha256` file on the
+GitHub release is a convenience only.
 
 ## Run the SSR service
 

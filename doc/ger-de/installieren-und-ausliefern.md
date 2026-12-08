@@ -14,7 +14,9 @@ npm run deps && npm run build        # oder das vorgebaute Paket des GitHub-Rele
 ```
 
 Das Site-Paket `sevenx_multisite_react` erledigt das bei der Installation und nimmt das vorgebaute Paket des
-Release (geprüft gegen seine `.sha256`), wenn npm nicht erreichbar ist.
+Release, wenn npm nicht erreichbar ist, geprüft gegen die SHA-256, die in der Erweiterung selbst festgehalten ist
+(`ssr/bundle.sha256`, Teil des getaggten Release); ein Paket, das nicht passt, wird abgelehnt. Die `.sha256` am
+GitHub-Release ist nur eine Hilfe.
 
 ## Den SSR-Dienst betreiben
 
