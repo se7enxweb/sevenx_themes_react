@@ -1,6 +1,6 @@
 /** The full views media renders in a layout's full_view block (node/view/full/full_<class>.tpl). */
 
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactElement } from 'react';
 import { phpUrlencode } from '../lib.js';
 import { ItemView } from './views.js';
 import { ContactForm } from './ContactForm.js';
@@ -105,11 +105,15 @@ function Article({ full }: { full: FullData }): ReactElement {
           {full.bodyHtml && <Html html={full.bodyHtml} />}
           {full.tags.length > 0 && (
             <div className="full-page-tags" role="list" aria-label="Related tags">
+              {/* tags.tpl writes whitespace before every tag and after the last: the gap between the tags */}
               {full.tags.map((t) => (
-                <a key={t.href} href={t.href} aria-label={`Tag ${t.name}`} role="listitem">
-                  {t.name}
-                </a>
-              ))}
+                <Fragment key={t.href}>
+                  {' '}
+                  <a href={t.href} aria-label={`Tag ${t.name}`} role="listitem">
+                    {t.name}
+                  </a>
+                </Fragment>
+              ))}{' '}
             </div>
           )}
           {full.classIdentifier === 'ng_blog_post' && <SocialShare full={full} />}
@@ -160,11 +164,15 @@ function Tags({ full }: { full: FullData }): ReactElement | null {
   if (full.tags.length === 0) return null;
   return (
     <div className="full-page-tags" role="list" aria-label="Related tags">
+      {/* tags.tpl writes whitespace before every tag and after the last: the gap between the tags */}
       {full.tags.map((t) => (
-        <a key={t.href} href={t.href} aria-label={`Tag ${t.name}`} role="listitem">
-          {t.name}
-        </a>
-      ))}
+        <Fragment key={t.href}>
+          {' '}
+          <a href={t.href} aria-label={`Tag ${t.name}`} role="listitem">
+            {t.name}
+          </a>
+        </Fragment>
+      ))}{' '}
     </div>
   );
 }
