@@ -400,14 +400,21 @@ export function buttonClass(style: string): string {
 /** The block definitions and view types react_media renders as media does; any other block leaves the page to PHP. */
 const RENDERED_BLOCKS: Record<string, readonly string[] | null> = {
   tpl_block: null,
+  exp_component_hero: ['hero_style_1', 'hero_style_2', 'hero_style_3'],
+  exp_component_lead: ['lead_style_1', 'lead_style_2'],
+  exp_component_quote: ['quote_style_1'],
+  exp_component_logos: ['logos_style_1', 'logos_style_2'],
+  exp_component_features: ['features_style_1', 'features_style_2', 'features_style_3', 'features_style_4', 'features_style_5', 'features_style_6', 'features_style_7'],
+  exp_component_about: ['about_style_1', 'about_style_2', 'about_style_3', 'about_style_4', 'about_style_5'],
   title: null,
   rich_text: null,
   column: null,
   two_columns: null,
   full_view: null,
   button: null,
-  list: ['', 'list', 'grid', 'grid_featured', 'mini'],
-  gallery: ['sushi_bar'],
+  list: ['', 'list', 'grid', 'grid_featured', 'mini', 'list_zigzag', 'list_accordion'],
+  gallery: ['sushi_bar', 'slider', 'thumb_gallery', 'grid_gallery'],
+  product_highlight: null,
 };
 
 /** Why react_media cannot render a block as media does (its definition or view type is not ported), or null. */
@@ -865,4 +872,220 @@ export function viewParameter(value: string): string {
   else escaped = value.replace(/[~/()%+\\?#\x00-\x1F\x7F]/g, (c) => `~${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
   const raw = encodeURIComponent(escaped).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return raw.replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%3D/g, '=').replace(/%21/g, '!').replace(/%2A/g, '*');
+}
+
+/* The showcase blocks (product highlight, zigzag and accordion lists, slider, thumb and grid galleries): what their
+   items read beyond the layout query's item, and when media draws them with what is not ported here. showcase-data.ts
+   asks the API; explayouts/showcase.tsx draws them. */
+
+/** A page media draws with what is not ported here (the page goes to PHP). */
+export class ShowcaseDeclined extends Error {}
+
+export interface FocalPoint {
+  x: number;
+  y: number;
+}
+
+/** An image field in the aliases the gallery templates read: i1320 and i320 (else the original), the original's size. */
+export interface ShowcaseImage {
+  i1320: string | null;
+  i320: string | null;
+  original: string | null;
+  width: number | null;
+  height: number | null;
+  focal1320: FocalPoint | null;
+  focal320: FocalPoint | null;
+}
+
+/** content/parts/product_buy_form.tpl's price, as `|l10n( 'currency' )` and the ngsite texts write it. */
+export interface ShowcasePrice {
+  now: string;
+  /** the price before the reader's discount (has_discount), else null */
+  was: string | null;
+  /** "Save 10%" with a discount, else null */
+  save: string | null;
+  /** "Includes 25% VAT" when VAT applies, else null */
+  vat: string | null;
+}
+
+export interface ShowcaseProduct {
+  number: string | null;
+  introHtml: string | null;
+  /** the first related image's i770 */
+  image: { src: string; width: number | null; height: number | null } | null;
+  price: ShowcasePrice | null;
+}
+
+/** What one item of those blocks shows beyond the layout query's item. */
+export interface ShowcaseItem {
+  /** the object's published date, as `|datetime( 'custom', '%j %M %Y' )` writes it */
+  published: { iso: string; text: string } | null;
+  /** the image field, else the teaser image (_slide.tpl, _thumb_slide.tpl, grid_gallery.tpl) */
+  image: ShowcaseImage | null;
+  /** zigzag/ng_banner.tpl: the eyebrow title, the description, the image's i770 */
+  eyebrow: string | null;
+  descriptionHtml: string | null;
+  zigzagImage: string | null;
+  product: ShowcaseProduct | null;
+}
+
+/** Media's templates for one item of these blocks: the item views it has by class (any other class goes to PHP). */
+const VIEW_CLASSES: Record<string, readonly string[] | null> = {
+  // content/views/product_card/product.tpl (anything else would be the card view: not drawn here)
+  product_highlight: ['product'],
+  list_zigzag: ['ng_banner'],
+  list_accordion: ['ng_accordion_item'],
+  // content/views/slide/<class>.tpl, all through slide/_slide.tpl
+  slider: ['image', 'ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_video'],
+  // _thumb_slide.tpl and grid_gallery.tpl read the image (or teaser image) of any class: the classes whose image
+  // fields this query asks for
+  thumb_gallery: ['image', 'ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_video', 'ng_recipe'],
+  grid_gallery: ['image', 'ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_video', 'ng_recipe'],
+};
+
+/** The showcase view of a block (its key in VIEW_CLASSES), or null for any other block. */
+export function showcaseView(block: { definition: string; viewType: string }): string | null {
+  if (block.definition === 'product_highlight') return 'product_highlight';
+  if (block.definition === 'list' && (block.viewType === 'list_zigzag' || block.viewType === 'list_accordion')) return block.viewType;
+  if (block.definition === 'gallery' && ['slider', 'thumb_gallery', 'grid_gallery'].includes(block.viewType)) return block.viewType;
+  return null;
+}
+
+/** Why a block's items cannot be drawn as media draws them (an item class media has another template for), or null. */
+export function showcaseItemDecline(view: string, classes: readonly string[]): string | null {
+  const allowed = VIEW_CLASSES[view];
+  if (!allowed) return null;
+  const other = classes.find((c) => !allowed.includes(c));
+  return other === undefined ? null : `block not ported: ${view} item ${other}`;
+}
+
+/** Whether a page shows a form media writes for each user (product highlight: the buy form; signed in, the form token). */
+export function hasUserForm(blocks: readonly { definition: string; children: readonly unknown[] }[]): boolean {
+  return blocks.some((b) => b.definition === 'product_highlight' || hasUserForm(b.children as { definition: string; children: readonly unknown[] }[]));
+}
+
+const IMG = 's1320: url(alias: "i1320") s320: url(alias: "i320") so: url(alias: "original") sw: width(alias: "original") sh: height(alias: "original") f1320: focalPoint(alias: "i1320") { x y } f320: focalPoint(alias: "i320") { x y }';
+const GALLERY_FIELDS = [
+  'published classIdentifier',
+  `... on image { image { ${IMG} } }`,
+  ...['ng_article', 'ng_blog_post', 'ng_news', 'ng_recipe'].map((c) => `... on ${c} { image { ${IMG} } teaser_image { ${IMG} } }`),
+  `... on ng_banner { image { ${IMG} z770: url(alias: "i770") } eyebrow_title description { html } link { url } }`,
+  '... on ng_accordion_item { description { html } }',
+].join(' ');
+// the product's images are an object relation list ("image"), named apart from the image fields above
+const PRODUCT_FIELDS =
+  '... on product { product_number short_description { html } images: image { ... on image { image { p770: url(alias: "i770") p770w: width(alias: "i770") p770h: height(alias: "i770") } } } price { incVat vatPercent hasDiscount discountPercent discountIncVat } additional_options { __typename } }';
+
+/**
+ * Items per query. One item costs about 135 of the API's query complexity (its image fields in several aliases; 2160
+ * for 16 items), and the API refuses more than 1000: five stay near 700.
+ */
+export const SHOWCASE_ITEMS_PER_QUERY = 5;
+
+/** The queries of the items, SHOWCASE_ITEMS_PER_QUERY locations each. */
+export function showcaseQueries(locationIds: readonly number[], products: boolean): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < locationIds.length; i += SHOWCASE_ITEMS_PER_QUERY) out.push(showcaseQuery(locationIds.slice(i, i + SHOWCASE_ITEMS_PER_QUERY), products));
+  return out;
+}
+
+/** The query of the items, by location id (only the product part when the page has a product highlight). */
+export function showcaseQuery(locationIds: readonly number[], products: boolean): string {
+  const fields = products ? `${GALLERY_FIELDS} ${PRODUCT_FIELDS}` : GALLERY_FIELDS;
+  return `query ReactMediaShowcaseItems { ${locationIds.map((id) => `l${Math.trunc(id)}: node(id: ${Math.trunc(id)}) { ${fields} }`).join(' ')} }`;
+}
+
+type ShowcaseRaw = Record<string, unknown>;
+function scObj(v: unknown): ShowcaseRaw | null {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as ShowcaseRaw) : null;
+}
+function scStr(v: unknown): string | null {
+  return typeof v === 'string' && v !== '' ? v : null;
+}
+function scNum(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/** An image address as media writes it: relative; the on-demand alias address inside the siteaccess (ezroot). */
+export function imageSrc(url: unknown, origin: string, prefix: string): string | null {
+  const u = scStr(url);
+  if (u === null) return null;
+  const rel = stripOrigin(u, origin);
+  return rel.startsWith('/content/image/') ? `${prefix}${rel}` : rel;
+}
+
+function showcaseFocal(v: unknown): FocalPoint | null {
+  const f = scObj(v);
+  const x = f ? scNum(f['x']) : null;
+  const y = f ? scNum(f['y']) : null;
+  return x === null || y === null ? null : { x, y };
+}
+
+function showcaseImage(raw: unknown, origin: string, prefix: string): ShowcaseImage | null {
+  const i = scObj(raw);
+  // has_content: an image field without a file answers no original
+  if (!i || scStr(i['so']) === null) return null;
+  return {
+    i1320: imageSrc(i['s1320'], origin, prefix),
+    i320: imageSrc(i['s320'], origin, prefix),
+    original: imageSrc(i['so'], origin, prefix),
+    width: scNum(i['sw']),
+    height: scNum(i['sh']),
+    focal1320: showcaseFocal(i['f1320']),
+    focal320: showcaseFocal(i['f320']),
+  };
+}
+
+/** PHP's way of writing a float into a text ("25", "12.5"). */
+export function phpNumber(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(14)));
+}
+
+/** product_buy_form.tpl's price block. */
+export function productPrice(raw: unknown, language: string, currency = 'USD'): ShowcasePrice | null {
+  const p = scObj(raw);
+  const incVat = p ? scNum(p['incVat']) : null;
+  if (!p || incVat === null) return null;
+  const money = (n: number | null) => formatMoney(n, currency, language);
+  const vatPercent = scNum(p['vatPercent']) ?? 0;
+  const vat = vatPercent > 0 ? `Includes ${phpNumber(vatPercent)}% VAT` : null;
+  if (p['hasDiscount'] === true) {
+    return { now: money(scNum(p['discountIncVat'])), was: money(incVat), save: `Save ${phpNumber(scNum(p['discountPercent']) ?? 0)}%`, vat };
+  }
+  return { now: money(incVat), was: null, save: null, vat };
+}
+
+function showcaseRichText(v: unknown, config: ServiceConfig, siteaccesses: readonly string[]): string | null {
+  const h = scStr(scObj(v)?.['html']);
+  return h === null ? null : localizeHtml(tocAnchors(h), config.siteUrl, config.prefix, siteaccesses);
+}
+
+/** Reads one item's answer; throws (the page goes to PHP) where media's markup depends on what is not ported. */
+export function toShowcaseItem(raw: ShowcaseRaw, config: ServiceConfig, language: string, siteaccesses: readonly string[] = []): ShowcaseItem {
+  const origin = config.siteUrl;
+  const cls = scStr(raw['classIdentifier']) ?? '';
+  let product: ShowcaseProduct | null = null;
+  if (cls === 'product') {
+    // the options are drawn by attribute_view_gui of the multi-option field inside the form: not ported
+    if (Array.isArray(raw['additional_options']) && raw['additional_options'].length > 0) throw new ShowcaseDeclined('product with options');
+    if (!('price' in raw)) throw new ShowcaseDeclined('product fields unavailable');
+    const first = (Array.isArray(raw['images']) ? raw['images'] : []).map((r) => scObj(scObj(r)?.['image'])).find((i) => i && scStr(i['p770']) !== null);
+    product = {
+      number: scStr(raw['product_number']),
+      introHtml: showcaseRichText(raw['short_description'], config, siteaccesses),
+      image: first ? { src: imageSrc(first['p770'], origin, config.prefix) ?? '', width: scNum(first['p770w']), height: scNum(first['p770h']) } : null,
+      price: productPrice(raw['price'], language),
+    };
+  }
+  // zigzag/ng_banner.tpl links the title with enhanced_link() of the link field: not ported
+  if (cls === 'ng_banner' && scStr(scObj(raw['link'])?.['url']) !== null) throw new ShowcaseDeclined('banner with link');
+  const banner = cls === 'ng_banner' ? scObj(raw['image']) : null;
+  return {
+    published: formatDate(scStr(raw['published'])),
+    image: cls === 'product' ? null : (showcaseImage(raw['image'], origin, config.prefix) ?? showcaseImage(raw['teaser_image'], origin, config.prefix)),
+    eyebrow: scStr(raw['eyebrow_title']),
+    descriptionHtml: showcaseRichText(raw['description'], config, siteaccesses),
+    zigzagImage: banner ? imageSrc(banner['z770'], origin, config.prefix) : null,
+    product,
+  };
 }

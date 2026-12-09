@@ -49,6 +49,22 @@ export interface SiteConfig {
   exponentialVersion?: string;
   /** The siteaccesses of the installation (site.ini AvailableSiteAccessList): links into another one stay as they are. */
   siteaccesses?: string[];
+  /**
+   * The sites of site.ini RelatedSiteAccessList as media's enhanced_link() and site_url() see them (exp:react:config):
+   * a link to a node of another site, or of a site this siteaccess is not one of, gets that site's address.
+   */
+  relatedSites?: RelatedSite[];
+}
+
+export interface RelatedSite {
+  siteaccess: string;
+  /** the address prefix that selects it ('' when it is matched by host) */
+  prefix: string;
+  /** ContentObjectLocale of the siteaccess, '' when it sets none */
+  locale: string;
+  /** the home node's path string (/1/2/89/) and URL alias ('' for the site root) */
+  homePath: string;
+  homeAlias: string;
 }
 
 const FILE = process.env['EXP_SSR_SITE_CONFIG'] || join(dirname(fileURLToPath(import.meta.url)), '..', 'site.config.json');

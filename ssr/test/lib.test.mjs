@@ -122,10 +122,10 @@ test('unportedBlock: definitions and view types react_media renders as media doe
   assert.equal(unportedBlock('list', ''), null);
   assert.equal(unportedBlock('title', 'section_centered'), null);
   assert.equal(unportedBlock('', ''), null);
-  assert.equal(unportedBlock('list', 'list_zigzag'), 'block not ported: list/list_zigzag');
-  assert.equal(unportedBlock('gallery', 'slider'), 'block not ported: gallery/slider');
-  assert.equal(unportedBlock('exp_component_hero', 'hero_style_1'), 'block not ported: exp_component_hero');
-  assert.equal(layoutDeclineReason([{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [{ definition: 'gallery', viewType: 'thumb_gallery', collectionType: 'manual', items: [1], total: 1, parameters: {}, children: [] }] }] }], false), 'block not ported: gallery/thumb_gallery');
+  assert.equal(unportedBlock('list', 'list_numbered'), 'block not ported: list/list_numbered');
+  assert.equal(unportedBlock('gallery', 'masonry'), 'block not ported: gallery/masonry');
+  assert.equal(unportedBlock('exp_component_ad', 'ad'), 'block not ported: exp_component_ad');
+  assert.equal(layoutDeclineReason([{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [{ definition: 'gallery', viewType: 'masonry', collectionType: 'manual', items: [1], total: 1, parameters: {}, children: [] }] }] }], false), 'block not ported: gallery/masonry');
 });
 
 test('blockLink, linkReference, linkHref: links of blocks as media writes them', () => {
