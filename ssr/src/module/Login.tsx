@@ -35,7 +35,7 @@ export function Login({ page, form }: { page: PageData; form: LoginForm }): Reac
               </div>
               {form.rememberMe && (
                 <div className="form-group">
-                  <input type="checkbox" tabIndex={1} name="Cookie" id="id3" defaultChecked />
+                  <input type="checkbox" tabIndex={1} name="Cookie" id="id3" defaultChecked />{' '}
                   <label htmlFor="id3" className="d-inline">Remember me</label>
                 </div>
               )}

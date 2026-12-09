@@ -63,3 +63,9 @@ test('pageWithoutNode: module pages have no node, the site map and the tag cloud
   assert.equal(pageWithoutNode(undefined), false);
   assert.equal(htmlAttr(`Fit & "Healthy" <'x'>`), 'Fit &amp; &quot;Healthy&quot; &lt;&#039;x&#039;&gt;');
 });
+
+test('isEditAddress: the kernel edit form in every form of its address, and nothing else', async () => {
+  const { isEditAddress } = await import('../dist/lib.js');
+  for (const a of ['content/edit', 'content/edit/141', 'content/edit/141/2', 'content/edit/141/2/eng-GB', 'content/edit/141/f/eng-GB', 'content/edit/141/2/ger-DE/eng-GB']) assert.equal(isEditAddress(a), true, a);
+  for (const a of ['', 'content/editor', 'content/view/full/2', 'content/search', 'recipes/content/edit', 'contentedit/1', 'user/edit']) assert.equal(isEditAddress(a), false, a);
+});

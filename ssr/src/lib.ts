@@ -488,6 +488,11 @@ export function topicPaths(data: unknown, prefix: string): Map<string, string> {
  * pagelayout/head/meta.tpl's description from an intro's HTML: tags replaced by spaces, whitespace collapsed
  * (simplify), then eZ's shorten(160): a longer text is cut to 157 characters, trimmed, and ends with "...".
  */
+/** Whether rich text holds any text (an empty field's markup does not count, as the kernel's has_content). */
+export function hasText(h: string | null | undefined): boolean {
+  return !!h && h.replace(/<[^>]+>/g, ' ').trim() !== '';
+}
+
 export function metaDescription(html: string | null, fallback: string): string {
   if (!html) return fallback;
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -675,6 +680,15 @@ export function moduleSwitchedOff(alias: string, enabled: readonly string[] | un
   if (view) return !moduleEnabled(enabled, `content/view/${view[1]}`);
   if (alias === 'shop/orderview' || alias.startsWith('shop/orderview/')) return !moduleEnabled(enabled, 'shop/orderview');
   return Object.prototype.hasOwnProperty.call(MODULE_PAGES, alias) && !moduleEnabled(enabled, alias);
+}
+
+/**
+ * The kernel's edit form (content/edit/<object id>[/<version>[/<language>[/<from language>]]], and content/edit on its
+ * own): a form of one session, bound to its draft and form token. It stays the PHP design's, as media's content/edit/edit.tpl,
+ * and is handed to PHP before any API lookup, so an edit address never costs a render, a cache entry or a warm-up.
+ */
+export function isEditAddress(alias: string): boolean {
+  return /^content\/edit(?:\/|$)/.test(alias);
 }
 
 /** The module pages drawn for one session: never cached, read with the visitor's cookie, Set-Cookie passed on. */

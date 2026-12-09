@@ -34,6 +34,7 @@ is only which pages React answers.
 | Tag cloud (`content/view/tagcloud/<id>`) | React when switched on and the API has `tagCloud`; off on the demo | `enabledModules` |
 | Forgotten password (`user/forgotpassword`) | React when switched on; off on the demo | `enabledModules` |
 | Video pages, contact forms (`ng_contact_form`), any other class | PHP | |
+| Sign-in (`user/login`), registration (`user/register`), profile (`user/edit`, off by default) | React when switched on, per session (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
 | Basket (`shop/basket`, `shop/cart`), wish list, checkout (`shop/userregister`, `confirmorder`, `checkout`, `orderview`) | React for the session, each when switched on | `enabledModules` |
 | Tags pages, the shop's other pages (order list, receipts) | PHP | |
 | Any page with view parameters (`(offset)/12`) or a query string | PHP | |
@@ -53,8 +54,9 @@ policy links, an article's main topic link and its table of contents anchors). T
 
 Only forms that need nothing from a session are drawn by React, and they post to the kernel with media's field names,
 so every answer is a PHP page. A visitor with a session cookie gets them from PHP, whose forms carry the session's form
-token. Login (a new passkey challenge each time), registration (attribute ids of a draft account), search (class ids
-and sort orders the API does not give) and contact forms (content attribute ids) stay with PHP. See [Forms](forms.md).
+token. Sign-in, registration and profile are the exception: React draws them from the kernel's session end point with
+the visitor's own cookie, so they carry the session's form token (see [Auth and sessions](auth-and-sessions.md)).
+See [Forms](forms.md).
 
 ## The shop and the session basket
 
@@ -65,8 +67,9 @@ a gateway's own pages are drawn by the kernel and shown as they are. See [Archit
 
 ## Search and user pages
 
-`content/search` and all `user/*` pages except the forgotten password form are PHP. The header's search box and user
-menu are React, but they link or post to those PHP pages.
+`content/search`, `user/forgotpassword`, `user/login`, `user/register` and `user/edit` are React when
+`enabledModules` names them; every other `user/*` page is PHP. Every form on them posts to the kernel, so each answer
+after a submit is a PHP page.
 
 ## Editing
 

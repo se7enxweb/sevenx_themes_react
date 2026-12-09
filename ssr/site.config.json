@@ -81,10 +81,9 @@
     "starter_ger"
   ],
   "footerNotice": "This demo site is built on Exponential 6.0.15+, Exponential Layouts, and React",
-  "holdAliases": {
-    "video": "its manual collection still shows more items than media after PR 473"
-  },
+  "holdAliases": {},
   "enabledTypes": [
+    "ng_video",
     "ng_frontpage",
     "ng_article",
     "ng_blog_post",
@@ -99,11 +98,14 @@
   ],
   "enabledModules": [
     "content/view/sitemap",
+    "content/view/tagcloud",
     "user/forgotpassword",
     "shop/cart",
     "shop/basket",
     "shop/wishlist",
-    "content/search"
+    "content/search",
+    "user/login",
+    "user/register"
   ],
   "basketViewName": "cart"
 }
