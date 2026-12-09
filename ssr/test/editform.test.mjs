@@ -109,3 +109,81 @@ test('the page: the form posts to content/edit with the form token first, and it
   const data = JSON.parse(/<script type="application\/json" id="exp-react-data">([\s\S]*?)<\/script>/.exec(html)[1]);
   assert.equal(data.page.editForm.wrapperHtml, '');
 });
+
+// a signed-in editor's POST to graphql/query is refused by ezformtoken without the session's form token: the service
+// reads it from graphql/token with the editor's cookie and sends it in X-CSRF-Token; without one the form stays PHP's
+// (dist/server.js against a stand-in site and API)
+async function editSite(tokenStatus) {
+  const { createServer } = await import('node:http');
+  const form = JSON.parse(fixture('edit-form-ng_htmlbox.api.json'));
+  const seen = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      seen.push({ method: req.method, url: req.url, cookie: req.headers['cookie'] ?? null, csrf: req.headers['x-csrf-token'] ?? null, body });
+      const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+      if (req.method === 'GET' && req.url === '/react/graphql/token') return tokenStatus === 200 ? json(200, { token: '0123456789abcdef0123456789abcdef01234567', field: 'ezxform_token' }) : json(tokenStatus, {});
+      if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><head><link rel="stylesheet" href="/var/a_all.css"></head><body></body></html>'); }
+      if (body.includes('ReactMediaEditForm')) return json(200, { data: { editorialDraftsForm: form, accountForms: { profile: null } } });
+      return json(200, { data: {} });
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { server, seen, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function withEditService(site, fn) {
+  const { spawn } = await import('node:child_process');
+  const { createServer } = await import('node:http');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const probe = createServer();
+  await new Promise((r) => probe.listen(0, '127.0.0.1', r));
+  const port = probe.address().port;
+  await new Promise((r) => probe.close(r));
+  const dir = mkdtempSync(join(tmpdir(), 'ssr-editform-'));
+  const proc = spawn(process.execPath, [new URL('../dist/server.js', import.meta.url).pathname], {
+    env: { ...process.env, EXP_SSR_LISTEN: `127.0.0.1:${port}`, EXP_SSR_SITE_URL: site.url, EXP_SSR_PATH_PREFIX: '/react', EXP_SSR_API_CACHE: 'off', EXP_SSR_WARM: 'off', EXP_SSR_CACHE_DIR: dir, EXP_SSR_LOG: join(dir, 'ssr.log') },
+    stdio: 'ignore',
+  });
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    for (let i = 0; i < 100; i++) {
+      if (await fetch(`${base}/_ssr/health`).then((r) => r.ok, () => false)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await fn(base);
+  } finally {
+    proc.kill();
+    site.server.close();
+  }
+}
+
+test('the edit form query of a signed-in editor carries the session form token of graphql/token', async () => {
+  const site = await editSite(200);
+  const cookie = 'eZSESSID=abc; is_logged_in=true';
+  await withEditService(site, async (base) => {
+    const res = await fetch(`${base}/react/content/edit/62039/2/eng-US`, { headers: { Cookie: cookie }, redirect: 'manual' });
+    await res.text();
+    const token = site.seen.findIndex((s) => s.method === 'GET' && s.url === '/react/graphql/token');
+    const query = site.seen.findIndex((s) => s.method === 'POST' && s.url === '/react/graphql/query' && s.body.includes('ReactMediaEditForm'));
+    assert.ok(token >= 0, 'graphql/token is read');
+    assert.equal(site.seen[token].cookie, cookie, 'with the editor\'s cookie');
+    assert.ok(query > token, 'the form query comes after the token');
+    assert.equal(site.seen[query].csrf, '0123456789abcdef0123456789abcdef01234567');
+    assert.equal(site.seen[query].cookie, cookie);
+  });
+});
+
+test('no session form token: no form query, the edit form is PHP\'s with the reason', async () => {
+  const site = await editSite(403);
+  await withEditService(site, async (base) => {
+    const res = await fetch(`${base}/react/content/edit/62039/2/eng-US`, { headers: { Cookie: 'eZSESSID=abc; is_logged_in=true' }, redirect: 'manual' });
+    await res.text();
+    assert.equal(res.headers.get('x-exp-ssr'), 'pass');
+    assert.equal(res.headers.get('x-exp-ssr-reason'), 'form token 403');
+    assert.equal(site.seen.some((s) => s.method === 'POST' && s.body.includes('ReactMediaEditForm')), false);
+  });
+});

@@ -1131,6 +1131,8 @@ export async function loadEditForm(config: ServiceConfig, address: EditFormAddre
   const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
   const self = ownRequestSignature(endpoint, 'POST');
   if (self) headers['X-Exp-Self'] = self;
+  // the editor's session is signed in: its POST needs the session's form token (ezformtoken), as every session page's
+  Object.assign(headers, await sessionFormToken(config, cookie, fetchImpl));
   const res = await fetchImpl(endpoint, { method: 'POST', headers, body: JSON.stringify({ query: editFormQuery(address) }), redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
   if (res.status !== 200) throw new NotMine(`edit form: session end point ${res.status}`);
   const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
