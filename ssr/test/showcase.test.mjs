@@ -189,10 +189,11 @@ test('itemViewDecline: an item view / class pair media draws with a template not
   assert.equal(layoutDeclineReason(nested, false), 'item view not ported: line/ng_banner');
 });
 
-test('stripImagePreloads: React\'s image preloads leave the head, except the site logo media writes too', () => {
+test('stripImagePreloads: React\'s image preloads leave the head, as media\'s head has none', () => {
   const html = '<!DOCTYPE html><html><head><meta charset="utf-8"/><link rel="preload" as="image" href="/extension/sevenx_themes_media/design/media/images/site-logo.svg"/><link rel="preload" as="image" href="/var/a.jpg"/><link rel="preload" href="/x.css" as="style"/><link rel="preload" as="image" imageSrcSet="/b 1x" href="/var/b.jpg" fetchPriority="high"/></head><body><link rel="preload" as="image" href="/var/c.jpg"/></body></html>';
   const out = stripImagePreloads(html);
-  assert.match(out, /site-logo\.svg/);
+  assert.doesNotMatch(out.slice(0, out.indexOf('</head>')), /site-logo\.svg|rel="preload" as="image"/);
+  assert.match(stripImagePreloads(html, ['/var/a.jpg']), /href="\/var\/a\.jpg"/, 'an address to keep stays');
   assert.doesNotMatch(out, /\/var\/a\.jpg|\/var\/b\.jpg/);
   assert.match(out, /href="\/x\.css" as="style"/, 'other preloads stay');
   assert.match(out, /<body><link rel="preload" as="image" href="\/var\/c\.jpg"\/>/, 'only the head is touched');

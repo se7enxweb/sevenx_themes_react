@@ -18,7 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, type PageChrome } from './data.js';
+import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
 import { hasSession, hasUserForm, stripImagePreloads, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
@@ -440,7 +440,9 @@ async function cached(alias: string): Promise<Entry> {
   const entry = pageCache.get(alias);
   const age = entry ? Date.now() - entry.at : Infinity;
   if (entry && age < FRESH_MS) return { ...entry, state: 'HIT' };
-  if (entry) {
+  // an error page is not served stale: the address may have a page by now (a publish, a move), and a visitor must
+  // not get the old 404 at any age; it is drawn again as a page with no copy
+  if (entry && (entry.status ?? 200) === 200) {
     // The last good copy is served at any age (stale-while-revalidate and stale-if-error without an upper bound);
     // one render refreshes it in the background. A visitor never waits for the API when a copy exists.
     render(alias).catch(() => undefined);
@@ -486,6 +488,7 @@ function purge(tags: string[]): number {
 async function purgeEverywhere(tags: string[]): Promise<{ purged: number; answers: number }> {
   let failure: unknown = null;
   const answers = apiStore ? await apiStore.purge(tags).catch((e: unknown) => ((failure = e), 0)) : 0;
+  forgetChrome(tags);
   const purged = purge(tags);
   warmUp().catch(() => undefined);
   line({ event: 'purge', tags: tags.slice(0, 50), pages: purged, answers, ...(failure ? { error: String(failure) } : {}) });

@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, imageHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals, stripTags, embedAnswer } from '../dist/lib.js';
+import { aliasHref, imageHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals, stripTags, embedAnswer, fullPageTags } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -265,4 +265,21 @@ test('otherSiteaccess: at the site root, a path into another siteaccess is PHP\'
   assert.equal(otherSiteaccess('/', '', list, 'react'), null);
   assert.equal(otherSiteaccess('/admin/x', '', [], 'react'), null, 'no list: nothing is another siteaccess');
   assert.equal(otherSiteaccess('/react/admin', '/react', list, 'react'), null, 'under a prefix the front sends only its own paths');
+});
+
+test('withoutRoutingTags: a page with content drops the tags of the view.resolve asked with its page query', async () => {
+  const { withoutRoutingTags } = await import('../dist/lib.js');
+  assert.deepEqual(withoutRoutingTags(['ez-all', 'c90', 'l92', 'exp-routing', 'exp-content-90', 'p89']), ['ez-all', 'c90', 'l92', 'p89']);
+  assert.deepEqual(withoutRoutingTags([]), []);
+});
+
+test('fullPageTags: the tags field alone, in its order, each keyword once (tags.tpl, content_tags without main_topic)', () => {
+  const t = (name) => ({ name, href: `/react/tags/view/${name}` });
+  // object 106 (HIIT article): main topic HIIT, tags HIIT, Workout: the field's order, no main topic in front
+  assert.deepEqual(fullPageTags([t('HIIT'), t('Workout')]).map((x) => x.name), ['HIIT', 'Workout']);
+  // object 143 (pad thai): main topic Health is not in the tags field and is not added
+  assert.deepEqual(fullPageTags([t('Eating'), t('Gluten-free'), t('Cooking'), t('Asian')]).map((x) => x.name), ['Eating', 'Gluten-free', 'Cooking', 'Asian']);
+  // the same keyword twice (two trees of the import) and an empty keyword
+  assert.deepEqual(fullPageTags([t('Health'), t(' health '), t(''), t('Eating')]).map((x) => x.name), ['Health', 'Eating']);
+  assert.deepEqual(fullPageTags([]), []);
 });

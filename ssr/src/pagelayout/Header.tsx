@@ -21,7 +21,8 @@ const LOGO = '/extension/sevenx_themes_media/design/media/images/site-logo.svg';
 
 export function SiteLogo({ page }: { page: PageData }): ReactElement {
   // A module's page or a node's view (sitemap, tag cloud): the image as markup, not an <img> element, for which React
-  // would put a preload link at the top of the head; media writes that preload on content pages only, which keep it.
+  // would put a preload link at the top of the head. (The server also takes React's image preloads out of every head,
+  // lib.ts stripImagePreloads(): media's head has none.)
   if (page.module) {
     return <a className="site-logo" href={aliasHref(page.prefix, '')} title={page.siteName} dangerouslySetInnerHTML={{ __html: `<img src="${LOGO}" alt="${htmlAttr(page.siteName)}" />` }} />;
   }
