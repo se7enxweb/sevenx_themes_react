@@ -93,7 +93,10 @@ Any other block, at any depth, makes `layoutDeclineReason()` hand **the whole pa
 - a `full_view` block on a page whose class has no React full view (`full view not ported`);
 - a dynamic collection with no items and no total (`empty dynamic collection`): an API without the page context
   cannot run a collection that follows the current location;
-- a paged dynamic collection without its total (`paged collection without total`).
+- a paged dynamic collection without its total (`paged collection without total`);
+- an item drawn in an item view whose template for its class is not ported (`item view not ported: <view>/<class>`):
+  `PORTED_ITEM_VIEWS` in `ssr/src/lib.ts` lists the view / class pairs `content/views.tsx` draws as media does. A class
+  without a template of its own in media falls back to media's generic view template, which is not ported either.
 
 A page is either rendered completely as media renders it, or not at all. There is no half-React page.
 

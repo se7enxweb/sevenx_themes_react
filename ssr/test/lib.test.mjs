@@ -81,18 +81,19 @@ test('localizeHtml: relative addresses of the main siteaccess too, never twice',
 test('layoutDeclineReason: full views, and dynamic collections an API without totals cannot answer, go to PHP', () => {
   const b = (definition, collectionType = null, items = [], children = [], total = null, parameters = {}, viewType = '') => ({ definition, viewType, collectionType, items, children, total, parameters });
   const paged = { 'paged_collections:enabled': '1' };
+  const a = { classIdentifier: 'ng_article' };
   const zones = (...blocks) => [{ blocks }];
-  assert.equal(layoutDeclineReason(zones(b('title'), b('list', 'manual', [1]), b('list', 'dynamic', [1, 2])), false), null);
+  assert.equal(layoutDeclineReason(zones(b('title'), b('list', 'manual', [a]), b('list', 'dynamic', [a, a])), false), null);
   assert.equal(layoutDeclineReason(zones(b('list', 'manual', [])), false), null);
   assert.equal(layoutDeclineReason(zones(b('full_view')), false), 'full view not ported');
   assert.equal(layoutDeclineReason(zones(b('full_view')), true), null);
-  assert.equal(layoutDeclineReason(zones(b('two_columns', null, [], [b('list', 'manual', [1]), b('list', 'dynamic', [])])), false), 'empty dynamic collection');
+  assert.equal(layoutDeclineReason(zones(b('two_columns', null, [], [b('list', 'manual', [a]), b('list', 'dynamic', [])])), false), 'empty dynamic collection');
   assert.equal(layoutDeclineReason([{ blocks: [] }, { blocks: [b('list', 'dynamic', [])] }], true), 'empty dynamic collection');
   // with totals (the API runs the collection for the page) an empty list is really empty
   assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [], [], 0)), false), null);
-  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [1], [], null, paged)), false), 'paged collection without total');
-  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [1], [], 9, paged)), false), null);
-  assert.equal(layoutDeclineReason(zones(b('list', 'manual', [1], [], null, paged)), false), null);
+  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [a], [], null, paged)), false), 'paged collection without total');
+  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [a], [], 9, paged)), false), null);
+  assert.equal(layoutDeclineReason(zones(b('list', 'manual', [a], [], null, paged)), false), null);
 });
 
 test('withBlockTotals: every block of the layout query asks for its total, once', () => {

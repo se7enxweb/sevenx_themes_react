@@ -228,6 +228,52 @@ export interface DeclineBlock {
   parameters: Record<string, string>;
   items: readonly unknown[];
   children: readonly DeclineBlock[];
+  /** The block's item view (BlockData.itemViewType); '' or absent for the definition's default. */
+  itemViewType?: string;
+}
+
+/**
+ * The item views (content/views.tsx ItemView) and the classes they draw as media's content/views/<view>/<class>.tpl
+ * does: the pairs the gated pages show. Any other pair (a class drawn by media's generic <view>.tpl, a *_with_intro
+ * view, a class with a template of its own not ported yet) sends the page to PHP (itemViewDecline()).
+ */
+export const PORTED_ITEM_VIEWS: Readonly<Record<string, readonly string[]>> = {
+  overlay: ['ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_recipe', 'ng_video'],
+  standard: ['image', 'ng_article', 'ng_blog_post', 'ng_gallery', 'ng_htmlbox', 'ng_news', 'ng_video'],
+  standard_with_intro: ['ng_article', 'ng_recipe', 'ng_video'],
+  listitem: ['ng_blog_post', 'ng_gallery', 'ng_recipe', 'ng_video'],
+  line: ['ng_article', 'ng_gallery'],
+  mini: ['ng_recipe'],
+};
+
+/** The item view a block draws its items with (explayouts/Layout.tsx), or null for a block without item views. */
+export function blockItemView(definition: string, viewType: string, itemViewType: string): string | null {
+  if (definition === 'list') {
+    const vt = viewType || 'list';
+    if (vt === 'grid' || vt === 'grid_featured') return itemViewType || 'overlay';
+    if (vt === 'mini') return 'mini';
+    if (vt === 'list') return itemViewType || 'standard';
+    return null;
+  }
+  if (definition === 'gallery' && viewType === 'sushi_bar') return itemViewType || 'overlay';
+  return null;
+}
+
+/** Why a block's items are not drawn as media draws them (an item view / class pair not ported), or null. */
+export function itemViewDecline(b: { definition: string; viewType: string; itemViewType?: string; items: readonly unknown[]; parameters?: Record<string, string> }): string | null {
+  const view = blockItemView(b.definition, b.viewType, b.itemViewType ?? '');
+  if (view === null) return null;
+  const ported = PORTED_ITEM_VIEWS[view] ?? [];
+  const classOf = (it: unknown) => (it !== null && typeof it === 'object' ? String((it as { classIdentifier?: unknown }).classIdentifier ?? '') : '');
+  // the items Layout.tsx draws: the mini list its first six recipes, a plain list its first `limit` (ListItems)
+  let shown = b.items.map(classOf);
+  if (view === 'mini') shown = shown.filter((c) => c === 'ng_recipe').slice(0, 6);
+  else if (b.definition === 'list' && (b.viewType || 'list') === 'list' && view !== 'listitem') {
+    const limit = Number(b.parameters?.['limit'] ?? '');
+    if (limit > 0) shown = shown.slice(0, limit);
+  }
+  const other = shown.find((c) => !ported.includes(c));
+  return other === undefined ? null : `item view not ported: ${view}/${other || '?'}`;
 }
 
 /**
@@ -244,6 +290,8 @@ export function layoutDeclineReason(zones: readonly { blocks: readonly DeclineBl
     for (const b of blocks) {
       const unported = unportedBlock(b.definition, b.viewType);
       if (unported) return unported;
+      const itemView = itemViewDecline(b);
+      if (itemView) return itemView;
       if (b.definition === 'full_view' && !hasFullView) return 'full view not ported';
       if (b.collectionType === 'dynamic' && b.total === null && b.items.length === 0) return 'empty dynamic collection';
       if (b.collectionType === 'dynamic' && b.total === null && truthy(param(b.parameters, 'paged_collections:enabled'))) return 'paged collection without total';
@@ -1089,3 +1137,19 @@ export function toShowcaseItem(raw: ShowcaseRaw, config: ServiceConfig, language
     product,
   };
 }
+
+/**
+ * React 19 puts a <link rel="preload" as="image"> into the head for every eager <img> of the page; media writes one for
+ * its site logo only (pagelayout/Header.tsx keeps that one). The others go: they make the head differ from media's,
+ * and a page full of item images would preload all of them before its own stylesheets.
+ */
+export function stripImagePreloads(html: string, keep: readonly string[] = ['/extension/sevenx_themes_media/design/media/images/site-logo.svg']): string {
+  const head = html.indexOf('</head>');
+  if (head < 0) return html;
+  const top = html.slice(0, head).replace(/<link rel="preload"(?=[^>]*\bas="image")[^>]*\/?>/g, (tag) => {
+    const href = /\bhref="([^"]*)"/.exec(tag)?.[1] ?? '';
+    return keep.includes(href) ? tag : '';
+  });
+  return top + html.slice(head);
+}
+

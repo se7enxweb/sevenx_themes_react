@@ -94,7 +94,11 @@ Jeder andere Block, in beliebiger Tiefe, lässt `layoutDeclineReason()` **die ga
 - ein `full_view`-Block auf einer Seite, deren Klasse keine React-Vollansicht hat (`full view not ported`);
 - eine dynamische Collection ohne Einträge und ohne Summe (`empty dynamic collection`): Eine API ohne den
   Seitenkontext kann keine Collection ausführen, die dem aktuellen Ort folgt;
-- eine seitenweise dynamische Collection ohne ihre Summe (`paged collection without total`).
+- eine seitenweise dynamische Collection ohne ihre Summe (`paged collection without total`);
+- ein Eintrag in einer Eintragsansicht, deren Template für seine Klasse nicht portiert ist
+  (`item view not ported: <view>/<class>`): `PORTED_ITEM_VIEWS` in `ssr/src/lib.ts` nennt die Paare aus Ansicht und
+  Klasse, die `content/views.tsx` wie media zeichnet. Eine Klasse ohne eigenes Template fällt bei media auf das
+  allgemeine Template der Ansicht zurück, das ebenfalls nicht portiert ist.
 
 Eine Seite wird entweder vollständig so gerendert wie bei media oder gar nicht. Halbe React-Seiten gibt es nicht.
 

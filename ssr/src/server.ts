@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, hasUserForm, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { hasSession, hasUserForm, stripImagePreloads, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -268,7 +268,7 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
       headScripts: theme.headScripts,
       clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
     };
-    const html = `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
+    const html = stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
     return { at: Date.now(), html, tags: cacheTags, language: page.language, ...(error?.error ? { status: error.error.status } : {}), ...(hasUserForm(page.zones.flatMap((z) => z.blocks)) ? { userForm: true } : {}) };
   } catch (e) {
     if (e instanceof NotMine || e instanceof SearchDeclined) return { at: Date.now(), pass: e.message };
@@ -294,7 +294,7 @@ function renderDocument(alias: string, page: PageData, isModule: boolean, theme:
     headScripts: theme.headScripts,
     clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
   };
-  return `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
+  return stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
 }
 
 /**

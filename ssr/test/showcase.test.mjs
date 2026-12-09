@@ -2,7 +2,7 @@
 // for what their items read and when the page goes to PHP, dist/render.js for the markup media's templates write).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHOWCASE_ITEMS_PER_QUERY, showcaseQueries, hasUserForm, imageSrc, layoutDeclineReason, phpNumber, productPrice, showcaseItemDecline, showcaseQuery, showcaseView, toShowcaseItem, unportedBlock, ShowcaseDeclined } from '../dist/lib.js';
+import { SHOWCASE_ITEMS_PER_QUERY, showcaseQueries, itemViewDecline, blockItemView, stripImagePreloads, hasUserForm, imageSrc, layoutDeclineReason, phpNumber, productPrice, showcaseItemDecline, showcaseQuery, showcaseView, toShowcaseItem, unportedBlock, ShowcaseDeclined } from '../dist/lib.js';
 import { renderDocument } from '../dist/render.js';
 
 const config = { siteUrl: 'https://www.example.com', prefix: '/react' };
@@ -169,4 +169,31 @@ test('grid gallery: the lightbox links, a video as its poster', () => {
   const h = body(block('gallery', 'grid_gallery', galleryItems, {}));
   assert.match(h, /<div class="row flex-row explayouts-flex-row js-lightbox-enabled"><div class="explayouts-as-flex"><div data-item="true" data-content-id="229" data-location-id="231" class="view-type view-type-gallery_grid image vl3"><a href="\/react\/content\/image\/s\/i_i1320.jpg" title="Image test" class="js-lightbox-item" data-pswp-width="1920" data-pswp-height="1080"><img src="\/react\/content\/image\/s\/i_i1320.jpg" loading="lazy" alt="Image test" class="exp_image-field"\/><\/a><\/div><\/div>/);
   assert.match(h, /<a href="#" class="js-lightbox-item js-video-poster" title="Video"><img src="\/var\/site\/storage\/images\/_video-thumbnails\/youtube-OBN2yydGR1U-mqdefault.jpg" alt=""\/><\/a>/);
+});
+
+test('itemViewDecline: an item view / class pair media draws with a template not ported here sends the page to PHP', () => {
+  const it = (classIdentifier) => ({ classIdentifier });
+  const list = (viewType, itemViewType, items, parameters = {}) => ({ definition: 'list', viewType, itemViewType, items, parameters, collectionType: 'manual', total: items.length, children: [] });
+  assert.equal(itemViewDecline(list('list', '', [it('ng_article'), it('ng_blog_post')])), null);
+  assert.equal(itemViewDecline(list('list', '', [it('product')])), 'item view not ported: standard/product');
+  assert.equal(itemViewDecline(list('list', 'listitem_with_intro', [it('ng_article')])), 'item view not ported: listitem_with_intro/ng_article');
+  assert.equal(itemViewDecline(list('grid', '', [it('ng_video'), it('ng_banner')])), null);
+  assert.equal(itemViewDecline(list('grid', '', [it('ng_audio')])), 'item view not ported: overlay/ng_audio');
+  assert.equal(itemViewDecline(list('mini', '', [it('ng_article'), it('ng_recipe')])), null, 'the mini list shows recipes only');
+  assert.equal(itemViewDecline(list('list', '', [it('ng_article'), it('file')], { limit: '1' })), null, 'only the first `limit` are drawn');
+  assert.equal(itemViewDecline(list('list_zigzag', '', [it('ng_banner')])), null, 'a block of its own');
+  assert.equal(itemViewDecline({ definition: 'gallery', viewType: 'sushi_bar', itemViewType: '', items: [it('ng_category')] }), 'item view not ported: overlay/ng_category');
+  assert.equal(blockItemView('list', 'grid_featured', 'standard'), 'standard');
+  assert.equal(blockItemView('gallery', 'slider', ''), null);
+  const nested = [{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [list('list', 'line', [it('ng_banner')])] }] }];
+  assert.equal(layoutDeclineReason(nested, false), 'item view not ported: line/ng_banner');
+});
+
+test('stripImagePreloads: React\'s image preloads leave the head, except the site logo media writes too', () => {
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"/><link rel="preload" as="image" href="/extension/sevenx_themes_media/design/media/images/site-logo.svg"/><link rel="preload" as="image" href="/var/a.jpg"/><link rel="preload" href="/x.css" as="style"/><link rel="preload" as="image" imageSrcSet="/b 1x" href="/var/b.jpg" fetchPriority="high"/></head><body><link rel="preload" as="image" href="/var/c.jpg"/></body></html>';
+  const out = stripImagePreloads(html);
+  assert.match(out, /site-logo\.svg/);
+  assert.doesNotMatch(out, /\/var\/a\.jpg|\/var\/b\.jpg/);
+  assert.match(out, /href="\/x\.css" as="style"/, 'other preloads stay');
+  assert.match(out, /<body><link rel="preload" as="image" href="\/var\/c\.jpg"\/>/, 'only the head is touched');
 });
