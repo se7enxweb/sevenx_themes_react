@@ -71,9 +71,16 @@ export function pageQuery(resolve = true): string {
 }`;
 }
 
+/**
+ * A rate-limited or failed question is asked again twice, after a short pause (the server's Retry-After when it gives
+ * one, up to 3 s): a page with many questions (the showcase asks about thirty) otherwise lost one now and then and went
+ * to PHP. A longer wait is not waited for: the question fails and PHP answers that request.
+ */
+export const API_RETRY = { attempts: 3, baseDelayMs: 300, maxDelayMs: 3000 };
+
 /** The API client; `fetch` puts the cache of API answers (apicache.ts) in front of the API. */
 export function makeClient(config: ServiceConfig, fetch?: FetchLike): ExponentialClient {
-  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n))) });
+  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n))) });
 }
 
 /**
