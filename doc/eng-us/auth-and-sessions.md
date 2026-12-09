@@ -33,7 +33,7 @@ page. After that, the browser sends the session cookie with every request:
   (`X-Exp-SSR-Reason: session form`): the form carries the session's form token, and the hits follow the visitor's
   read rights.
 - **Pages drawn for one session** (`SESSION_KINDS` in `ssr/src/lib.ts`): the basket, a signed-in user's wish list,
-  `user/login`, `user/register` and, when switched on, `user/edit`. `renderSession()` in `ssr/src/server.ts` reads
+  `user/login`, `user/register` and `user/edit`. `renderSession()` in `ssr/src/server.ts` reads
   them from `<prefix>/graphql/query` **with the visitor's own cookie** (the call carries the service's own-request
   signature), writes the session's form token into every POST form, passes the kernel's `Set-Cookie` on, and answers
   `private, no-store`, never cached. A visitor the page does not fit (a signed-in visitor on the sign-in page, a
@@ -57,9 +57,9 @@ These pages are never cached (`Cache-Control: private, no-store`, `X-Exp-SSR-Cac
 Every form posts to the kernel with media's field names. The request shield, the form token and the second sign-in
 step (two-factor authentication on the web form only) all stay the kernel's: React never answers a POST.
 
-`user/edit` ships switched off: for a signed-in session the kernel's form token check (ezformtoken) refuses the
-session end point's POST without the session's token (`X-Exp-SSR-Reason: session end point 403`), so every profile
-would fall back to PHP anyway. Switch it on once the kernel answers that read for a signed-in session.
+For a signed-in session the kernel's form token check (ezformtoken) refuses a POST without the session's token, so
+the service first reads the token from `<prefix>/graphql/token` with the visitor's cookie (kernel 6.0.15) and sends it
+in `X-CSRF-Token`. A kernel without that view answers 404 and the page goes to PHP (`X-Exp-SSR-Reason: form token 404`).
 
 ## Editors
 

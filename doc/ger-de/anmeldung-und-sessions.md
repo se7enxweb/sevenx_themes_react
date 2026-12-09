@@ -33,7 +33,7 @@ Weiterleitung) ist die PHP-Seite. Danach sendet der Browser das Session-Cookie m
   (`X-Exp-SSR-Reason: session form`): Das Formular trägt das Token der Session, und die Treffer folgen den
   Leserechten des Besuchers.
 - **Seiten, die für eine Sitzung gezeichnet werden** (`SESSION_KINDS` in `ssr/src/lib.ts`): der Warenkorb, die
-  Merkliste eines angemeldeten Benutzers, `user/login`, `user/register` und, wenn eingeschaltet, `user/edit`.
+  Merkliste eines angemeldeten Benutzers, `user/login`, `user/register` und `user/edit`.
   `renderSession()` in `ssr/src/server.ts` liest sie von `<prefix>/graphql/query` **mit dem eigenen Cookie des
   Besuchers** (der Aufruf trägt die Eigenanfrage-Signatur des Dienstes), schreibt das Formular-Token der Session in
   jedes POST-Formular, gibt das `Set-Cookie` des Kernels weiter und antwortet mit `private, no-store`, nie gecacht.
@@ -59,10 +59,10 @@ Browser weiter. Diese Seiten werden nie zwischengespeichert (`Cache-Control: pri
 Jedes Formular sendet mit den Feldnamen von media an den Kernel. Request Shield, Formular-Token und der zweite
 Anmeldeschritt (Zwei-Faktor-Authentifizierung nur im Webformular) bleiben beim Kernel: React beantwortet nie einen POST.
 
-`user/edit` ist ab Werk ausgeschaltet: Für eine angemeldete Session lehnt die Formular-Token-Prüfung des Kernels
-(ezformtoken) den POST an den Session-Endpunkt ohne das Token der Session ab (`X-Exp-SSR-Reason: session end point 403`),
-jedes Profil fiele also ohnehin auf PHP zurück. Einschalten, sobald der Kernel diese Abfrage für eine angemeldete
-Session beantwortet.
+Für eine angemeldete Session lehnt die Formular-Token-Prüfung des Kernels (ezformtoken) einen POST ohne das Token der
+Session ab. Der Dienst liest das Token deshalb zuerst mit dem Cookie des Besuchers von `<prefix>/graphql/token` (Kernel
+6.0.15) und sendet es in `X-CSRF-Token`. Ein Kernel ohne diese View antwortet mit 404, und die Seite geht an PHP
+(`X-Exp-SSR-Reason: form token 404`).
 
 ## Redakteure
 

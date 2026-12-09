@@ -55,7 +55,7 @@ Warenkorb, Merkliste und die Benutzerseiten werden stattdessen für eine Sitzung
 Jede Modulseite und Knotenansicht wird in `site.config.json` unter `enabledModules` mit Namen eingeschaltet (von
 `exp:react:config` übernommen), eine nach der anderen, sobald sie die Parität besteht: `content/view/sitemap`,
 `content/view/tagcloud` (braucht `tagCloud` des Kernels), `content/search`, `user/forgotpassword`, `user/login`,
-`user/register`, `user/edit` (in der ausgelieferten Datei aus) sowie der Warenkorb unter seinem Ansichtsnamen
+`user/register`, `user/edit` sowie der Warenkorb unter seinem Ansichtsnamen
 (`shop/cart`, `shop/basket`) und `shop/wishlist`. Eine fehlende Seite geht sofort an PHP, auch wenn der Seitencache
 noch eine Kopie hat. Die 404-Seite einer Adresse, zu der nichts passt (`ErrorPage` in `src/data.ts`,
 `src/module/ErrorPage.tsx`), braucht keinen Schalter.
@@ -77,7 +77,7 @@ nicht das ist, was die Seite braucht.
 |---|---|
 | jede Antwort nach dem Absenden | der Kernel beantwortet den POST mit seiner eigenen Seite; der Dienst beantwortet nur `GET` und `HEAD` |
 | `content/edit/...` | das Bearbeitungsformular hängt an einem Entwurf und dem Formular-Token der Sitzung; geht vor jeder API-Anfrage an PHP |
-| `user/edit` (solange aus) | für eine angemeldete Sitzung lehnt die Formular-Token-Prüfung des Kernels die Abfrage des Sitzungs-Endpunkts ab (`session end point 403`) |
+| die Seiten einer angemeldeten Sitzung auf einem Kernel ohne `graphql/token` | der Sitzungs-Endpunkt lehnt einen angemeldeten POST ohne das Formular-Token der Sitzung ab (`form token 404`) |
 | der zweite Anmeldeschritt (Zwei-Faktor) | er lebt in der Sitzung des Kernels, nur im Webformular |
 | ein Warenkorb mit Versandzeile | der Link des Versand-Handlers ist nicht in der API |
 | Kasse und die anderen Shop-Seiten, Tag-Seiten | nicht portiert |
@@ -107,6 +107,11 @@ Abfrage `accountForms` des Kernels **mit dem eigenen Cookie des Besuchers** an d
   vergleichen.
 - Mit Namen eingeschaltet wie die anderen (`user/login`, `user/edit`, `user/register` in `enabledModules`). Voraussetzung: Exponential mit `accountForms` (GraphQL, „Kontoformulare“) und für die Anmeldeseite die Richtlinie
   `graphql/query` für die Rolle Anonymous im Siteaccess.
+
+Eine angemeldete Sitzung braucht für den POST an den Sitzungs-Endpunkt das Formular-Token der Sitzung (ezformtoken
+weist einen POST eines angemeldeten Benutzers ohne es ab). Der Dienst liest es deshalb zuerst mit dem Cookie des
+Besuchers von `<prefix>/graphql/token` (Kernel 6.0.15; GET, privat, ohne CORS) und sendet es in `X-CSRF-Token`; ohne
+diese View geht die Seite an PHP.
 
 ## Die Suchseite
 

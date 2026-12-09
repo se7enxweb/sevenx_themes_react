@@ -41,7 +41,7 @@ Modulseiten (`user/login`, `content/search`, `shop/...`) haben keinen Knoten; `l
 (`no content at the address`). Die, die der Dienst selbst zeichnet, stehen in `MODULE_PAGES` in `ssr/src/lib.ts` und
 werden in `site.config.json` unter `enabledModules` mit Namen eingeschaltet: `content/view/sitemap`,
 `content/view/tagcloud`, `content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`,
-`shop/basket`, `shop/wishlist` in der ausgelieferten Datei, und `user/edit`, wenn eingeschaltet. Eine
+`user/edit`, `shop/basket`, `shop/wishlist`, alle in der ausgelieferten Datei eingeschaltet. Eine
 fehlende geht sofort an PHP (`module switched off`). Das Bearbeitungsformular (`content/edit/...`) geht für alle
 Besucher an PHP, vor jeder API-Anfrage (`edit form`). Eine Adresse, zu der nichts passt, bekommt die 404-Seite von
 media, von React mit ihrem Status gezeichnet.

@@ -42,6 +42,24 @@ $meta = (array)$get( $site, 'SiteSettings', 'MetaDataArray', array() );
 $locale = (string)$get( $site, 'RegionalSettings', 'Locale', 'eng-US' );
 $lang = eZLocale::instance( $locale )->httpLocaleCode();
 
+// The sites media's enhanced_link() and site_url() link into (sevenx_themes_media's operators, site.ini
+// RelatedSiteAccessList): each with its prefix, locale and home node, as the operators read them.
+$relatedSites = array();
+if ( class_exists( 'sevenxThemesMediaOperators' ) && method_exists( 'sevenxThemesMediaOperators', 'siteMap' ) )
+{
+    $siteMap = new ReflectionMethod( 'sevenxThemesMediaOperators', 'siteMap' );
+    $siteMap->setAccessible( true );
+    foreach ( (array)$siteMap->invoke( new sevenxThemesMediaOperators() ) as $name => $entry )
+    {
+        $homeNode = eZContentObjectTreeNode::fetch( (int)$entry['home'] );
+        if ( !$homeNode )
+            continue;
+        $relatedSites[] = array( 'siteaccess' => (string)$name, 'prefix' => (string)$entry['prefix'], 'locale' => (string)$entry['locale'],
+                                 'homePath' => '/' . trim( (string)$homeNode->attribute( 'path_string' ), '/' ) . '/',
+                                 'homeAlias' => trim( (string)$homeNode->attribute( 'url_alias' ), '/' ) );
+    }
+}
+
 $config = array(
     'comment' => 'Written by exp:react:config from the settings of siteaccess ' . $GLOBALS['eZCurrentAccess']['name'] . '; run it again after a menu change.',
     'siteName' => (string)$get( $site, 'SiteSettings', 'SiteName', '' ),
@@ -59,6 +77,7 @@ $config = array(
     // the footer line as the siteaccess translates it (react_media's translation names React)
     'exponentialVersion' => (string)eZPublishSDK::version(),
     'siteaccesses' => array_values( array_map( 'strval', (array)$get( $site, 'SiteAccessSettings', 'AvailableSiteAccessList', array() ) ) ),
+    'relatedSites' => $relatedSites,
     'footerNotice' => ezpI18n::tr( 'design/media/pagelayout', 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.' ),
 );
 $file = $options['file'] ?: __DIR__ . '/../../ssr/site.config.json';

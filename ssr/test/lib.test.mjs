@@ -1,7 +1,7 @@
 // Tests of the pure helpers, run against the build (dist/lib.js): node --test test/
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aliasHref, imageHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals, stripTags, embedAnswer } from '../dist/lib.js';
+import { aliasHref, imageHref, basketViewName, layoutTitle, blockClassName, blockLink, videoPreview, videoType, buttonClass, formatDate, blockTotals, linkHref, linkReference, unportedBlock, jsonForScript, layoutDeclineReason, layoutTypeClass, normalizePrefix, parseRequestPath, readConfig, redirectBody, siteHref, siteRootUrl, topicPaths, totalPages, withBlockTotals, stripTags, embedAnswer, fullPageTags } from '../dist/lib.js';
 
 test('readConfig: loopback only, origin required', () => {
   const c = readConfig({ EXP_SSR_SITE_URL: 'https://www.example.com/', EXP_SSR_PATH_PREFIX: 'react/' });
@@ -81,18 +81,19 @@ test('localizeHtml: relative addresses of the main siteaccess too, never twice',
 test('layoutDeclineReason: full views, and dynamic collections an API without totals cannot answer, go to PHP', () => {
   const b = (definition, collectionType = null, items = [], children = [], total = null, parameters = {}, viewType = '') => ({ definition, viewType, collectionType, items, children, total, parameters });
   const paged = { 'paged_collections:enabled': '1' };
+  const a = { classIdentifier: 'ng_article' };
   const zones = (...blocks) => [{ blocks }];
-  assert.equal(layoutDeclineReason(zones(b('title'), b('list', 'manual', [1]), b('list', 'dynamic', [1, 2])), false), null);
+  assert.equal(layoutDeclineReason(zones(b('title'), b('list', 'manual', [a]), b('list', 'dynamic', [a, a])), false), null);
   assert.equal(layoutDeclineReason(zones(b('list', 'manual', [])), false), null);
   assert.equal(layoutDeclineReason(zones(b('full_view')), false), 'full view not ported');
   assert.equal(layoutDeclineReason(zones(b('full_view')), true), null);
-  assert.equal(layoutDeclineReason(zones(b('two_columns', null, [], [b('list', 'manual', [1]), b('list', 'dynamic', [])])), false), 'empty dynamic collection');
+  assert.equal(layoutDeclineReason(zones(b('two_columns', null, [], [b('list', 'manual', [a]), b('list', 'dynamic', [])])), false), 'empty dynamic collection');
   assert.equal(layoutDeclineReason([{ blocks: [] }, { blocks: [b('list', 'dynamic', [])] }], true), 'empty dynamic collection');
   // with totals (the API runs the collection for the page) an empty list is really empty
   assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [], [], 0)), false), null);
-  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [1], [], null, paged)), false), 'paged collection without total');
-  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [1], [], 9, paged)), false), null);
-  assert.equal(layoutDeclineReason(zones(b('list', 'manual', [1], [], null, paged)), false), null);
+  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [a], [], null, paged)), false), 'paged collection without total');
+  assert.equal(layoutDeclineReason(zones(b('list', 'dynamic', [a], [], 9, paged)), false), null);
+  assert.equal(layoutDeclineReason(zones(b('list', 'manual', [a], [], null, paged)), false), null);
 });
 
 test('withBlockTotals: every block of the layout query asks for its total, once', () => {
@@ -122,10 +123,10 @@ test('unportedBlock: definitions and view types react_media renders as media doe
   assert.equal(unportedBlock('list', ''), null);
   assert.equal(unportedBlock('title', 'section_centered'), null);
   assert.equal(unportedBlock('', ''), null);
-  assert.equal(unportedBlock('list', 'list_zigzag'), 'block not ported: list/list_zigzag');
-  assert.equal(unportedBlock('gallery', 'slider'), 'block not ported: gallery/slider');
-  assert.equal(unportedBlock('exp_component_hero', 'hero_style_1'), 'block not ported: exp_component_hero');
-  assert.equal(layoutDeclineReason([{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [{ definition: 'gallery', viewType: 'thumb_gallery', collectionType: 'manual', items: [1], total: 1, parameters: {}, children: [] }] }] }], false), 'block not ported: gallery/thumb_gallery');
+  assert.equal(unportedBlock('list', 'list_numbered'), 'block not ported: list/list_numbered');
+  assert.equal(unportedBlock('gallery', 'masonry'), 'block not ported: gallery/masonry');
+  assert.equal(unportedBlock('exp_component_ad', 'ad'), 'block not ported: exp_component_ad');
+  assert.equal(layoutDeclineReason([{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [{ definition: 'gallery', viewType: 'masonry', collectionType: 'manual', items: [1], total: 1, parameters: {}, children: [] }] }] }], false), 'block not ported: gallery/masonry');
 });
 
 test('blockLink, linkReference, linkHref: links of blocks as media writes them', () => {
@@ -264,4 +265,21 @@ test('otherSiteaccess: at the site root, a path into another siteaccess is PHP\'
   assert.equal(otherSiteaccess('/', '', list, 'react'), null);
   assert.equal(otherSiteaccess('/admin/x', '', [], 'react'), null, 'no list: nothing is another siteaccess');
   assert.equal(otherSiteaccess('/react/admin', '/react', list, 'react'), null, 'under a prefix the front sends only its own paths');
+});
+
+test('withoutRoutingTags: a page with content drops the tags of the view.resolve asked with its page query', async () => {
+  const { withoutRoutingTags } = await import('../dist/lib.js');
+  assert.deepEqual(withoutRoutingTags(['ez-all', 'c90', 'l92', 'exp-routing', 'exp-content-90', 'p89']), ['ez-all', 'c90', 'l92', 'p89']);
+  assert.deepEqual(withoutRoutingTags([]), []);
+});
+
+test('fullPageTags: the tags field alone, in its order, each keyword once (tags.tpl, content_tags without main_topic)', () => {
+  const t = (name) => ({ name, href: `/react/tags/view/${name}` });
+  // object 106 (HIIT article): main topic HIIT, tags HIIT, Workout: the field's order, no main topic in front
+  assert.deepEqual(fullPageTags([t('HIIT'), t('Workout')]).map((x) => x.name), ['HIIT', 'Workout']);
+  // object 143 (pad thai): main topic Health is not in the tags field and is not added
+  assert.deepEqual(fullPageTags([t('Eating'), t('Gluten-free'), t('Cooking'), t('Asian')]).map((x) => x.name), ['Eating', 'Gluten-free', 'Cooking', 'Asian']);
+  // the same keyword twice (two trees of the import) and an empty keyword
+  assert.deepEqual(fullPageTags([t('Health'), t(' health '), t(''), t('Eating')]).map((x) => x.name), ['Health', 'Eating']);
+  assert.deepEqual(fullPageTags([]), []);
 });

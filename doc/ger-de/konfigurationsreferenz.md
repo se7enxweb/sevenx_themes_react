@@ -71,6 +71,7 @@ Wird zur Laufzeit gelesen und neu gelesen, sobald sich das Änderungsdatum der D
 | `homeNodeId` | Zahl | ja (`IndexPage`, sonst `RootNode`) | die Wurzel der Site, für Brotkrumen, Sitemap, Themen |
 | `cookiePolicyNodeId`, `privacyPolicyNodeId` | Zahl | ja | die Richtlinienseiten |
 | `basketViewName` | String | ja (`shop.ini [BasketSettings] BasketViewName`) | der Ansichtsname des Warenkorbs: der Warenkorb-Link im Kopf, `/shop/<name>`; fehlt er: `basket` |
+| `relatedSites` | `{siteaccess, prefix, locale, homePath, homeAlias}[]` | ja | die Sites aus `RelatedSiteAccessList`, wie die Link-Operatoren von media sie sehen: ein Komponenten-Link auf einen Knoten einer anderen Site erhält deren Adresse |
 | `footerNotice` | String | ja (übersetzt) | die Zeile in der Fußzeile |
 | `exponentialVersion` | String | ja (`fetch('setup', 'version')`) | die Version von Exponential, auf der die Site läuft (die Showcase-Tour) |
 | `siteaccesses` | String[] | ja (`site.ini AvailableSiteAccessList`) | die Siteaccesses der Installation: Links in einen anderen bleiben, wie sie sind, und an der Wurzel der Site gibt der Dienst ihre Adressen an PHP |
@@ -81,10 +82,10 @@ Wird zur Laufzeit gelesen und neu gelesen, sobald sich das Änderungsdatum der D
 Die Datei dieser Version schaltet in `enabledTypes` diese Klassen ein: `ng_frontpage`, `ng_landing_page`, `ng_topic`,
 `ng_article`, `ng_blog_post`, `ng_news`, `ng_category`, `ng_recipe`, `ng_gallery`, `ng_person`, `ng_video`,
 `ng_contact_form`; und in `enabledModules` diese Seiten: `content/view/sitemap`, `content/view/tagcloud`,
-`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`, `shop/basket`, `shop/wishlist`.
-`user/login` und `user/register` brauchen einen Kernel mit `accountForms`. `user/edit` (das Profil) ist im Code
-fertig, bleibt aber draußen: Für eine angemeldete Session lehnt die Formular-Token-Prüfung des Kernels die Abfrage des
-Sitzungs-Endpunkts ab (`session end point 403`), jedes Profil fiele also ohnehin an PHP. `holdAliases` ist leer. Die 404-Seite einer Adresse, zu der nichts passt, braucht keinen Schalter.
+`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, `shop/cart`, `shop/basket`,
+`shop/wishlist`. Die Benutzerseiten brauchen einen Kernel mit `accountForms`; für eine angemeldete Session (das Profil,
+Warenkorb und Merkliste eines angemeldeten Besuchers) auch seine View `graphql/token` (Kernel 6.0.15), die das
+Formular-Token der Session liefert. `holdAliases` ist leer. Die 404-Seite einer Adresse, zu der nichts passt, braucht keinen Schalter.
 
 ```bash
 ./console exp:react:config --siteaccess=react --dry-run     # JSON ausgeben

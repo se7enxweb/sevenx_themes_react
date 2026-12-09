@@ -71,6 +71,7 @@ Read at run time and read again when the file's modification time changes: no re
 | `homeNodeId` | number | yes (`IndexPage`, else `RootNode`) | the site's root, for breadcrumbs, sitemap, topics |
 | `cookiePolicyNodeId`, `privacyPolicyNodeId` | number | yes | the policy pages |
 | `basketViewName` | string | yes (`shop.ini [BasketSettings] BasketViewName`) | the basket's view name: the header's cart link `/shop/<name>`; absent: `basket` |
+| `relatedSites` | `{siteaccess, prefix, locale, homePath, homeAlias}[]` | yes | the sites of `RelatedSiteAccessList` as media's link operators see them: a component link to a node of another site gets that site's address |
 | `footerNotice` | string | yes (translated) | the footer line |
 | `exponentialVersion` | string | yes (`fetch('setup', 'version')`) | the version of Exponential the site runs (the showcase tour) |
 | `siteaccesses` | string[] | yes (`site.ini AvailableSiteAccessList`) | the installation's siteaccesses: links into another one stay as they are, and served at the site root, the service hands their addresses to PHP |
@@ -81,10 +82,9 @@ Read at run time and read again when the file's modification time changes: no re
 The file this version ships switches on these classes in `enabledTypes`: `ng_frontpage`, `ng_landing_page`,
 `ng_topic`, `ng_article`, `ng_blog_post`, `ng_news`, `ng_category`, `ng_recipe`, `ng_gallery`, `ng_person`,
 `ng_video`, `ng_contact_form`; and these pages in `enabledModules`: `content/view/sitemap`, `content/view/tagcloud`,
-`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`, `shop/basket`, `shop/wishlist`.
-`user/login` and `user/register` need a kernel with `accountForms`. `user/edit` (the profile) is ready in the code
-but left out: for a signed-in session the kernel's form token check refuses the session end point's read
-(`session end point 403`), so every profile would fall back to PHP anyway. `holdAliases` is empty. The 404 page of an address that matches nothing needs no switch.
+`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, `shop/cart`, `shop/basket`,
+`shop/wishlist`. The user pages need a kernel with `accountForms`; for a signed-in session (the profile, a signed-in
+visitor's basket and wish list) also its `graphql/token` view (kernel 6.0.15), which gives the session's form token. `holdAliases` is empty. The 404 page of an address that matches nothing needs no switch.
 
 ```bash
 ./console exp:react:config --siteaccess=react --dry-run     # print the JSON

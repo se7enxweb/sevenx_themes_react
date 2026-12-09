@@ -39,14 +39,18 @@ is only which pages React answers.
 | Basket (`shop/cart`, `shop/basket`), wish list (`shop/wishlist`) | React (switched on): media's empty basket without a session, the session's basket and a signed-in user's wish list drawn for one session | `enabledModules` |
 | 404 page of an address that matches nothing, or content that is not available | React, with media's error page and status | always |
 | Sign-in (`user/login`), registration (`user/register`) | React (switched on), per session, needs the API's `accountForms` (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
-| Profile (`user/edit`) | React when switched on; off in the shipped file | `enabledModules` |
+| Profile (`user/edit`) | React (switched on) for a signed-in visitor, per session; needs the kernel's `graphql/token` | `enabledModules` |
 | The edit form (`content/edit`), tags pages, checkout and other shop pages, any other class | PHP | |
 | Any other page with view parameters (`(offset)/12`), or with a query string | PHP | |
 | A page whose layout has an unported block | PHP | `RENDERED_BLOCKS` |
 
 Blocks React renders: `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button`, `list` (view
-types `list`, `grid`, `grid_featured`, `mini`, or none) and `gallery` (`sushi_bar`). A dynamic collection without
+types `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion`, or none), `gallery` (`sushi_bar`,
+`slider`, `thumb_gallery`, `grid_gallery`) and `product_highlight`. A dynamic collection without
 its total (an older kernel without `LayoutBlock.totalCount`) that is empty or paged sends the page to PHP too.
+
+The component blocks are rendered too: `exp_component_hero` (styles 1-3), `_lead` (1-2), `_quote` (1), `_logos`
+(1-2), `_features` (1-7) and `_about` (1-5); see [Layouts and blocks](layouts-and-blocks.md#the-component-blocks).
 
 ## Parity is the gate, and it is not 100 % yet
 
@@ -76,8 +80,8 @@ pages are PHP.
 `content/search` is React when switched on, as media draws it, from the API's `search.page`; a visitor with a session
 gets PHP, since the hits follow the visitor's read rights. `user/forgotpassword`, `user/login` and `user/register`
 are React; the last two need a kernel with `accountForms` and, for the sign-in page, the policy `graphql/query` for
-the Anonymous role. `user/edit` (the profile) is ready in the code but off in the shipped file (see
-[Auth and sessions](auth-and-sessions.md)). Every other `user/*` page is PHP.
+the Anonymous role. `user/edit` (the profile) is React for a signed-in visitor; it also needs the kernel's
+`graphql/token` view (see [Auth and sessions](auth-and-sessions.md)). Every other `user/*` page is PHP.
 
 ## Editing
 

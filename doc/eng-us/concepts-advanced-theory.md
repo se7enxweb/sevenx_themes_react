@@ -31,7 +31,7 @@ has a block React cannot draw as media does, so a half-ported page never reaches
 | Key | Effect |
 |---|---|
 | `enabledTypes` | the content classes React renders; any other class goes to PHP (`switched off: <class>`). Absent: every class the service can render. |
-| `enabledModules` | module pages and node views React renders, by name: `content/view/sitemap`, `content/view/tagcloud`, `content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`, `shop/basket`, `shop/wishlist` (shipped), and `user/edit` (off in the shipped file) |
+| `enabledModules` | module pages and node views React renders, by name: `content/view/sitemap`, `content/view/tagcloud`, `content/search`, `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, `shop/cart`, `shop/basket`, `shop/wishlist` (all shipped on) |
 | `holdAliases` | single addresses kept with PHP, each with a reason (`held back: <reason>`) |
 
 A switched-off page goes to PHP at once, even when the page cache still has a React copy of it.

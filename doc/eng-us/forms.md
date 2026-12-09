@@ -24,7 +24,7 @@ forms that work without JavaScript.
 | Contact form (`ng_contact_form`) | `ssr/src/content/ContactForm.tsx`, switched on by `enabledTypes` `ng_contact_form` | `<prefix>/content/action` |
 | Basket (`shop/cart`, `shop/basket`) | `ssr/src/module/Basket.tsx`, switched on by `enabledModules` under the basket's view name | `<prefix>/shop/<view name>` |
 | Wish list of a signed-in user | `ssr/src/module/Wishlist.tsx`, switched on by `enabledModules` `shop/wishlist` | `<prefix>/shop/wishlist` |
-| Sign-in, profile, registration | `ssr/src/module/Login.tsx`, `Profile.tsx`, `Register.tsx`, switched on by `user/login`, `user/register` (shipped) and `user/edit` (off in the shipped file) | `<prefix>/user/login`, `user/edit/<id>`, `user/register` |
+| Sign-in, profile, registration | `ssr/src/module/Login.tsx`, `Profile.tsx`, `Register.tsx`, switched on by `user/login`, `user/register`, `user/edit` | `<prefix>/user/login`, `user/edit/<id>`, `user/register` |
 
 The contact form's input names carry content attribute ids (`ContentObjectAttribute_ezstring_data_text_<id>`); the
 service reads them from the API's `Content.formFields`, so it needs a kernel that has it (else the page goes to PHP,

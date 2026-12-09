@@ -39,8 +39,8 @@ Suchseite, das Formular „Passwort vergessen“, der Warenkorb, die Merkliste e
 **Ist die Anmeldeseite React?**
 Ja: `user/login` und `user/register` werden für eine Sitzung mit dem eigenen Cookie des Besuchers gezeichnet
 (Passkey-Challenge, Formular-Token und Kontoentwurf kommen vom Sitzungs-Endpunkt); sie brauchen einen Kernel mit
-`accountForms`. Das Profil (`user/edit`) ist in der ausgelieferten Datei aus, und jede Antwort nach dem Absenden ist
-die PHP-Seite. Siehe [Anmeldung und Sessions](anmeldung-und-sessions.md) und [Formulare](formulare.md).
+`accountForms`. Das Profil (`user/edit`) ist für angemeldete Besucher ebenfalls React. Jede Antwort nach dem Absenden
+ist die PHP-Seite. Siehe [Anmeldung und Sessions](anmeldung-und-sessions.md) und [Formulare](formulare.md).
 
 **Warum geht eine ganze Landing Page wegen eines Blocks an PHP?**
 Eine Seite wird entweder vollständig so gerendert wie bei media oder gar nicht. Ein Block, den React nicht kennt, lässt

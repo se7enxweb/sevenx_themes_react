@@ -21,6 +21,8 @@ how they interact and how to tell which one served a page.
   pages that wait; a failed read falls back to the last good head, or the page goes to PHP.
 - Search pages have a cache of their own: in memory only, 200 searches, fresh for `EXP_SSR_CACHE_TTL`, then
   rendered again while the visitor waits; emptied by every purge, never written to disk or warmed.
+- A 404 page is kept like any page while fresh, but never served stale and never written to disk: once out of date,
+  it is drawn again as a page with no copy, since the address may have content by now.
 - Pages drawn for one session (the session's basket, a signed-in user's wish list, the sign-in, profile and
   registration pages) are never cached: they are drawn on every request and sent `private, no-store`.
 - At most 2000 entries; the oldest is dropped first.

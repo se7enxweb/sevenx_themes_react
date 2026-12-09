@@ -55,13 +55,14 @@ und Velocity über ihre Node-Anbindung. Ein Fehler beim Rendern antwortet mit `5
 | `not ported: <class>` | keine Komponente für die Klasse |
 | `no content at the address`, `no layout for the page` | die API fand keinen Knoten oder kein Layout |
 | `block not ported: <definition>[/<view type>]`, `full view not ported` | das Layout hat einen Block, den React nicht zeichnet |
+| `item view not ported: <view>/<class>` | ein Block zeigt einen Eintrag in einer Eintragsansicht, deren Template für diese Klasse nicht portiert ist (`PORTED_ITEM_VIEWS` in `ssr/src/lib.ts`) |
 | `empty dynamic collection`, `paged collection without total` | die API kann eine Collection nicht so beantworten, wie media sie zeigt |
 | `siteaccess <name>` | an der Wurzel der Site: eine Adresse eines anderen Siteaccess der Installation (`siteaccesses`) |
 | `render takes longer than <n> ms` | noch keine Kopie, und das Rendern dauert länger als `EXP_SSR_RENDER_WAIT_MS`; es läuft weiter und wird für den nächsten Request aufbewahrt |
 | `media head unavailable: <Grund>` | der Seitenkopf von media ließ sich nicht in `EXP_SSR_HEAD_TIMEOUT_MS` lesen, und es gibt keinen früheren |
 | `contact form: <Grund>` | ein Kontaktformular, dessen Felder die API nicht liefert (`Content.formFields`) |
 | `session basket: <Grund>`, `session wish list: <Grund>` | ein Warenkorb mit Versandzeile oder keine Antwort des Sitzungs-Endpunkts |
-| `signed in`, `not signed in`, `no session yet`, `no account`, `session end point <status>` ... | eine für eine Sitzung gezeichnete Seite, die dieser Besucher von PHP bekommt (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) |
+| `signed in`, `not signed in`, `no session yet`, `no account`, `session end point <status>`, `form token <status>` ... | eine für eine Sitzung gezeichnete Seite, die dieser Besucher von PHP bekommt (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) |
 | `vimeo or dailymotion video`, `no search.page`, `a hit ...` | eine Suchseite, die media mit Daten zeichnet, die die API nicht liefert |
 | `error` | das Rendern ist gescheitert (API-Timeout, Fehler) |
 

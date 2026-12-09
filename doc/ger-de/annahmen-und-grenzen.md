@@ -41,15 +41,19 @@ offen ist nur, welche Seiten React beantwortet.
 | Warenkorb (`shop/cart`, `shop/basket`), Merkliste (`shop/wishlist`) | React (eingeschaltet): ohne Session der leere Warenkorb von media, der Warenkorb der Session und die Merkliste eines angemeldeten Benutzers für eine Sitzung gezeichnet | `enabledModules` |
 | 404-Seite einer Adresse, zu der nichts passt, oder eines nicht verfügbaren Inhalts | React, mit der Fehlerseite und dem Status von media | immer |
 | Anmeldung (`user/login`), Registrierung (`user/register`) | React (eingeschaltet), je Session, braucht `accountForms` der API (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
-| Profil (`user/edit`) | React, wenn eingeschaltet; in der ausgelieferten Datei aus | `enabledModules` |
+| Profil (`user/edit`) | React (eingeschaltet) für angemeldete Besucher, je Session; braucht `graphql/token` des Kernels | `enabledModules` |
 | Das Bearbeitungsformular (`content/edit`), Tag-Seiten, Kasse und andere Shop-Seiten, jede andere Klasse | PHP | |
 | Jede andere Seite mit View-Parametern (`(offset)/12`) oder mit Query-String | PHP | |
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
 
 Blöcke, die React rendert: `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button`, `list`
-(View-Typen `list`, `grid`, `grid_featured`, `mini` oder keiner) und `gallery` (`sushi_bar`). Eine dynamische
+(View-Typen `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion` oder keiner), `gallery`
+(`sushi_bar`, `slider`, `thumb_gallery`, `grid_gallery`) und `product_highlight`. Eine dynamische
 Collection ohne Gesamtzahl (ein älterer Kernel ohne `LayoutBlock.totalCount`), die leer oder seitenweise ist, schickt
 die Seite ebenfalls an PHP.
+
+Auch die Komponenten-Blöcke werden gerendert: `exp_component_hero` (Stile 1-3), `_lead` (1-2), `_quote` (1), `_logos`
+(1-2), `_features` (1-7) und `_about` (1-5); siehe [Layouts und Blöcke](layouts-und-bloecke.md#die-komponenten-blöcke).
 
 ## Parität ist die Schranke, und sie steht noch nicht bei 100 %
 
@@ -80,8 +84,8 @@ gezeichnet. Kasse und die anderen Shop-Seiten kommen von PHP.
 `content/search` ist React, wenn eingeschaltet, so wie media die Seite zeichnet, aus `search.page` der API; Besucher
 mit Session bekommen PHP, denn die Treffer folgen ihren Leserechten. `user/forgotpassword`, `user/login` und
 `user/register` sind React; die beiden letzten brauchen einen Kernel mit `accountForms` und für die Anmeldeseite die
-Richtlinie `graphql/query` für die Rolle Anonymous. `user/edit` (das Profil) ist im Code fertig, in der ausgelieferten
-Datei aber aus (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)). Jede andere `user/*`-Seite kommt von PHP.
+Richtlinie `graphql/query` für die Rolle Anonymous. `user/edit` (das Profil) ist für angemeldete Besucher React
+und braucht zusätzlich die View `graphql/token` des Kernels (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)). Jede andere `user/*`-Seite kommt von PHP.
 
 ## Bearbeiten
 

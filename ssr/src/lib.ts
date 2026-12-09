@@ -228,6 +228,52 @@ export interface DeclineBlock {
   parameters: Record<string, string>;
   items: readonly unknown[];
   children: readonly DeclineBlock[];
+  /** The block's item view (BlockData.itemViewType); '' or absent for the definition's default. */
+  itemViewType?: string;
+}
+
+/**
+ * The item views (content/views.tsx ItemView) and the classes they draw as media's content/views/<view>/<class>.tpl
+ * does: the pairs the gated pages show. Any other pair (a class drawn by media's generic <view>.tpl, a *_with_intro
+ * view, a class with a template of its own not ported yet) sends the page to PHP (itemViewDecline()).
+ */
+export const PORTED_ITEM_VIEWS: Readonly<Record<string, readonly string[]>> = {
+  overlay: ['ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_recipe', 'ng_video'],
+  standard: ['image', 'ng_article', 'ng_blog_post', 'ng_gallery', 'ng_htmlbox', 'ng_news', 'ng_video'],
+  standard_with_intro: ['ng_article', 'ng_recipe', 'ng_video'],
+  listitem: ['ng_blog_post', 'ng_gallery', 'ng_recipe', 'ng_video'],
+  line: ['ng_article', 'ng_gallery'],
+  mini: ['ng_recipe'],
+};
+
+/** The item view a block draws its items with (explayouts/Layout.tsx), or null for a block without item views. */
+export function blockItemView(definition: string, viewType: string, itemViewType: string): string | null {
+  if (definition === 'list') {
+    const vt = viewType || 'list';
+    if (vt === 'grid' || vt === 'grid_featured') return itemViewType || 'overlay';
+    if (vt === 'mini') return 'mini';
+    if (vt === 'list') return itemViewType || 'standard';
+    return null;
+  }
+  if (definition === 'gallery' && viewType === 'sushi_bar') return itemViewType || 'overlay';
+  return null;
+}
+
+/** Why a block's items are not drawn as media draws them (an item view / class pair not ported), or null. */
+export function itemViewDecline(b: { definition: string; viewType: string; itemViewType?: string; items: readonly unknown[]; parameters?: Record<string, string> }): string | null {
+  const view = blockItemView(b.definition, b.viewType, b.itemViewType ?? '');
+  if (view === null) return null;
+  const ported = PORTED_ITEM_VIEWS[view] ?? [];
+  const classOf = (it: unknown) => (it !== null && typeof it === 'object' ? String((it as { classIdentifier?: unknown }).classIdentifier ?? '') : '');
+  // the items Layout.tsx draws: the mini list its first six recipes, a plain list its first `limit` (ListItems)
+  let shown = b.items.map(classOf);
+  if (view === 'mini') shown = shown.filter((c) => c === 'ng_recipe').slice(0, 6);
+  else if (b.definition === 'list' && (b.viewType || 'list') === 'list' && view !== 'listitem') {
+    const limit = Number(b.parameters?.['limit'] ?? '');
+    if (limit > 0) shown = shown.slice(0, limit);
+  }
+  const other = shown.find((c) => !ported.includes(c));
+  return other === undefined ? null : `item view not ported: ${view}/${other || '?'}`;
 }
 
 /**
@@ -244,6 +290,8 @@ export function layoutDeclineReason(zones: readonly { blocks: readonly DeclineBl
     for (const b of blocks) {
       const unported = unportedBlock(b.definition, b.viewType);
       if (unported) return unported;
+      const itemView = itemViewDecline(b);
+      if (itemView) return itemView;
       if (b.definition === 'full_view' && !hasFullView) return 'full view not ported';
       if (b.collectionType === 'dynamic' && b.total === null && b.items.length === 0) return 'empty dynamic collection';
       if (b.collectionType === 'dynamic' && b.total === null && truthy(param(b.parameters, 'paged_collections:enabled'))) return 'paged collection without total';
@@ -400,14 +448,21 @@ export function buttonClass(style: string): string {
 /** The block definitions and view types react_media renders as media does; any other block leaves the page to PHP. */
 const RENDERED_BLOCKS: Record<string, readonly string[] | null> = {
   tpl_block: null,
+  exp_component_hero: ['hero_style_1', 'hero_style_2', 'hero_style_3'],
+  exp_component_lead: ['lead_style_1', 'lead_style_2'],
+  exp_component_quote: ['quote_style_1'],
+  exp_component_logos: ['logos_style_1', 'logos_style_2'],
+  exp_component_features: ['features_style_1', 'features_style_2', 'features_style_3', 'features_style_4', 'features_style_5', 'features_style_6', 'features_style_7'],
+  exp_component_about: ['about_style_1', 'about_style_2', 'about_style_3', 'about_style_4', 'about_style_5'],
   title: null,
   rich_text: null,
   column: null,
   two_columns: null,
   full_view: null,
   button: null,
-  list: ['', 'list', 'grid', 'grid_featured', 'mini'],
-  gallery: ['sushi_bar'],
+  list: ['', 'list', 'grid', 'grid_featured', 'mini', 'list_zigzag', 'list_accordion'],
+  gallery: ['sushi_bar', 'slider', 'thumb_gallery', 'grid_gallery'],
+  product_highlight: null,
 };
 
 /** Why react_media cannot render a block as media does (its definition or view type is not ported), or null. */
@@ -555,6 +610,15 @@ export interface SiteError {
  *   20 error/kernel/20.tpl: nothing at the address; the details name its first part, as the kernel reads it (the module)
  *    3 error/kernel/3.tpl: a location that is not there
  */
+/**
+ * The cache tags a page that has content keeps from its page query: without those of the view.resolve asked with it
+ * (exp-routing, exp-content-<id>), which only an address without content needs. Every content event purges
+ * exp-routing, and a page tagged with it would be drawn again after every publish anywhere on the site.
+ */
+export function withoutRoutingTags(tags: readonly string[]): string[] {
+  return tags.filter((t) => t !== 'exp-routing' && !/^exp-content-\d+$/.test(t));
+}
+
 export function kernelErrorPage(kind: string, kernelError: number | null, alias: string): SiteError | null {
   if (kind !== 'notFound') return null;
   if (kernelError === 20) {
@@ -865,4 +929,278 @@ export function viewParameter(value: string): string {
   else escaped = value.replace(/[~/()%+\\?#\x00-\x1F\x7F]/g, (c) => `~${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
   const raw = encodeURIComponent(escaped).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return raw.replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%3D/g, '=').replace(/%21/g, '!').replace(/%2A/g, '*');
+}
+
+/* The showcase blocks (product highlight, zigzag and accordion lists, slider, thumb and grid galleries): what their
+   items read beyond the layout query's item, and when media draws them with what is not ported here. showcase-data.ts
+   asks the API; explayouts/showcase.tsx draws them. */
+
+/** A page media draws with what is not ported here (the page goes to PHP). */
+export class ShowcaseDeclined extends Error {}
+
+export interface FocalPoint {
+  x: number;
+  y: number;
+}
+
+/** An image field in the aliases the gallery templates read: i1320 and i320 (else the original), the original's size. */
+export interface ShowcaseImage {
+  i1320: string | null;
+  i320: string | null;
+  original: string | null;
+  width: number | null;
+  height: number | null;
+  focal1320: FocalPoint | null;
+  focal320: FocalPoint | null;
+}
+
+/** content/parts/product_buy_form.tpl's price, as `|l10n( 'currency' )` and the ngsite texts write it. */
+export interface ShowcasePrice {
+  now: string;
+  /** the price before the reader's discount (has_discount), else null */
+  was: string | null;
+  /** "Save 10%" with a discount, else null */
+  save: string | null;
+  /** "Includes 25% VAT" when VAT applies, else null */
+  vat: string | null;
+}
+
+export interface ShowcaseProduct {
+  number: string | null;
+  introHtml: string | null;
+  /** the first related image's i770 */
+  image: { src: string; width: number | null; height: number | null } | null;
+  price: ShowcasePrice | null;
+}
+
+/** What one item of those blocks shows beyond the layout query's item. */
+export interface ShowcaseItem {
+  /** the object's published date, as `|datetime( 'custom', '%j %M %Y' )` writes it */
+  published: { iso: string; text: string } | null;
+  /** the image field, else the teaser image (_slide.tpl, _thumb_slide.tpl, grid_gallery.tpl) */
+  image: ShowcaseImage | null;
+  /** zigzag/ng_banner.tpl: the eyebrow title, the description, the image's i770 */
+  eyebrow: string | null;
+  descriptionHtml: string | null;
+  zigzagImage: string | null;
+  product: ShowcaseProduct | null;
+}
+
+/** Media's templates for one item of these blocks: the item views it has by class (any other class goes to PHP). */
+const VIEW_CLASSES: Record<string, readonly string[] | null> = {
+  // content/views/product_card/product.tpl (anything else would be the card view: not drawn here)
+  product_highlight: ['product'],
+  list_zigzag: ['ng_banner'],
+  list_accordion: ['ng_accordion_item'],
+  // content/views/slide/<class>.tpl, all through slide/_slide.tpl
+  slider: ['image', 'ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_video'],
+  // _thumb_slide.tpl and grid_gallery.tpl read the image (or teaser image) of any class: the classes whose image
+  // fields this query asks for
+  thumb_gallery: ['image', 'ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_video', 'ng_recipe'],
+  grid_gallery: ['image', 'ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_video', 'ng_recipe'],
+};
+
+/** The showcase view of a block (its key in VIEW_CLASSES), or null for any other block. */
+export function showcaseView(block: { definition: string; viewType: string }): string | null {
+  if (block.definition === 'product_highlight') return 'product_highlight';
+  if (block.definition === 'list' && (block.viewType === 'list_zigzag' || block.viewType === 'list_accordion')) return block.viewType;
+  if (block.definition === 'gallery' && ['slider', 'thumb_gallery', 'grid_gallery'].includes(block.viewType)) return block.viewType;
+  return null;
+}
+
+/** Why a block's items cannot be drawn as media draws them (an item class media has another template for), or null. */
+export function showcaseItemDecline(view: string, classes: readonly string[]): string | null {
+  const allowed = VIEW_CLASSES[view];
+  if (!allowed) return null;
+  const other = classes.find((c) => !allowed.includes(c));
+  return other === undefined ? null : `block not ported: ${view} item ${other}`;
+}
+
+/** Whether a page shows a form media writes for each user (product highlight: the buy form; signed in, the form token). */
+export function hasUserForm(blocks: readonly { definition: string; children: readonly unknown[] }[]): boolean {
+  return blocks.some((b) => b.definition === 'product_highlight' || hasUserForm(b.children as { definition: string; children: readonly unknown[] }[]));
+}
+
+const IMG = 's1320: url(alias: "i1320") s320: url(alias: "i320") so: url(alias: "original") sw: width(alias: "original") sh: height(alias: "original") f1320: focalPoint(alias: "i1320") { x y } f320: focalPoint(alias: "i320") { x y }';
+const GALLERY_FIELDS = [
+  'published classIdentifier',
+  `... on image { image { ${IMG} } }`,
+  ...['ng_article', 'ng_blog_post', 'ng_news', 'ng_recipe'].map((c) => `... on ${c} { image { ${IMG} } teaser_image { ${IMG} } }`),
+  `... on ng_banner { image { ${IMG} z770: url(alias: "i770") } eyebrow_title description { html } link { url } }`,
+  '... on ng_accordion_item { description { html } }',
+].join(' ');
+// the product's images are an object relation list ("image"), named apart from the image fields above
+const PRODUCT_FIELDS =
+  '... on product { product_number short_description { html } images: image { ... on image { image { p770: url(alias: "i770") p770w: width(alias: "i770") p770h: height(alias: "i770") } } } price { incVat vatPercent hasDiscount discountPercent discountIncVat } additional_options { __typename } }';
+
+/**
+ * Items per query. One item costs about 135 of the API's query complexity (its image fields in several aliases; 2160
+ * for 16 items), and the API refuses more than 1000: five stay near 700.
+ */
+export const SHOWCASE_ITEMS_PER_QUERY = 5;
+
+/** The queries of the items, SHOWCASE_ITEMS_PER_QUERY locations each. */
+export function showcaseQueries(locationIds: readonly number[], products: boolean): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < locationIds.length; i += SHOWCASE_ITEMS_PER_QUERY) out.push(showcaseQuery(locationIds.slice(i, i + SHOWCASE_ITEMS_PER_QUERY), products));
+  return out;
+}
+
+/** The query of the items, by location id (only the product part when the page has a product highlight). */
+export function showcaseQuery(locationIds: readonly number[], products: boolean): string {
+  const fields = products ? `${GALLERY_FIELDS} ${PRODUCT_FIELDS}` : GALLERY_FIELDS;
+  return `query ReactMediaShowcaseItems { ${locationIds.map((id) => `l${Math.trunc(id)}: node(id: ${Math.trunc(id)}) { ${fields} }`).join(' ')} }`;
+}
+
+type ShowcaseRaw = Record<string, unknown>;
+function scObj(v: unknown): ShowcaseRaw | null {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as ShowcaseRaw) : null;
+}
+function scStr(v: unknown): string | null {
+  return typeof v === 'string' && v !== '' ? v : null;
+}
+function scNum(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/** An image address as media writes it: relative; the on-demand alias address inside the siteaccess (ezroot). */
+export function imageSrc(url: unknown, origin: string, prefix: string): string | null {
+  const u = scStr(url);
+  if (u === null) return null;
+  const rel = stripOrigin(u, origin);
+  return rel.startsWith('/content/image/') ? `${prefix}${rel}` : rel;
+}
+
+function showcaseFocal(v: unknown): FocalPoint | null {
+  const f = scObj(v);
+  const x = f ? scNum(f['x']) : null;
+  const y = f ? scNum(f['y']) : null;
+  return x === null || y === null ? null : { x, y };
+}
+
+function showcaseImage(raw: unknown, origin: string, prefix: string): ShowcaseImage | null {
+  const i = scObj(raw);
+  // has_content: an image field without a file answers no original
+  if (!i || scStr(i['so']) === null) return null;
+  return {
+    i1320: imageSrc(i['s1320'], origin, prefix),
+    i320: imageSrc(i['s320'], origin, prefix),
+    original: imageSrc(i['so'], origin, prefix),
+    width: scNum(i['sw']),
+    height: scNum(i['sh']),
+    focal1320: showcaseFocal(i['f1320']),
+    focal320: showcaseFocal(i['f320']),
+  };
+}
+
+/** PHP's way of writing a float into a text ("25", "12.5"). */
+export function phpNumber(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(14)));
+}
+
+/** product_buy_form.tpl's price block. */
+export function productPrice(raw: unknown, language: string, currency = 'USD'): ShowcasePrice | null {
+  const p = scObj(raw);
+  const incVat = p ? scNum(p['incVat']) : null;
+  if (!p || incVat === null) return null;
+  const money = (n: number | null) => formatMoney(n, currency, language);
+  const vatPercent = scNum(p['vatPercent']) ?? 0;
+  const vat = vatPercent > 0 ? `Includes ${phpNumber(vatPercent)}% VAT` : null;
+  if (p['hasDiscount'] === true) {
+    return { now: money(scNum(p['discountIncVat'])), was: money(incVat), save: `Save ${phpNumber(scNum(p['discountPercent']) ?? 0)}%`, vat };
+  }
+  return { now: money(incVat), was: null, save: null, vat };
+}
+
+function showcaseRichText(v: unknown, config: ServiceConfig, siteaccesses: readonly string[]): string | null {
+  const h = scStr(scObj(v)?.['html']);
+  return h === null ? null : localizeHtml(tocAnchors(h), config.siteUrl, config.prefix, siteaccesses);
+}
+
+/** Reads one item's answer; throws (the page goes to PHP) where media's markup depends on what is not ported. */
+export function toShowcaseItem(raw: ShowcaseRaw, config: ServiceConfig, language: string, siteaccesses: readonly string[] = []): ShowcaseItem {
+  const origin = config.siteUrl;
+  const cls = scStr(raw['classIdentifier']) ?? '';
+  let product: ShowcaseProduct | null = null;
+  if (cls === 'product') {
+    // the options are drawn by attribute_view_gui of the multi-option field inside the form: not ported
+    if (Array.isArray(raw['additional_options']) && raw['additional_options'].length > 0) throw new ShowcaseDeclined('product with options');
+    if (!('price' in raw)) throw new ShowcaseDeclined('product fields unavailable');
+    const first = (Array.isArray(raw['images']) ? raw['images'] : []).map((r) => scObj(scObj(r)?.['image'])).find((i) => i && scStr(i['p770']) !== null);
+    product = {
+      number: scStr(raw['product_number']),
+      introHtml: showcaseRichText(raw['short_description'], config, siteaccesses),
+      image: first ? { src: imageSrc(first['p770'], origin, config.prefix) ?? '', width: scNum(first['p770w']), height: scNum(first['p770h']) } : null,
+      price: productPrice(raw['price'], language),
+    };
+  }
+  // zigzag/ng_banner.tpl links the title with enhanced_link() of the link field: not ported
+  if (cls === 'ng_banner' && scStr(scObj(raw['link'])?.['url']) !== null) throw new ShowcaseDeclined('banner with link');
+  const banner = cls === 'ng_banner' ? scObj(raw['image']) : null;
+  return {
+    published: formatDate(scStr(raw['published'])),
+    image: cls === 'product' ? null : (showcaseImage(raw['image'], origin, config.prefix) ?? showcaseImage(raw['teaser_image'], origin, config.prefix)),
+    eyebrow: scStr(raw['eyebrow_title']),
+    descriptionHtml: showcaseRichText(raw['description'], config, siteaccesses),
+    zigzagImage: banner ? imageSrc(banner['z770'], origin, config.prefix) : null,
+    product,
+  };
+}
+
+/**
+ * React 19 puts a <link rel="preload" as="image"> into the head for every eager <img> of the page (the site logo
+ * included); media's head has none. They go: they make the head differ from media's, and a page full of item images
+ * would preload all of them before its own stylesheets. `keep`: addresses whose preload stays.
+ */
+export function stripImagePreloads(html: string, keep: readonly string[] = []): string {
+  const head = html.indexOf('</head>');
+  if (head < 0) return html;
+  const top = html.slice(0, head).replace(/<link rel="preload"(?=[^>]*\bas="image")[^>]*\/?>/g, (tag) => {
+    const href = /\bhref="([^"]*)"/.exec(tag)?.[1] ?? '';
+    return keep.includes(href) ? tag : '';
+  });
+  return top + html.slice(head);
+}
+
+
+/**
+ * The tag list under a full view (content/parts/tags.tpl): content_tags($content, '-main_topic') lists the tags of the
+ * content's eztags fields without main_topic, in the editor's order, each keyword once (compared trimmed and without
+ * case), an empty keyword left out. The main topic is never added in front: it has a line of its own above the title.
+ */
+export function fullPageTags<T extends { name: string }>(tags: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return tags.filter((t) => {
+    const key = t.name.trim().toLowerCase();
+    if (key === '' || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** firstNonEmptyField() over rich text: the first value that holds text (hasText), else null. */
+export function firstWithText(values: readonly (string | null | undefined)[]): string | null {
+  return values.find((v): v is string => hasText(v)) ?? null;
+}
+
+/** pagelayout/head/meta.tpl's fields for the description, in its order: firstNonEmptyField(teaser_intro, intro, description). */
+export const META_INTRO_FIELDS = ['teaser_intro', 'intro', 'description'] as const;
+
+/**
+ * One question per field of META_INTRO_FIELDS for a node of class `cls` (answer in node.field.html), in meta.tpl's
+ * order; none for a class name that is not an identifier.
+ */
+export function metaIntroQueries(cls: string): string[] {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return [];
+  return META_INTRO_FIELDS.map((f) => `query ReactMediaMetaIntro($id: Int!) { node(id: $id) { ... on ${cls} { field: ${f} { html } } } }`);
+}
+
+/**
+ * The answer of the kernel's graphql/token (the session's form token) as the header the session end point needs
+ * (pure): a signed-in session's POST is refused by ezformtoken without it. Null when the answer has no token.
+ */
+export function formTokenHeader(answer: unknown): Record<string, string> | null {
+  if (answer === null || typeof answer !== 'object' || Array.isArray(answer)) return null;
+  const token = (answer as Record<string, unknown>)['token'];
+  return typeof token === 'string' && /^[A-Za-z0-9]{8,128}$/.test(token) ? { 'X-CSRF-Token': token } : null;
 }

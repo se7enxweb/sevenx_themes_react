@@ -25,7 +25,7 @@ Rechteprüfung und Formulare, die ohne JavaScript funktionieren.
 | Kontaktformular (`ng_contact_form`) | `ssr/src/content/ContactForm.tsx`, eingeschaltet über `enabledTypes` `ng_contact_form` | `<prefix>/content/action` |
 | Warenkorb (`shop/cart`, `shop/basket`) | `ssr/src/module/Basket.tsx`, eingeschaltet über `enabledModules` unter dem Ansichtsnamen des Warenkorbs | `<prefix>/shop/<Ansichtsname>` |
 | Merkliste eines angemeldeten Benutzers | `ssr/src/module/Wishlist.tsx`, eingeschaltet über `enabledModules` `shop/wishlist` | `<prefix>/shop/wishlist` |
-| Anmeldung, Profil, Registrierung | `ssr/src/module/Login.tsx`, `Profile.tsx`, `Register.tsx`, eingeschaltet über `user/login`, `user/register` (ausgeliefert) und `user/edit` (in der ausgelieferten Datei aus) | `<prefix>/user/login`, `user/edit/<id>`, `user/register` |
+| Anmeldung, Profil, Registrierung | `ssr/src/module/Login.tsx`, `Profile.tsx`, `Register.tsx`, eingeschaltet über `user/login`, `user/register`, `user/edit` | `<prefix>/user/login`, `user/edit/<id>`, `user/register` |
 
 Die Eingaben des Kontaktformulars heißen nach Attribut-IDs des Inhalts (`ContentObjectAttribute_ezstring_data_text_<id>`);
 der Dienst liest sie aus `Content.formFields` der API und braucht also einen Kernel, der es hat (sonst geht die Seite an

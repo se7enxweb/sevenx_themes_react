@@ -23,6 +23,8 @@ media-Designs. Diese Seite erklärt ihr Zusammenspiel und wie man erkennt, welch
   an PHP.
 - Suchseiten haben einen eigenen Cache: nur im Speicher, 200 Suchen, frisch für `EXP_SSR_CACHE_TTL`, danach neu
   gerendert, während der Besucher wartet; bei jedem Leeren geleert, nie auf die Platte geschrieben oder vorgewärmt.
+- Eine 404-Seite wird wie jede Seite aufbewahrt, solange sie frisch ist, aber nie veraltet ausgeliefert und nie auf die
+  Platte geschrieben: Danach wird sie wie eine Seite ohne Kopie neu gezeichnet, denn die Adresse kann inzwischen Inhalt haben.
 - Seiten, die für eine Sitzung gezeichnet werden (der Warenkorb der Sitzung, die Merkliste eines angemeldeten
   Benutzers, Anmeldung, Profil und Registrierung), werden nie gecacht: Sie werden bei jedem Request gezeichnet und mit
   `private, no-store` gesendet.

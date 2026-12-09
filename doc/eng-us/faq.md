@@ -38,7 +38,8 @@ The switches are `enabledTypes` and `enabledModules` in `ssr/site.config.json`. 
 **Is the login page React?**
 Yes: `user/login` and `user/register` are drawn for one session with the visitor's own cookie (the passkey
 challenge, the form token and the draft account come from the session end point); they need a kernel with
-`accountForms`. The profile (`user/edit`) is off in the shipped file, and every answer after a post is the PHP page.
+`accountForms`. The profile (`user/edit`) is React too for a signed-in visitor. Every answer after a post is the PHP
+page.
 See [Auth and sessions](auth-and-sessions.md) and [Forms](forms.md).
 
 **Why does a whole landing page go to PHP because of one block?**
