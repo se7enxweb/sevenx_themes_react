@@ -518,8 +518,9 @@ export function GridGallery({ block }: { block: BlockData }): ReactElement | nul
     import('photoswipe/lightbox')
       .then(({ default: PhotoSwipeLightbox }) => {
         if (gone) return;
-        lightbox = new PhotoSwipeLightbox({ gallery: el, children: '.js-lightbox-item', pswpModule: () => import('photoswipe') });
-        lightbox.init();
+        const lb = new PhotoSwipeLightbox({ gallery: el, children: '.js-lightbox-item', pswpModule: () => import('photoswipe') });
+        lb.init();
+        lightbox = lb;
       })
       .catch((e: unknown) => console.warn('react_media: lightbox', e));
     return () => {
