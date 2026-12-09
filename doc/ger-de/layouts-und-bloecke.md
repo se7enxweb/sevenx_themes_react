@@ -97,8 +97,11 @@ Jeder andere Block, in beliebiger Tiefe, lässt `layoutDeclineReason()` **die ga
 - eine seitenweise dynamische Collection ohne ihre Summe (`paged collection without total`);
 - ein Eintrag in einer Eintragsansicht, deren Template für seine Klasse nicht portiert ist
   (`item view not ported: <view>/<class>`): `PORTED_ITEM_VIEWS` in `ssr/src/lib.ts` nennt die Paare aus Ansicht und
-  Klasse, die `content/views.tsx` wie media zeichnet. Eine Klasse ohne eigenes Template fällt bei media auf das
-  allgemeine Template der Ansicht zurück, das ebenfalls nicht portiert ist.
+  Klasse, die `content/views.tsx` wie media zeichnet: die Templates `content/views/{standard,listitem,line,mini,overlay}/<class>.tpl`
+  von media für seine vierzehn Inhaltsklassen, die `*_with_intro`-Varianten, die list.tpl daraus macht, und das
+  allgemeine `<view>.tpl` für `product`. Was diese Templates über den Eintrag der Layout-Abfrage hinaus lesen (ein
+  Intro, das Veröffentlichungsdatum, das Bild eines Audios, den Namen des ersten Bildes einer Galerie), kommt aus einer
+  weiteren Abfrage nur für diese Einträge (`resolveItemExtras()` in `ssr/src/data.ts`, `itemExtraNeed()` in `lib.ts`).
 
 Eine Seite wird entweder vollständig so gerendert wie bei media oder gar nicht. Halbe React-Seiten gibt es nicht.
 

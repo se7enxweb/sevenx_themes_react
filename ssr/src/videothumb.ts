@@ -4,7 +4,7 @@
  * ships for the demo videos, else the placeholder. The SSR cannot read the cluster's shared store, so it asks
  * the site itself (HEAD) and remembers the answer: found for good, not found for ten minutes.
  */
-import { videoPreview } from './lib.js';
+import { fileAnswer, videoPreview } from './lib.js';
 import type { BlockData } from './types.js';
 
 /** Signs the service's own requests (selfsign.ts, handed in by the server: this module is also in the browser bundle). */
@@ -27,15 +27,17 @@ export function youtubeId(value: string): string {
 const known = new Map<string, { path: string; until: number }>();
 const NOT_FOUND_FOR = 10 * 60 * 1000;
 
+/**
+ * Whether the site has the file: true or false only when it says so (fileAnswer()); no answer (rate limited, a server
+ * error, a timeout) is thrown, so the page is not drawn with the placeholder and the placeholder is not remembered.
+ */
 async function exists(siteUrl: string, path: string, sign?: Signer): Promise<boolean> {
-  try {
-    const url = siteUrl.replace(/\/$/, '') + path;
-    const sig = sign ? sign(url, 'HEAD') : null;
-    const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(3000), headers: { 'User-Agent': 'exp-react-ssr', ...(sig ? { 'X-Exp-Self': sig } : {}) } });
-    return r.ok && (r.headers.get('content-type') ?? '').startsWith('image/');
-  } catch {
-    return false;
-  }
+  const url = siteUrl.replace(/\/$/, '') + path;
+  const sig = sign ? sign(url, 'HEAD') : null;
+  const r = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(3000), headers: { 'User-Agent': 'exp-react-ssr', ...(sig ? { 'X-Exp-Self': sig } : {}) } });
+  const answer = fileAnswer(r.status, r.headers.get('content-type') ?? '');
+  if (answer === 'unknown') throw new Error(`video thumbnail ${path}: no answer (HTTP ${r.status})`);
+  return answer === 'found';
 }
 
 export async function videoThumb(id: string, siteUrl: string, now = Date.now(), sign?: Signer, size: ThumbSize = 'mqdefault'): Promise<string> {

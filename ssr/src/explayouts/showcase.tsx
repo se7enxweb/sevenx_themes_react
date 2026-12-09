@@ -12,6 +12,7 @@ import { Fragment, useEffect, useRef, type ReactElement } from 'react';
 import { classSlug, param, siteHref, truthy, type FocalPoint } from '../lib.js';
 import type { BlockData, Item } from '../types.js';
 import { youtubeThumbPath } from '../videothumb.js';
+import { ItemView } from '../content/views.js';
 
 const focalAttrs = (f: FocalPoint | null): Record<string, string> => (f ? { 'data-focal-x': String(f.x), 'data-focal-y': String(f.y) } : {});
 
@@ -427,6 +428,74 @@ export function GallerySlider({ block }: { block: BlockData }): ReactElement | n
             </>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * explayouts/block/gallery/sushi_bar.tpl. Media starts Swiper on .sushi-swiper with SwiperBase: navigation, bullet
+ * pagination, the data attributes, then swiperConfig (watchSlidesProgress, spaceBetween 30, slidesPerView 1.2 / 2.2
+ * from 767 px / 3 from 1199 px).
+ */
+export function SushiBarSwiper({ block }: { block: BlockData }): ReactElement | null {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let swiper: SwiperInstance | null = null;
+    let gone = false;
+    loadSwiper()
+      .then((Swiper) => {
+        if (gone) return;
+        const base = defaultSwiperOptions(el.dataset);
+        const s = new Swiper(el, {
+          navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev') },
+          pagination: { el: el.querySelector('.swiper-pagination'), clickable: true, type: 'bullets' },
+          loop: base['loop'],
+          effect: base['effect'],
+          autoplay: base['autoplay'],
+          slidesPerGroup: base['slidesPerGroup'],
+          on: AUTO_HEIGHT_ON,
+          watchSlidesProgress: true,
+          spaceBetween: 30,
+          preventClicks: false,
+          preventClicksPropagation: false,
+          // swiperConfig of '.sushi-swiper', spread over the rest
+          slidesPerView: 1.2,
+          breakpoints: { 767: { slidesPerView: 2.2 }, 1199: { slidesPerView: 3 } },
+        });
+        swiper = s;
+      })
+      .catch((e: unknown) => console.warn('react_media: sushi bar', e));
+    return () => {
+      gone = true;
+      swiper?.destroy(true, true);
+    };
+  }, []);
+  if (block.items.length === 0) return null;
+  const p = block.parameters;
+  const view = block.itemViewType || 'overlay';
+  const data: Record<string, string> = { 'data-effect': 'slide' };
+  if (truthy(param(p, 'infinite_loop'))) data['data-loop'] = 'true';
+  if (truthy(param(p, 'autoplay'))) data['data-autoplay'] = param(p, 'autoplay_time');
+  if (truthy(param(p, 'number_of_thumbnails'))) data['data-slides-per-view'] = param(p, 'number_of_thumbnails');
+  if (truthy(param(p, 'thumbnails_to_move'))) data['data-slides-per-group'] = param(p, 'thumbnails_to_move');
+  return (
+    <div className="sushi-swiper swiper" {...data} ref={ref}>
+      <div className="swiper-wrapper">
+        {block.items.map((item) => (
+          <div className="swiper-slide" key={item.locationId}>
+            <ItemView item={item} view={view} />
+          </div>
+        ))}
+      </div>
+      {truthy(param(p, 'show_pagination')) && <div className="swiper-pagination"></div>}
+      {truthy(param(p, 'next_and_previous')) && (
+        <>
+          <div className="swiper-button-prev"></div>
+          <div className="swiper-button-next"></div>
+        </>
       )}
     </div>
   );

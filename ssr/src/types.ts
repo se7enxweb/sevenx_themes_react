@@ -46,6 +46,8 @@ export interface Item {
   topic: string | null;
   /** What the showcase blocks (product highlight, zigzag, accordion, slider, thumb and grid gallery) read (showcase-data.ts). */
   showcase?: import('./lib.js').ShowcaseItem | null;
+  /** What media's item view templates read beyond the layout query's item (data.ts resolveItemExtras()). */
+  extra?: ItemExtra | null;
 }
 
 export interface BlockData {
@@ -434,3 +436,18 @@ export interface ComponentData {
   /** the lead form's privacy policy link (site_url of menu.ini PrivacyPolicyID), null without one */
   privacyHref: string | null;
 }
+
+/** An item's fields for media's item views that the layout query does not ask for (lib.ts itemExtraNeed()). */
+export interface ItemExtra {
+  /** intro(): the teaser intro, else the full intro (a banner: its description), as HTML; null without one */
+  introHtml: string | null;
+  /** parts/time.tpl without a publish date: the published date */
+  published: { iso: string; text: string } | null;
+  /** an audio's image (item_image.tpl): i480, i320 and i160 */
+  image: ImageData | null;
+  imageLine: ImageData | null;
+  imageMini: ImageData | null;
+  /** a gallery's first image's name (mini and overlay views write it) */
+  childName: string | null;
+}
+
