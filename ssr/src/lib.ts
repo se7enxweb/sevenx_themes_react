@@ -651,8 +651,23 @@ export function withoutRoutingTags(tags: readonly string[]): string[] {
   return tags.filter((t) => t !== 'exp-routing' && !/^exp-content-\d+$/.test(t));
 }
 
-export function kernelErrorPage(kind: string, kernelError: number | null, alias: string): SiteError | null {
+/**
+ * Modules media's PHP serves that the API's view.resolve does not know (its request does not load the siteaccess's
+ * access extensions, so it answers "module not found", kernel 20): info-collection of sevenx_themes_media (the lead
+ * form's pop-up and its submit). exp:react:config adds every module PHP finds for the siteaccess (phpModules).
+ */
+export const PHP_MODULES: readonly string[] = ['info-collection'];
+
+/** Whether the first part of an address names one of the modules (case as written in module.ini). */
+export function isPhpModulePath(alias: string, modules: readonly string[]): boolean {
+  const first = alias.replace(/^\/+/, '').split('/')[0] ?? '';
+  return first !== '' && modules.includes(first);
+}
+
+export function kernelErrorPage(kind: string, kernelError: number | null, alias: string, phpModules: readonly string[] = PHP_MODULES): SiteError | null {
   if (kind !== 'notFound') return null;
+  // a module of the site's PHP that the API does not see is not a 404: PHP answers it
+  if (kernelError === 20 && isPhpModulePath(alias, phpModules)) return null;
   if (kernelError === 20) {
     const part = alias.split('/')[0] ?? '';
     return {

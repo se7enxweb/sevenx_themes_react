@@ -60,6 +60,21 @@ if ( class_exists( 'sevenxThemesMediaOperators' ) && method_exists( 'sevenxTheme
     }
 }
 
+// The modules PHP serves for this siteaccess: every module directory (module.php) of the module repositories the
+// kernel searches (module.ini ModuleRepositories and the extensions' module directories). The API's view.resolve may
+// not know some of them (a module of an access extension); the SSR leaves addresses in them to PHP.
+$phpModules = array();
+foreach ( (array)eZModule::activeModuleRepositories() as $repository )
+{
+    foreach ( (array)@scandir( $repository ) as $dir )
+    {
+        if ( $dir !== '.' && $dir !== '..' && is_file( $repository . '/' . $dir . '/module.php' ) )
+            $phpModules[$dir] = true;
+    }
+}
+$phpModules = array_keys( $phpModules );
+sort( $phpModules );
+
 $config = array(
     'comment' => 'Written by exp:react:config from the settings of siteaccess ' . $GLOBALS['eZCurrentAccess']['name'] . '; run it again after a menu change.',
     'siteName' => (string)$get( $site, 'SiteSettings', 'SiteName', '' ),
@@ -78,6 +93,7 @@ $config = array(
     'exponentialVersion' => (string)eZPublishSDK::version(),
     'siteaccesses' => array_values( array_map( 'strval', (array)$get( $site, 'SiteAccessSettings', 'AvailableSiteAccessList', array() ) ) ),
     'relatedSites' => $relatedSites,
+    'phpModules' => $phpModules,
     'footerNotice' => ezpI18n::tr( 'design/media/pagelayout', 'This demo site is built on Exponential 6.0.15+ and Exponential Layouts.' ),
 );
 $file = $options['file'] ?: __DIR__ . '/../../ssr/site.config.json';

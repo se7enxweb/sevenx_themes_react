@@ -8,7 +8,7 @@
 
 import Modal from 'bootstrap/js/src/modal.js';
 import { embedAnswer } from '../lib.js';
-import { validateForm } from './component-lib.js';
+import { FORM_MODAL_REQUEST, uploadVideoTemplate, validateForm } from './component-lib.js';
 
 interface VideoOptions {
   videoTitle: string;
@@ -74,8 +74,6 @@ function openDynamicModal(content: string, modalCssClasses: string, dialogCssCla
 }
 
 const videoSourceTemplate = (o: VideoOptions) => `<source src="${o.fileLink}" type="${o.mimeType}" />`;
-const uploadVideoTemplate = (o: VideoOptions, videoSource: string, autoplayAttribute: string) =>
-  `<video\n    id="${o.id}"\n    data-setup='{}'\n    class="video-js ${o.class}"\n    ${o.controls}\n    preload="${o.preload}"\n    width="${o.width}"\n    poster="${o.poster}"\n    ${autoplayAttribute}>\n    ${videoSource}\n  </video>`;
 const iframeEmbedTemplate = (videoTitle: string, src: string, srcParameters: string, autoplayAttribute: string, type: string) =>
   `<div class="video-${type} iframe-video ratio ratio-16x9">\n      <iframe frameborder="0" src="${src}?${srcParameters}" title="${videoTitle}" ${autoplayAttribute} allowfullscreen></iframe>\n  </div>`;
 
@@ -162,7 +160,7 @@ async function openVideoModal(trigger: HTMLElement): Promise<void> {
     if (o.type !== 'upload') autoplayAttribute += ' allow="autoplay"';
   }
   let content: string;
-  if (o.type === 'upload') content = uploadVideoTemplate(o, videoSourceTemplate(o), autoplayAttribute);
+  if (o.type === 'upload') content = uploadVideoTemplate({ id: o.id ?? '', class: o.class ?? '', controls: o.controls ?? '', preload: o.preload ?? '', width: o.width ?? '', poster: o.poster }, videoSourceTemplate(o), autoplayAttribute);
   else if (o.type === 'youtube') {
     await loadYouTubeConsent(pagePrivacyHref);
     content = window.ExpYouTubeConsent
@@ -212,7 +210,7 @@ function submitModalForm(form: HTMLFormElement): void {
 /** FormModal: the form page of the trigger's data-url in a modal. */
 function openFormModal(trigger: HTMLElement): void {
   const url = trigger.dataset['url'] ?? '';
-  fetch(url)
+  fetch(url, FORM_MODAL_REQUEST)
     .then((response) => {
       if (!response.ok) throw new Error();
       return response.text();

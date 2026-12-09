@@ -71,6 +71,7 @@ Read at run time and read again when the file's modification time changes: no re
 | `homeNodeId` | number | yes (`IndexPage`, else `RootNode`) | the site's root, for breadcrumbs, sitemap, topics |
 | `cookiePolicyNodeId`, `privacyPolicyNodeId` | number | yes | the policy pages |
 | `basketViewName` | string | yes (`shop.ini [BasketSettings] BasketViewName`) | the basket's view name: the header's cart link `/shop/<name>`; absent: `basket` |
+| `phpModules` | string[] | yes | the modules PHP serves for the siteaccess (every module directory of its module repositories): an address in one of them that the API cannot resolve (kernel 20) goes to PHP instead of React's 404 page; `info-collection` (the lead form's pop-up) is always included |
 | `relatedSites` | `{siteaccess, prefix, locale, homePath, homeAlias}[]` | yes | the sites of `RelatedSiteAccessList` as media's link operators see them: a component link to a node of another site gets that site's address |
 | `footerNotice` | string | yes (translated) | the footer line |
 | `exponentialVersion` | string | yes (`fetch('setup', 'version')`) | the version of Exponential the site runs (the showcase tour) |
