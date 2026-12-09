@@ -11,7 +11,7 @@ import type { PageData } from '../types.js';
 export function Wishlist({ page }: { page: PageData }): ReactElement {
   const list = page.module?.wishlist ?? null;
   const items = list?.items ?? [];
-  const basketHref = aliasHref(page.prefix, 'shop/basket');
+  const basketHref = aliasHref(page.prefix, `shop/${page.basketViewName}`);
   return (
     <>
       <header className="full-page-header text-center no-breadcrumbs">

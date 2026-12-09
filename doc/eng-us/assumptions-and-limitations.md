@@ -34,7 +34,7 @@ is only which pages React answers.
 | Tag cloud (`content/view/tagcloud/<id>`) | React when switched on and the API has `tagCloud`; off on the demo | `enabledModules` |
 | Forgotten password (`user/forgotpassword`) | React when switched on; off on the demo | `enabledModules` |
 | Video pages, contact forms (`ng_contact_form`), any other class | PHP | |
-| Sign-in (`user/login`), registration (`user/register`), profile (`user/edit`, off by default) | React when switched on, per session (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
+| Sign-in (`user/login`), registration (`user/register`), profile (`user/edit`) | React when switched on, per session (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
 | Basket (`shop/basket`, `shop/cart`), wish list, checkout (`shop/userregister`, `confirmorder`, `checkout`, `orderview`) | React for the session, each when switched on | `enabledModules` |
 | Tags pages, the shop's other pages (order list, receipts) | PHP | |
 | Any page with view parameters (`(offset)/12`) or a query string | PHP | |

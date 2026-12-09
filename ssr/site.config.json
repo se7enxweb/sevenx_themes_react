@@ -106,6 +106,7 @@
     "content/search",
     "user/login",
     "user/register",
+    "user/edit",
     "shop/userregister",
     "shop/confirmorder",
     "shop/checkout",

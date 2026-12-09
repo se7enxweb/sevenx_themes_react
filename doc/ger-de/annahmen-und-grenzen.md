@@ -36,7 +36,7 @@ offen ist nur, welche Seiten React beantwortet.
 | Tag-Cloud (`content/view/tagcloud/<id>`) | React, wenn eingeschaltet und die API `tagCloud` kennt; in der Demo aus | `enabledModules` |
 | Passwort vergessen (`user/forgotpassword`) | React, wenn eingeschaltet; in der Demo aus | `enabledModules` |
 | Videoseiten, Kontaktformulare (`ng_contact_form`), jede andere Klasse | PHP | |
-| Anmeldung (`user/login`), Registrierung (`user/register`), Profil (`user/edit`, ab Werk aus) | React, wenn eingeschaltet, je Session (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
+| Anmeldung (`user/login`), Registrierung (`user/register`), Profil (`user/edit`) | React, wenn eingeschaltet, je Session (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
 | Warenkorb (`shop/basket`, `shop/cart`), Wunschliste, Kasse (`shop/userregister`, `confirmorder`, `checkout`, `orderview`) | React für die Sitzung, jeweils wenn eingeschaltet | `enabledModules` |
 | Tag-Seiten, die übrigen Shop-Seiten (Bestellliste, Belege) | PHP | |
 | Jede Seite mit View-Parametern (`(offset)/12`) oder Query-String | PHP | |

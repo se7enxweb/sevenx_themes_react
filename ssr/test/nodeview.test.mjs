@@ -53,10 +53,10 @@ test('enabledModules: each module page and node view is switched on by name, off
   assert.equal(moduleSwitchedOff('', undefined), false);
 });
 
-test('site.config.json switches on the site map, the tag cloud, the forgotten password page, the basket, the wish list, the search, the sign-in and the registration page', async () => {
+test('site.config.json switches on the site map, the tag cloud, the forgotten password page, the basket, the wish list, the search and the sign-in, registration and profile pages', async () => {
   const { readFile } = await import('node:fs/promises');
   const config = JSON.parse(await readFile(new URL('../site.config.json', import.meta.url), 'utf8'));
-  assert.deepEqual(config.enabledModules, ['content/view/sitemap', 'content/view/tagcloud', 'user/forgotpassword', 'shop/cart', 'shop/basket', 'shop/wishlist', 'content/search', 'user/login', 'user/register', 'shop/userregister', 'shop/confirmorder', 'shop/checkout', 'shop/orderview']);
+  assert.deepEqual(config.enabledModules, ['content/view/sitemap', 'content/view/tagcloud', 'user/forgotpassword', 'shop/cart', 'shop/basket', 'shop/wishlist', 'content/search', 'user/login', 'user/register', 'user/edit', 'shop/userregister', 'shop/confirmorder', 'shop/checkout', 'shop/orderview']);
 });
 
 test('a node view has the meta description of the node\'s own page (meta.tpl: teaser_intro, intro, description, else the site\'s)', () => {

@@ -1029,3 +1029,13 @@ export function metaIntroQueries(cls: string): string[] {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return [];
   return META_INTRO_FIELDS.map((f) => `query ReactMediaMetaIntro($id: Int!) { node(id: $id) { ... on ${cls} { field: ${f} { html } } } }`);
 }
+
+/**
+ * The answer of the kernel's graphql/token (the session's form token) as the header the session end point needs
+ * (pure): a signed-in session's POST is refused by ezformtoken without it. Null when the answer has no token.
+ */
+export function formTokenHeader(answer: unknown): Record<string, string> | null {
+  if (answer === null || typeof answer !== 'object' || Array.isArray(answer)) return null;
+  const token = (answer as Record<string, unknown>)['token'];
+  return typeof token === 'string' && /^[A-Za-z0-9]{8,128}$/.test(token) ? { 'X-CSRF-Token': token } : null;
+}
