@@ -557,6 +557,15 @@ export interface SiteError {
  *   20 error/kernel/20.tpl: nothing at the address; the details name its first part, as the kernel reads it (the module)
  *    3 error/kernel/3.tpl: a location that is not there
  */
+/**
+ * The cache tags a page that has content keeps from its page query: without those of the view.resolve asked with it
+ * (exp-routing, exp-content-<id>), which only an address without content needs. Every content event purges
+ * exp-routing, and a page tagged with it would be drawn again after every publish anywhere on the site.
+ */
+export function withoutRoutingTags(tags: readonly string[]): string[] {
+  return tags.filter((t) => t !== 'exp-routing' && !/^exp-content-\d+$/.test(t));
+}
+
 export function kernelErrorPage(kind: string, kernelError: number | null, alias: string): SiteError | null {
   if (kind !== 'notFound') return null;
   if (kernelError === 20) {
@@ -987,4 +996,36 @@ export function shopOrder(o: ShopRaw | null, prefix: string): ShopOrderView | nu
     totalIncVat: text(o, 'totalIncVat'),
     history: list('history').map((h) => ({ modified: text(h, 'modified'), statusName: text(h, 'statusName') })),
   };
+}
+
+/**
+ * The tag list under a full view (content/parts/tags.tpl): content_tags($content, '-main_topic') lists the tags of the
+ * content's eztags fields without main_topic, in the editor's order, each keyword once (compared trimmed and without
+ * case), an empty keyword left out. The main topic is never added in front: it has a line of its own above the title.
+ */
+export function fullPageTags<T extends { name: string }>(tags: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return tags.filter((t) => {
+    const key = t.name.trim().toLowerCase();
+    if (key === '' || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** firstNonEmptyField() over rich text: the first value that holds text (hasText), else null. */
+export function firstWithText(values: readonly (string | null | undefined)[]): string | null {
+  return values.find((v): v is string => hasText(v)) ?? null;
+}
+
+/** pagelayout/head/meta.tpl's fields for the description, in its order: firstNonEmptyField(teaser_intro, intro, description). */
+export const META_INTRO_FIELDS = ['teaser_intro', 'intro', 'description'] as const;
+
+/**
+ * One question per field of META_INTRO_FIELDS for a node of class `cls` (answer in node.field.html), in meta.tpl's
+ * order; none for a class name that is not an identifier.
+ */
+export function metaIntroQueries(cls: string): string[] {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return [];
+  return META_INTRO_FIELDS.map((f) => `query ReactMediaMetaIntro($id: Int!) { node(id: $id) { ... on ${cls} { field: ${f} { html } } } }`);
 }
