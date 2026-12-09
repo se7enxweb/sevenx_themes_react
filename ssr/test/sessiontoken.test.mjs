@@ -18,3 +18,20 @@ test('only a signed-in session reads the token first', () => {
   assert.equal(isSignedIn('eZSESSID=abc'), false);
   assert.equal(isSignedIn('eZSESSID=abc; is_logged_in=true'), true);
 });
+
+test('the profile links the basket under the shop.ini BasketViewName, as media does (shop/cart on the demo)', async () => {
+  const { renderDocument } = await import('../dist/render.js');
+  const doc = { title: 'T', description: 'D', siteDescription: 'S', canonical: 'https://www.example.com/', siteUrl: 'https://www.example.com', stylesheets: [], headScripts: [], clientScript: null };
+  const links = { apiKeysCanCreate: false, apiKeysTotal: 0, apiKeysActive: 0, twoFactorSetup: false, twoFactorPresent: false, twoFactorActive: false, twoFactorMethod: null, passkeys: false, sessions: false, security: false, bookmarks: false, drafts: false, orders: false, pendingList: false, notifications: false, shop: true, basketCount: 1 };
+  const page = {
+    prefix: '/react', href: '/react/user/edit', siteName: 'Fit & Healthy', language: 'en-US',
+    node: { locationId: 2, contentId: 0, name: 'User profile', classIdentifier: '', pathArray: [] },
+    layoutType: '', descriptionHtml: null, breadcrumb: [], full: null, zones: [], mainMenu: [], footerMenu: [], footerLinks: [],
+    social: { facebook: null, twitter: null, instagram: null, linkedin: null }, cookiePolicyHref: '/cookie-policy', footerNotice: '',
+    basketViewName: 'cart', module: { kind: 'profile', title: 'User profile' },
+    profile: { id: 62033, login: 'jane', email: 'jane@example.invalid', name: 'Jane', redirectIfDiscarded: null, links },
+  };
+  const html = renderDocument(doc, page);
+  assert.match(html, /<a href="\/react\/shop\/cart">Shopping basket<\/a>/);
+  assert.doesNotMatch(html, /href="\/react\/shop\/basket"/);
+});

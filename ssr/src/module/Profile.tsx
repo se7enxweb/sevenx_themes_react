@@ -74,7 +74,7 @@ export function Profile({ page, profile }: { page: PageData; profile: ProfileDat
             {l.shop && (
               <>
                 <li>
-                  <a href={aliasHref(p, 'shop/basket')}>Shopping basket</a>
+                  <a href={aliasHref(p, `shop/${page.basketViewName}`)}>Shopping basket</a>
                   {l.basketCount > 0 && <> <span className="acc-count">{l.basketCount}</span></>}
                 </li>
                 <li><a href={aliasHref(p, 'shop/wishlist')}>My wish list</a></li>
