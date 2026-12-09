@@ -237,14 +237,44 @@ export interface DeclineBlock {
  * does: the pairs the gated pages show. Any other pair (a class drawn by media's generic <view>.tpl, a *_with_intro
  * view, a class with a template of its own not ported yet) sends the page to PHP (itemViewDecline()).
  */
+const ITEM_VIEW_CLASSES = ['file', 'image', 'ng_article', 'ng_audio', 'ng_banner', 'ng_blog_post', 'ng_category', 'ng_contact_form', 'ng_gallery', 'ng_htmlbox', 'ng_landing_page', 'ng_news', 'ng_recipe', 'ng_video'];
+// 'product': a class without templates of its own, drawn by media's generic <view>.tpl; it shows no image and no intro
+const GENERIC_VIEW_CLASSES = ['product'];
 export const PORTED_ITEM_VIEWS: Readonly<Record<string, readonly string[]>> = {
-  overlay: ['ng_article', 'ng_banner', 'ng_blog_post', 'ng_news', 'ng_recipe', 'ng_video'],
-  standard: ['image', 'ng_article', 'ng_blog_post', 'ng_gallery', 'ng_htmlbox', 'ng_news', 'ng_video'],
-  standard_with_intro: ['ng_article', 'ng_recipe', 'ng_video'],
-  listitem: ['ng_blog_post', 'ng_gallery', 'ng_recipe', 'ng_video'],
-  line: ['ng_article', 'ng_gallery'],
-  mini: ['ng_recipe'],
+  overlay: ['image', 'ng_article', 'ng_banner', 'ng_blog_post', 'ng_gallery', 'ng_news', 'ng_recipe', 'ng_video'],
+  standard: [...ITEM_VIEW_CLASSES, ...GENERIC_VIEW_CLASSES],
+  standard_with_intro: [...ITEM_VIEW_CLASSES, ...GENERIC_VIEW_CLASSES],
+  listitem: [...ITEM_VIEW_CLASSES, ...GENERIC_VIEW_CLASSES],
+  listitem_with_intro: [...ITEM_VIEW_CLASSES, ...GENERIC_VIEW_CLASSES],
+  line: [...ITEM_VIEW_CLASSES, ...GENERIC_VIEW_CLASSES],
+  line_with_intro: [...ITEM_VIEW_CLASSES, ...GENERIC_VIEW_CLASSES],
+  mini: [...ITEM_VIEW_CLASSES, ...GENERIC_VIEW_CLASSES],
 };
+
+/**
+ * What an item needs beyond the layout query's item for media's template of its view (content/views/<view>/<class>.tpl):
+ * the intro (intro(): teaser_intro, else full_intro; a banner's description), the published date when publish_date is
+ * empty (parts/time.tpl), an audio's image (it has no teaser image), a gallery's first image's name.
+ */
+export interface ItemExtraNeed {
+  intro: boolean;
+  published: boolean;
+  image: boolean;
+  childName: boolean;
+}
+
+const INTRO_FROM_EXTRA = ['ng_blog_post', 'ng_news', 'ng_category', 'ng_contact_form', 'ng_landing_page', 'ng_audio', 'ng_video', 'ng_banner'];
+
+export function itemExtraNeed(view: string, classIdentifier: string, hasDate: boolean): ItemExtraNeed | null {
+  const base = view.replace(/_with_intro$/, '');
+  const withIntro = view.endsWith('_with_intro');
+  // line templates write the intro always; standard and listitem with *_with_intro only
+  const intro = INTRO_FROM_EXTRA.includes(classIdentifier) && (base === 'line' || withIntro) && !(base === 'listitem' && classIdentifier === 'ng_landing_page');
+  const published = !hasDate && (classIdentifier === 'ng_blog_post' || classIdentifier === 'ng_news') && base !== 'overlay';
+  const image = classIdentifier === 'ng_audio' && (base === 'standard' || base === 'mini');
+  const childName = classIdentifier === 'ng_gallery' && (base === 'mini' || base === 'overlay');
+  return intro || published || image || childName ? { intro, published, image, childName } : null;
+}
 
 /** The item view a block draws its items with (explayouts/Layout.tsx), or null for a block without item views. */
 export function blockItemView(definition: string, viewType: string, itemViewType: string): string | null {
@@ -268,7 +298,7 @@ export function itemViewDecline(b: { definition: string; viewType: string; itemV
   // the items Layout.tsx draws: the mini list its first six recipes, a plain list its first `limit` (ListItems)
   let shown = b.items.map(classOf);
   if (view === 'mini') shown = shown.filter((c) => c === 'ng_recipe').slice(0, 6);
-  else if (b.definition === 'list' && (b.viewType || 'list') === 'list' && view !== 'listitem') {
+  else if (b.definition === 'list' && (b.viewType || 'list') === 'list' && view.replace(/_with_intro$/, '') !== 'listitem') {
     const limit = Number(b.parameters?.['limit'] ?? '');
     if (limit > 0) shown = shown.slice(0, limit);
   }

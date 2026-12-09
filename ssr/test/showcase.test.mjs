@@ -2,7 +2,7 @@
 // for what their items read and when the page goes to PHP, dist/render.js for the markup media's templates write).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SHOWCASE_ITEMS_PER_QUERY, showcaseQueries, itemViewDecline, blockItemView, stripImagePreloads, hasUserForm, imageSrc, layoutDeclineReason, phpNumber, productPrice, showcaseItemDecline, showcaseQuery, showcaseView, toShowcaseItem, unportedBlock, ShowcaseDeclined } from '../dist/lib.js';
+import { SHOWCASE_ITEMS_PER_QUERY, showcaseQueries, itemViewDecline, itemExtraNeed, blockItemView, stripImagePreloads, hasUserForm, imageSrc, layoutDeclineReason, phpNumber, productPrice, showcaseItemDecline, showcaseQuery, showcaseView, toShowcaseItem, unportedBlock, ShowcaseDeclined } from '../dist/lib.js';
 import { renderDocument } from '../dist/render.js';
 
 const config = { siteUrl: 'https://www.example.com', prefix: '/react' };
@@ -175,18 +175,22 @@ test('itemViewDecline: an item view / class pair media draws with a template not
   const it = (classIdentifier) => ({ classIdentifier });
   const list = (viewType, itemViewType, items, parameters = {}) => ({ definition: 'list', viewType, itemViewType, items, parameters, collectionType: 'manual', total: items.length, children: [] });
   assert.equal(itemViewDecline(list('list', '', [it('ng_article'), it('ng_blog_post')])), null);
-  assert.equal(itemViewDecline(list('list', '', [it('product')])), 'item view not ported: standard/product');
-  assert.equal(itemViewDecline(list('list', 'listitem_with_intro', [it('ng_article')])), 'item view not ported: listitem_with_intro/ng_article');
+  assert.equal(itemViewDecline(list('list', '', [it('product')])), null, 'media\'s generic standard.tpl');
+  assert.equal(itemViewDecline(list('list', '', [it('ng_job_position')])), 'item view not ported: standard/ng_job_position');
+  assert.equal(itemViewDecline(list('list', 'listitem_with_intro', [it('ng_article')])), null);
+  assert.equal(itemViewDecline(list('list', 'zigzag', [it('ng_article')])), 'item view not ported: zigzag/ng_article');
   assert.equal(itemViewDecline(list('grid', '', [it('ng_video'), it('ng_banner')])), null);
   assert.equal(itemViewDecline(list('grid', '', [it('ng_audio')])), 'item view not ported: overlay/ng_audio');
   assert.equal(itemViewDecline(list('mini', '', [it('ng_article'), it('ng_recipe')])), null, 'the mini list shows recipes only');
-  assert.equal(itemViewDecline(list('list', '', [it('ng_article'), it('file')], { limit: '1' })), null, 'only the first `limit` are drawn');
+  assert.equal(itemViewDecline(list('list', '', [it('ng_article'), it('ng_job_position')], { limit: '1' })), null, 'only the first `limit` are drawn');
   assert.equal(itemViewDecline(list('list_zigzag', '', [it('ng_banner')])), null, 'a block of its own');
   assert.equal(itemViewDecline({ definition: 'gallery', viewType: 'sushi_bar', itemViewType: '', items: [it('ng_category')] }), 'item view not ported: overlay/ng_category');
   assert.equal(blockItemView('list', 'grid_featured', 'standard'), 'standard');
   assert.equal(blockItemView('gallery', 'slider', ''), null);
   const nested = [{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [list('list', 'line', [it('ng_banner')])] }] }];
-  assert.equal(layoutDeclineReason(nested, false), 'item view not ported: line/ng_banner');
+  assert.equal(layoutDeclineReason(nested, false), null);
+  const nested2 = [{ blocks: [{ definition: 'column', viewType: 'column', collectionType: null, items: [], total: null, parameters: {}, children: [list('grid', '', [it('ng_audio')])] }] }];
+  assert.equal(layoutDeclineReason(nested2, false), 'item view not ported: overlay/ng_audio');
 });
 
 test('stripImagePreloads: React\'s image preloads leave the head, as media\'s head has none', () => {
@@ -197,4 +201,31 @@ test('stripImagePreloads: React\'s image preloads leave the head, as media\'s he
   assert.doesNotMatch(out, /\/var\/a\.jpg|\/var\/b\.jpg/);
   assert.match(out, /href="\/x\.css" as="style"/, 'other preloads stay');
   assert.match(out, /<body><link rel="preload" as="image" href="\/var\/c\.jpg"\/>/, 'only the head is touched');
+});
+
+test('itemExtraNeed: what an item view reads beyond the layout query\'s item', () => {
+  assert.equal(itemExtraNeed('standard', 'ng_article', false), null, 'the article\'s intro comes with the item');
+  assert.deepEqual(itemExtraNeed('line', 'ng_blog_post', true), { intro: true, published: false, image: false, childName: false });
+  assert.deepEqual(itemExtraNeed('listitem', 'ng_news', false), { intro: false, published: true, image: false, childName: false }, 'time.tpl without a publish date');
+  assert.deepEqual(itemExtraNeed('listitem_with_intro', 'ng_category', true), { intro: true, published: false, image: false, childName: false });
+  assert.equal(itemExtraNeed('listitem_with_intro', 'ng_landing_page', true), null, 'listitem/ng_landing_page.tpl writes no intro');
+  assert.deepEqual(itemExtraNeed('mini', 'ng_audio', true), { intro: false, published: false, image: true, childName: false });
+  assert.deepEqual(itemExtraNeed('overlay', 'ng_gallery', true), { intro: false, published: false, image: false, childName: true });
+  assert.deepEqual(itemExtraNeed('standard_with_intro', 'ng_banner', true), { intro: true, published: false, image: false, childName: false });
+});
+
+test('the item views of media for the other classes: generic, file, banner, audio, with intro', () => {
+  const lst = (itemViewType, items) => ({ id: 9, definition: 'list', viewType: 'list', itemViewType, placeholder: null, collectionType: 'manual', total: items.length, parameters: {}, items, children: [] });
+  const product = item({ classIdentifier: 'product', locationId: 323, contentId: 321, name: 'Test Product', href: '/react/p' });
+  const std = body(lst('standard', [product]));
+  assert.match(std, /<article data-item="true" data-content-id="321" data-location-id="323" class="view-type view-type-standard  vl1"><header class="article-header"><h2 class="title"><a href="\/react\/p">Test Product<\/a><\/h2><\/header><\/article>/);
+  assert.match(body(lst('line', [product])), /class="view-type view-type-line  vl4"><div class="article-content"><header class="article-header"><h2 class="title"><a href="\/react\/p">Test Product<\/a><\/h2><\/header><div class="short"><\/div><\/div><\/article>/);
+  const banner = item({ classIdentifier: 'ng_banner', name: 'Banner test', image: { src: '/var/b_i480.jpg', alt: 'Banner test', width: 480, height: 319, srcset: '' }, extra: { introHtml: '<p>D</p>', published: null, image: null, imageLine: null, imageMini: null, childName: null } });
+  assert.match(body(lst('standard_with_intro', [banner])), /class="view-type view-type-standard_with_intro ng-banner vl1"><figure class="image"><span><img src="\/var\/b_i480.jpg" loading="lazy" alt="" class="exp_image-field"\/><\/span><\/figure><header class="article-header"><h3 class="title">Banner test<\/h3><\/header><div class="short"><div class="exp_richtext-field"><p>D<\/p><\/div><\/div><\/article>/);
+  const audio = item({ classIdentifier: 'ng_audio', name: 'Audio test', href: '/react/a', extra: { introHtml: '<p>L</p>', published: null, image: null, imageLine: null, imageMini: null, childName: null } });
+  assert.match(body(lst('listitem_with_intro', [audio])), /<article data-item="true" data-content-id="1" data-location-id="2" class="view-type view-type-listitem_with_intro ng-audio vl6 t1"><h3 class="title"><a href="\/react\/a"><i class="icon-volume-up article-icon" aria-hidden="true"><\/i>Audio test<\/a><\/h3><div class="short">/);
+  const file = item({ classIdentifier: 'file', name: 'File test', href: '/react/f' });
+  assert.match(body(lst('mini', [file])), /class="view-type view-type-mini file vl5"><header class="article-header"><h3 class="title"><a href="\/react\/f"><span class="exp_string-field">File test<\/span><\/a><\/h3><\/header><\/article>/);
+  const news = item({ classIdentifier: 'ng_news', name: 'News', href: '/react/n', extra: { introHtml: null, published: { iso: '2018-07-22', text: '22 Jul 2018' }, image: null, imageLine: null, imageMini: null, childName: null } });
+  assert.match(body(lst('listitem', [news])), /<h3 class="title"><a href="\/react\/n">News<\/a><\/h3><div class="info"><time dateTime="2018-07-22">22 Jul 2018<\/time><\/div>/);
 });

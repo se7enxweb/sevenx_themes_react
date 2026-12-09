@@ -95,8 +95,12 @@ Any other block, at any depth, makes `layoutDeclineReason()` hand **the whole pa
   cannot run a collection that follows the current location;
 - a paged dynamic collection without its total (`paged collection without total`);
 - an item drawn in an item view whose template for its class is not ported (`item view not ported: <view>/<class>`):
-  `PORTED_ITEM_VIEWS` in `ssr/src/lib.ts` lists the view / class pairs `content/views.tsx` draws as media does. A class
-  without a template of its own in media falls back to media's generic view template, which is not ported either.
+  `PORTED_ITEM_VIEWS` in `ssr/src/lib.ts` lists the view / class pairs `content/views.tsx` draws as media does: media's
+  `content/views/{standard,listitem,line,mini,overlay}/<class>.tpl` for its fourteen content classes, the
+  `*_with_intro` variants list.tpl makes of them, and the generic `<view>.tpl` for `product`. What those templates read
+  beyond the layout query's item (an intro, the published date, an audio's image, a gallery's first image's name)
+  comes from one more query for just those items (`resolveItemExtras()` in `ssr/src/data.ts`, `itemExtraNeed()` in
+  `lib.ts`).
 
 A page is either rendered completely as media renders it, or not at all. There is no half-React page.
 

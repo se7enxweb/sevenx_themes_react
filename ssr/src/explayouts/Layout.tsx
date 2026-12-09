@@ -137,7 +137,8 @@ function Button({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | 
 function ListItems({ block, view }: { block: BlockData; view: string }): ReactElement {
   let items = block.items;
   const limit = Number(param(block.parameters, 'limit'));
-  if (view !== 'listitem' && limit > 0) items = items.slice(0, limit);
+  // list.tpl: no limit for the listitem view (listitem_with_intro included)
+  if (view.replace(/_with_intro$/, '') !== 'listitem' && limit > 0) items = items.slice(0, limit);
   return (
     <div className="list-row">
       {items.map((item) => (

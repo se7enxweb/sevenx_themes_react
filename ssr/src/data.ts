@@ -3,14 +3,14 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError } from './lib.js';
+import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
 import { loadComponents } from './explayouts/component-data.js';
-import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
+import type { AccountChrome, BlockData, FullData, ImageData, Item, ItemExtra, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -22,7 +22,7 @@ export const ITEM_SELECTION = [
   'classIdentifier name urlAlias location { id }',
   `... on ng_article { authors { name urlAlias } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } teaser_intro { html } full_intro { html } }`,
   `... on ng_blog_post { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
-  `... on ng_news { publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
+  `... on ng_news { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } full_intro { html } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   // views/{overlay,standard}/ng_video.tpl: the poster's i480 when the video is not a YouTube one, the main topic
   '... on ng_video { video_type video_identifier poster { u480: url(alias: "i480") } main_topic { keyword } }',
@@ -847,6 +847,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   if (declined) throw new NotMine(declined);
   // the product highlight, zigzag, accordion, slider, thumb and grid gallery blocks (showcase-data.ts)
   await resolveShowcase(client, config, zones.flatMap((z) => z.blocks), ownRequestSignature).catch((e: unknown) => { throw e instanceof ShowcaseDeclined ? new NotMine(e.message) : e; });
+  // what media's item views read beyond the layout query's items (intros, dates, an audio's image)
+  await resolveItemExtras(client, config, zones.flatMap((z) => z.blocks));
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const contentId = num(node['id']) ?? 0;
@@ -1046,3 +1048,77 @@ function profileLinks(l: Raw): ProfileData['links'] {
     basketCount: num(l['basketCount']) ?? 0,
   };
 }
+
+/** The fields an item needs for media's item views (lib.ts itemExtraNeed()), by class. */
+function itemExtraFields(classIdentifier: string, need: ItemExtraNeed): string {
+  const f: string[] = ['classIdentifier'];
+  if (need.published) f.push('published');
+  const intro = classIdentifier === 'ng_banner' ? 'description { html }' : ['ng_audio', 'ng_video'].includes(classIdentifier) ? 'teaser_intro { html }' : 'teaser_intro { html } full_intro { html }';
+  const on: string[] = [];
+  if (need.intro) on.push(intro);
+  if (need.image) on.push(`image { ${IMAGE_FIELDS} }`);
+  if (need.childName) on.push('location { children(classes: ["image"], limit: 1) { edges { node { name } } } }');
+  if (on.length > 0 && /^[a-z0-9_]+$/.test(classIdentifier)) f.push(`... on ${classIdentifier} { ${on.join(' ')} }`);
+  return f.join(' ');
+}
+
+/**
+ * Sets item.extra on the items of the list, grid, mini and sushi bar blocks whose item view needs what the layout
+ * query does not carry (lib.ts itemExtraNeed()): one query per five items, four at a time; nothing for a page without
+ * such items. A failed answer sends the page to PHP.
+ */
+export async function resolveItemExtras(client: ExponentialClient, config: ServiceConfig, blocks: readonly BlockData[]): Promise<void> {
+  const needs = new Map<number, { cls: string; need: ItemExtraNeed; items: Item[] }>();
+  const walk = (bs: readonly BlockData[]) => {
+    for (const b of bs) {
+      const view = blockItemView(b.definition, b.viewType, b.itemViewType);
+      if (view !== null) {
+        for (const it of b.items) {
+          const need = itemExtraNeed(view, it.classIdentifier, it.date !== null);
+          if (!need) continue;
+          const prev = needs.get(it.locationId);
+          if (prev) {
+            prev.need = { intro: prev.need.intro || need.intro, published: prev.need.published || need.published, image: prev.need.image || need.image, childName: prev.need.childName || need.childName };
+            prev.items.push(it);
+          } else needs.set(it.locationId, { cls: it.classIdentifier, need, items: [it] });
+        }
+      }
+      walk(b.children);
+    }
+  };
+  walk(blocks);
+  if (needs.size === 0) return;
+  const ids = [...needs.keys()];
+  const queries: string[] = [];
+  for (let i = 0; i < ids.length; i += 5) {
+    const part = ids.slice(i, i + 5).map((id) => { const n = needs.get(id)!; return `l${Math.trunc(id)}: node(id: ${Math.trunc(id)}) { ${itemExtraFields(n.cls, n.need)} }`; });
+    queries.push(`query ReactMediaItemExtras { ${part.join(' ')} }`);
+  }
+  const data: Raw = {};
+  try {
+    for (let i = 0; i < queries.length; i += 4) {
+      const answers = await Promise.all(queries.slice(i, i + 4).map((q) => client.execute<Raw>(q)));
+      for (const r of answers) Object.assign(data, obj(r.data) ?? {});
+    }
+  } catch (e) {
+    throw new NotMine(`item extras: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const origin = config.siteUrl;
+  for (const [id, n] of needs) {
+    const raw = obj(data[`l${id}`]);
+    if (!raw) throw new NotMine(`item extras ${id}: not readable`);
+    const introRaw = n.cls === 'ng_banner' ? obj(raw['description']) : (obj(raw['teaser_intro']) ?? obj(raw['full_intro']));
+    const name = n.items[0]?.name ?? '';
+    const edges = obj(obj(raw['location'])?.['children'])?.['edges'];
+    const extra: ItemExtra = {
+      introHtml: introRaw ? html(introRaw['html'], config) : null,
+      published: formatDate(str(raw['published'])),
+      image: image(raw['image'], origin, '480', name),
+      imageLine: image(raw['image'], origin, '320', name),
+      imageMini: image(raw['image'], origin, '160', name),
+      childName: Array.isArray(edges) ? str(obj(obj(edges[0])?.['node'])?.['name']) : null,
+    };
+    for (const it of n.items) it.extra = extra;
+  }
+}
+
