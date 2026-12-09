@@ -59,7 +59,9 @@ from `<prefix>/graphql/query` (the commerce basket of the web session; the call 
 signature), renders it for that request only (no page cache, no API cache, `private, no-store`), and its forms post to
 the kernel as media's do. A signed-in visitor's basket and the wish list (a signed-in user's page) are read the same way together with the
 user's header and form token (`accountForms { profile }`), which is written into every POST form, where the kernel's
-ezformtoken writes it into the PHP page. Everything else stays with PHP: a basket with a shipping line (the
+ezformtoken writes it into the PHP page. Because ezformtoken refuses a signed-in session's POST without that token, the service first
+reads it with the visitor's cookie from `<prefix>/graphql/token` (kernel 6.0.15; GET, private, no CORS) and sends it
+in `X-CSRF-Token`; without that view the page goes to PHP. Everything else stays with PHP: a basket with a shipping line (the
 handler's link is not in the API), a wish list without a signed-in session, and any answer of the end point that is
 not what the page needs.
 

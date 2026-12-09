@@ -64,6 +64,11 @@ Abfrage `accountForms` des Kernels **mit dem eigenen Cookie des Besuchers** an d
 - Voraussetzung: Exponential mit `accountForms` (GraphQL, „Kontoformulare“) und für die Anmeldeseite die Richtlinie
   `graphql/query` für die Rolle Anonymous im Siteaccess.
 
+Eine angemeldete Sitzung braucht für den POST an den Sitzungs-Endpunkt das Formular-Token der Sitzung (ezformtoken
+weist einen POST eines angemeldeten Benutzers ohne es ab). Der Dienst liest es deshalb zuerst mit dem Cookie des
+Besuchers von `<prefix>/graphql/token` (Kernel 6.0.15; GET, privat, ohne CORS) und sendet es in `X-CSRF-Token`; ohne
+diese View geht die Seite an PHP.
+
 ## Die Suchseite
 
 `content/search` und seine View-Parameter (`/content/search/(text)/ostern/(offset)/10`) zeichnet der Dienst selbst,
