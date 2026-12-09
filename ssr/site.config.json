@@ -105,7 +105,11 @@
     "shop/wishlist",
     "content/search",
     "user/login",
-    "user/register"
+    "user/register",
+    "shop/userregister",
+    "shop/confirmorder",
+    "shop/checkout",
+    "shop/orderview"
   ],
   "basketViewName": "cart"
 }
