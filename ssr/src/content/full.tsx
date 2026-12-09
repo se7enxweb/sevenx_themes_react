@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactElement } from 'react'
 import { phpUrlencode } from '../lib.js';
 import { ItemView } from './views.js';
 import { ContactForm } from './ContactForm.js';
+import { useMediaSwiper } from '../explayouts/showcase.js';
 import type { FullData } from '../types.js';
 
 function Html({ html, className }: { html: string; className?: string }): ReactElement {
@@ -275,43 +276,39 @@ export function gallerySlideClass(i: number, index: number): string {
 }
 
 /**
- * The gallery's swiper (index-noncritical.js, SwiperBase on .related-multimedia.swiper): one slide per view, the
- * fraction pagination, previous and next. The server writes media's plain markup; the state comes once hydrated.
+ * The gallery's swiper: Swiper 11 with media's SwiperBase options for .related-multimedia.swiper (index-noncritical.js):
+ * navigation, the fraction pagination, one slide per view. The server writes media's plain markup.
  */
 function GallerySwiper({ images }: { images: FullData['gallery'] }): ReactElement {
-  const [index, setIndex] = useState(0);
-  const [live, setLive] = useState(false);
-  useEffect(() => setLive(true), []);
-  const last = images.length - 1;
+  const ref = useRef<HTMLDivElement>(null);
+  useMediaSwiper(
+    ref,
+    (el) => ({
+      navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev') },
+      pagination: { el: el.querySelector('.swiper-pagination'), clickable: true, type: 'fraction' },
+      loop: el.dataset['loop'],
+      effect: el.dataset['effect'],
+      autoplay: false,
+      slidesPerView: 1,
+      slidesPerGroup: 1,
+    }),
+    'gallery',
+  );
   return (
-    <div className={live ? 'related-multimedia swiper swiper-initialized swiper-horizontal swiper-backface-hidden' : 'related-multimedia swiper'}>
-      <div className="swiper-wrapper" {...(live ? { style: { transform: `translateX(${-index * 100}%)`, transitionDuration: '300ms' } } : {})}>
-        {images.map((img, i) =>
-          live ? (
-            <div key={i} className={gallerySlideClass(i, index)} role="group" aria-label={`${i + 1} / ${images.length}`} style={{ width: '100%' }}>
-              <figure className="image-wrapper">
-                <img src={img.src} loading="lazy" alt={img.alt} />
-              </figure>
-            </div>
-          ) : (
-            <div key={i} className="swiper-slide">
-              <figure className="image-wrapper">
-                <img src={img.src} loading="lazy" alt={img.alt} />
-              </figure>
-            </div>
-          ),
-        )}
+    <div className="related-multimedia swiper" ref={ref}>
+      <div className="swiper-wrapper">
+        {images.map((img, i) => (
+          <div key={i} className="swiper-slide">
+            <figure className="image-wrapper">
+              <img src={img.src} loading="lazy" alt={img.alt} />
+            </figure>
+          </div>
+        ))}
       </div>
       <div className="swiper-navigation">
-        {live ? (
-          <div className="swiper-pagination swiper-pagination-fraction swiper-pagination-horizontal">
-            <span className="swiper-pagination-current">{index + 1}</span> / <span className="swiper-pagination-total">{images.length}</span>
-          </div>
-        ) : (
-          <div className="swiper-pagination"></div>
-        )}
-        <div className={live && index === 0 ? 'swiper-button-prev swiper-button-disabled' : 'swiper-button-prev'} {...(live ? { tabIndex: index === 0 ? -1 : 0, role: 'button', 'aria-label': 'Previous slide' } : {})} onClick={() => setIndex(Math.max(0, index - 1))}></div>
-        <div className={live && index >= last ? 'swiper-button-next swiper-button-disabled' : 'swiper-button-next'} {...(live ? { tabIndex: index >= last ? -1 : 0, role: 'button', 'aria-label': 'Next slide' } : {})} onClick={() => setIndex(Math.min(last, index + 1))}></div>
+        <div className="swiper-pagination"></div>
+        <div className="swiper-button-prev"></div>
+        <div className="swiper-button-next"></div>
       </div>
     </div>
   );

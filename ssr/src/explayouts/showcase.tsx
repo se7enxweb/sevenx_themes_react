@@ -333,6 +333,28 @@ const AUTO_HEIGHT_ON = {
   },
 };
 
+/** Starts Swiper 11 on the element once hydrated, with the options media's script gives it; destroyed on unmount. */
+export function useMediaSwiper(ref: { current: HTMLElement | null }, options: (el: HTMLElement) => Record<string, unknown>, what: string): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let swiper: SwiperInstance | null = null;
+    let gone = false;
+    loadSwiper()
+      .then((Swiper) => {
+        if (gone) return;
+        swiper = new Swiper(el, { ...options(el), on: AUTO_HEIGHT_ON });
+      })
+      .catch((e: unknown) => console.warn(`react_media: ${what}`, e));
+    return () => {
+      gone = true;
+      swiper?.destroy(true, true);
+    };
+    // the options are read once, from the server's markup
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
+
 /** SwiperBase's options for a .default-swiper (index-noncritical.js), read from the element's data attributes. */
 export function defaultSwiperOptions(data: { loop?: string; autoplay?: string; effect?: string; slidesPerView?: string; slidesPerGroup?: string }): Record<string, unknown> {
   return {
