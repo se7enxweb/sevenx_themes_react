@@ -3,7 +3,7 @@
 > Level: Intermediate · [All guides](index.md)
 
 Every setting of the SSR service in one place: the environment variables, the keys of `ssr/site.config.json`, and the
-command that writes that file. Defaults are the values in the code of version 0.0.1.4.
+command that writes that file. Defaults are the values in the code of version 0.0.1.7.
 
 ## Environment variables
 
@@ -20,7 +20,8 @@ Read at start; change them and restart the service. With systemd they live in `/
 | `EXP_SSR_API_URL` | the site URL | where the GraphQL API is reached |
 | `EXP_SSR_SITEACCESS` | `react` | the siteaccess pages are rendered in (letters, digits, underscore) |
 | `EXP_SSR_PATH_PREFIX` | none | the siteaccess's URI prefix; `react`, `/react` and `/react/` all mean `/react` |
-| `EXP_SSR_API_TIMEOUT_MS` | `4000` | the longest an API answer may take |
+| `EXP_SSR_API_TIMEOUT_MS` | `4000` | the longest an API answer may take (0 or less means the default) |
+| `EXP_SSR_HEAD_TIMEOUT_MS` | `3000` | the longest the read of media's page head may take (one read for all pages that wait); a failed read falls back to the last good head, else the page goes to PHP (`media head unavailable`) |
 | `EXP_SSR_LOG` | stdout | a log file, one JSON line per request |
 | `EXP_SSR_API_KEY` | none | a public read key (`exp:graphql:public-key`); the API counts the service against its own limit |
 | `EXP_SSR_SITE_CONFIG` | `ssr/site.config.json` | another site settings file |
@@ -34,8 +35,9 @@ Read at start; change them and restart the service. With systemd they live in `/
 | `EXP_SSR_CACHE_DIR` | `<installation>/var/react-ssr-cache` | where rendered pages are written and restored from at start |
 | `EXP_SSR_REWARM_SECONDS` | `1800` | how often the warm-up crawls the known addresses again |
 | `EXP_SSR_FRONT_SECONDS` | `60` | how often the front page is rendered again |
-| `EXP_SSR_CACHE_STALE` | `600` | read, but has no effect in this build |
-| `EXP_SSR_RENDER_WAIT_MS` | `3500` | read, but has no effect in this build |
+| `EXP_SSR_WARM` | on | `off`: no warm-up and no front page timer; the service renders only the pages it is asked for (a test instance) |
+| `EXP_SSR_RENDER_WAIT_MS` | `3500` | how long a request for a page with no copy yet waits for its render; after that PHP answers this visitor (`render takes longer than <n> ms`) while the render goes on and is kept for the next one |
+| `EXP_SSR_CACHE_STALE` | `600` | read, but has no effect in this build: the last good copy is served at any age |
 
 ### The API answer cache and purges
 
@@ -68,11 +70,21 @@ Read at run time and read again when the file's modification time changes: no re
 | `footerLinksRemoteId` | string | yes | remote id of the footer links folder |
 | `homeNodeId` | number | yes (`IndexPage`, else `RootNode`) | the site's root, for breadcrumbs, sitemap, topics |
 | `cookiePolicyNodeId`, `privacyPolicyNodeId` | number | yes | the policy pages |
-| `basketViewName` | string | yes (`shop.ini [BasketSettings]`) | the header's cart link `/shop/<name>` |
+| `basketViewName` | string | yes (`shop.ini [BasketSettings] BasketViewName`) | the basket's view name: the header's cart link `/shop/<name>`; absent: `basket` |
+| `relatedSites` | `{siteaccess, prefix, locale, homePath, homeAlias}[]` | yes | the sites of `RelatedSiteAccessList` as media's link operators see them: a component link to a node of another site gets that site's address |
 | `footerNotice` | string | yes (translated) | the footer line |
+| `exponentialVersion` | string | yes (`fetch('setup', 'version')`) | the version of Exponential the site runs (the showcase tour) |
+| `siteaccesses` | string[] | yes (`site.ini AvailableSiteAccessList`) | the installation's siteaccesses: links into another one stay as they are, and served at the site root, the service hands their addresses to PHP |
 | `enabledTypes` | string[] | kept | classes React renders; absent = all it can render |
-| `enabledModules` | string[] | kept | `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, `content/view/sitemap`, `content/view/tagcloud` |
+| `enabledModules` | string[] | kept | module pages and node views React renders, by name: `content/view/sitemap`, `content/view/tagcloud`, `content/search`, `user/forgotpassword`, `user/login`, `user/edit`, `user/register`, `shop/basket`, `shop/cart`, `shop/wishlist`; absent or empty: none |
 | `holdAliases` | `{alias: reason}` | kept | addresses that stay with PHP |
+
+The file this version ships switches on these classes in `enabledTypes`: `ng_frontpage`, `ng_landing_page`,
+`ng_topic`, `ng_article`, `ng_blog_post`, `ng_news`, `ng_category`, `ng_recipe`, `ng_gallery`, `ng_person`,
+`ng_video`, `ng_contact_form`; and these pages in `enabledModules`: `content/view/sitemap`, `content/view/tagcloud`,
+`content/search`, `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, `shop/cart`, `shop/basket`,
+`shop/wishlist`. The user pages need a kernel with `accountForms`; for a signed-in session (the profile, a signed-in
+visitor's basket and wish list) also its `graphql/token` view (kernel 6.0.15), which gives the session's form token. `holdAliases` is empty. The 404 page of an address that matches nothing needs no switch.
 
 ```bash
 ./console exp:react:config --siteaccess=react --dry-run     # print the JSON
@@ -86,7 +98,7 @@ The command keeps `holdAliases`, `enabledTypes` and `enabledModules` from the ex
 {
   "enabledTypes": ["ng_frontpage", "ng_article", "ng_category"],
   "enabledModules": ["content/view/sitemap"],
-  "holdAliases": { "video": "its manual collection shows all items until the kernel keeps the stored limit" }
+  "holdAliases": { "about/team": "a block differs from media until its fix lands" }
 }
 ```
 

@@ -10,6 +10,7 @@ import { Sitemap } from './module/Sitemap.js';
 import { TagCloud } from './module/TagCloud.js';
 import { Wishlist } from './module/Wishlist.js';
 import { Basket } from './module/Basket.js';
+import { ConfirmOrder, OrderView, UserRegister } from './module/Checkout.js';
 import { Login } from './module/Login.js';
 import { Profile } from './module/Profile.js';
 import { Register } from './module/Register.js';
@@ -111,11 +112,20 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
 
 /** media's pagelayout around a module's page (no layout): the header, the page, the footer inside #page. */
 function ModuleBody({ page }: { page: PageData }): ReactElement {
+  const kernelHtml = page.module?.shopStep && page.module.shopStep.order === null ? (page.module.shopStep.html ?? '') : null;
   return (
     <>
       <Header page={page} />
       <div id="page" role="main">
+        {kernelHtml !== null ? (
+          // a checkout page the kernel drew itself (a workflow's page, check out again, a cancelled checkout; '' for
+          // an empty one): its content as the PHP view puts it into the page
+          <div id="main" className="main-content-block" dangerouslySetInnerHTML={{ __html: kernelHtml }} />
+        ) : (
         <div id="main" className="main-content-block">
+          {page.module?.kind === 'userregister' && page.module.shopAccount && <UserRegister page={page} form={page.module.shopAccount} />}
+          {page.module?.kind === 'confirmorder' && page.module.shopStep?.order && <ConfirmOrder page={page} order={page.module.shopStep.order} />}
+          {page.module?.kind === 'orderview' && page.module.shopStep?.order && <OrderView order={page.module.shopStep.order} />}
           {page.module?.kind === 'forgotpassword' && <ForgotPassword page={page} />}
           {page.module?.kind === 'error' && page.module.error && <ErrorPage page={page} error={page.module.error} />}
           {page.module?.kind === 'basket' && <Basket page={page} />}
@@ -128,6 +138,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
           {page.module?.kind === 'search' && <Search page={page} />}
           {page.module?.kind === 'edit' && page.editForm && <EditForm form={page.editForm} />}
         </div>
+        )}
         <Footer page={page} />
       </div>
     </>

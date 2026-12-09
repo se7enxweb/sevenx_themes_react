@@ -23,7 +23,7 @@ export default defineConfig({
     target: 'node22',
     sourcemap: false,
     rollupOptions: {
-      input: { server: 'src/server.ts', lib: 'src/lib.ts', apicache: 'src/apicache.ts', webhook: 'src/webhook.ts', selfsign: 'src/selfsign.ts', loadmore: 'src/explayouts/loadmore-markup.ts', render: 'src/render.ts', videothumb: 'src/videothumb.ts', editform: 'src/module/editform/index.ts' },
+      input: { server: 'src/server.ts', lib: 'src/lib.ts', apicache: 'src/apicache.ts', webhook: 'src/webhook.ts', selfsign: 'src/selfsign.ts', loadmore: 'src/explayouts/loadmore-markup.ts', render: 'src/render.ts', videothumb: 'src/videothumb.ts', components: 'src/explayouts/component-lib.ts', editform: 'src/module/editform/index.ts' },
       output: { format: 'esm', entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js' },
     },
   },

@@ -26,7 +26,8 @@ und die Seite folgt ohne Codeänderung.
 ## Was an PHP geht
 
 Der Dienst rendert nur `GET`- und `HEAD`-Requests innerhalb von `EXP_SSR_PATH_PREFIX`, ohne Query-String, ohne Header
-`X-Exp-SSR: off` und ohne View-Parameter. Alles andere wird mit `501`, `X-Exp-SSR: pass` und einem Grund beantwortet,
+`X-Exp-SSR: off` und ohne View-Parameter (die Ausnahme ist die Suchseite: Ihre Suche sind View-Parameter, und einen
+Query-String ignoriert sie wie media). Alles andere wird mit `501`, `X-Exp-SSR: pass` und einem Grund beantwortet,
 und das Frontend liefert das PHP-Design media:
 
 ```bash
@@ -37,8 +38,13 @@ curl -sI 'http://127.0.0.1:7390/react/recipes?page=2' | grep -i reason
 ```
 
 Modulseiten (`user/login`, `content/search`, `shop/...`) haben keinen Knoten; `loadPage()` lehnt sie ab
-(`no content at the address`). Die wenigen, die der Dienst selbst zeichnet, werden in `site.config.json` unter
-`enabledModules` eingeschaltet: `user/forgotpassword`, `content/view/sitemap` und `content/view/tagcloud`.
+(`no content at the address`). Die, die der Dienst selbst zeichnet, stehen in `MODULE_PAGES` in `ssr/src/lib.ts` und
+werden in `site.config.json` unter `enabledModules` mit Namen eingeschaltet: `content/view/sitemap`,
+`content/view/tagcloud`, `content/search`, `user/forgotpassword`, `user/login`, `user/register`, `shop/cart`,
+`user/edit`, `shop/basket`, `shop/wishlist`, alle in der ausgelieferten Datei eingeschaltet. Eine
+fehlende geht sofort an PHP (`module switched off`). Das Bearbeitungsformular (`content/edit/...`) geht für alle
+Besucher an PHP, vor jeder API-Anfrage (`edit form`). Eine Adresse, zu der nichts passt, bekommt die 404-Seite von
+media, von React mit ihrem Status gezeichnet.
 
 ## Links innerhalb des Siteaccess
 

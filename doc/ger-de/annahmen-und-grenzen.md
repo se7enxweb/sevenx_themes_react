@@ -2,7 +2,7 @@
 
 > Stufe: Fortgeschritten · [Alle Leitfäden](index.md)
 
-Eine ehrliche Liste dessen, was react_media über die Site annimmt und was es noch nicht kann, Stand Version 0.0.1.4.
+Eine ehrliche Liste dessen, was react_media über die Site annimmt und was es noch nicht kann, Stand Version 0.0.1.7.
 Alles, was hier nicht als React aufgeführt ist, liefert das PHP-Design media aus. Die Site ist also immer vollständig;
 offen ist nur, welche Seiten React beantwortet.
 
@@ -31,20 +31,29 @@ offen ist nur, welche Seiten React beantwortet.
 | Startseite (`ng_frontpage`), Landingpages (`ng_landing_page`), Themen (`ng_topic`) | React, wenn jeder Block portiert ist | `LAYOUT_PAGES` |
 | Artikel, Blogbeitrag, Nachricht (`ng_article`, `ng_blog_post`, `ng_news`) | React | `FULL_VIEWS` |
 | Kategorie (`ng_category`), Rezept (`ng_recipe`), Galerie (`ng_gallery`) | React | `FULL_VIEWS` |
+| Video (`ng_video`), Kontaktformular (`ng_contact_form`, braucht `Content.formFields` der API) | React | `FULL_VIEWS` |
+| Die Showcase-Tour (die Landingpage mit der Remote-ID `showcase-s1-tour`) | React | `ssr/src/content/tour.tsx` |
 | Autor (`ng_person`) | React antwortet mit der Weiterleitung von media zur Site-Wurzel | `REDIRECT_TO_ROOT` |
-| Sitemap eines Knotens (`content/view/sitemap/<id>`) | React (eingeschaltet) | `enabledModules` |
-| Tag-Cloud (`content/view/tagcloud/<id>`) | React, wenn eingeschaltet und die API `tagCloud` kennt; in der Demo aus | `enabledModules` |
-| Passwort vergessen (`user/forgotpassword`) | React, wenn eingeschaltet; in der Demo aus | `enabledModules` |
-| Videoseiten, Kontaktformulare (`ng_contact_form`), jede andere Klasse | PHP | |
-| Anmeldung (`user/login`), Registrierung (`user/register`), Profil (`user/edit`, ab Werk aus) | React, wenn eingeschaltet, je Session (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
-| Tag-Seiten, Shopseiten außer dem Warenkorb | PHP | |
-| Jede Seite mit View-Parametern (`(offset)/12`) oder Query-String | PHP | |
+| Sitemap eines Knotens (`content/view/sitemap/<id>`) | React (eingeschaltet); ihre `(offset)`-Seiten PHP | `enabledModules` |
+| Tag-Cloud (`content/view/tagcloud/<id>`) | React (eingeschaltet), braucht `tagCloud` der API | `enabledModules` |
+| Suche (`content/search`, mit ihren View-Parametern) | React (eingeschaltet), braucht `search.page` der API; PHP für Besucher mit Session | `enabledModules` |
+| Passwort vergessen (`user/forgotpassword`) | React (eingeschaltet); PHP für Besucher mit Session | `enabledModules` |
+| Warenkorb (`shop/cart`, `shop/basket`), Merkliste (`shop/wishlist`) | React (eingeschaltet): ohne Session der leere Warenkorb von media, der Warenkorb der Session und die Merkliste eines angemeldeten Benutzers für eine Sitzung gezeichnet | `enabledModules` |
+| 404-Seite einer Adresse, zu der nichts passt, oder eines nicht verfügbaren Inhalts | React, mit der Fehlerseite und dem Status von media | immer |
+| Anmeldung (`user/login`), Registrierung (`user/register`) | React (eingeschaltet), je Session, braucht `accountForms` der API (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
+| Profil (`user/edit`) | React (eingeschaltet) für angemeldete Besucher, je Session; braucht `graphql/token` des Kernels | `enabledModules` |
+| Das Bearbeitungsformular (`content/edit`), Tag-Seiten, Kasse und andere Shop-Seiten, jede andere Klasse | PHP | |
+| Jede andere Seite mit View-Parametern (`(offset)/12`) oder mit Query-String | PHP | |
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
 
 Blöcke, die React rendert: `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button`, `list`
-(View-Typen `list`, `grid`, `grid_featured`, `mini` oder keiner) und `gallery` (`sushi_bar`). Eine dynamische
+(View-Typen `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion` oder keiner), `gallery`
+(`sushi_bar`, `slider`, `thumb_gallery`, `grid_gallery`) und `product_highlight`. Eine dynamische
 Collection ohne Gesamtzahl (ein älterer Kernel ohne `LayoutBlock.totalCount`), die leer oder seitenweise ist, schickt
 die Seite ebenfalls an PHP.
+
+Auch die Komponenten-Blöcke werden gerendert: `exp_component_hero` (Stile 1-3), `_lead` (1-2), `_quote` (1), `_logos`
+(1-2), `_features` (1-7) und `_about` (1-5); siehe [Layouts und Blöcke](layouts-und-bloecke.md#die-komponenten-blöcke).
 
 ## Parität ist die Schranke, und sie steht noch nicht bei 100 %
 
@@ -55,23 +64,28 @@ die Anker seines Inhaltsverzeichnisses). Ziel sind 99,9 %.
 
 ## Formulare
 
-React zeichnet nur Formulare, die nichts aus einer Session brauchen; sie senden mit den Feldnamen von media an den
-Kernel, jede Antwort ist also eine PHP-Seite. Besucher mit Session-Cookie bekommen sie von PHP, deren Formulare das
-Formular-Token der Session tragen. Anmeldung, Registrierung und Profil sind die Ausnahme: React zeichnet sie aus dem
-Session-Endpunkt des Kernels mit dem eigenen Cookie des Besuchers, sie tragen also das Formular-Token der Session
-(siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)). Siehe [Formulare](formulare.md).
+React zeichnet das Formular „Passwort vergessen“, die Suchseite, das Kontaktformular, den Warenkorb, die Merkliste und
+(wenn eingeschaltet) Anmeldung, Profil und Registrierung. Jedes Formular sendet mit den Feldnamen von media an den
+Kernel, jede Antwort nach dem Absenden ist also eine PHP-Seite. Formulare, die die Session brauchen (Warenkorb,
+Merkliste, Benutzerseiten), werden für eine Anfrage mit dem Formular-Token der Session gezeichnet; das Formular
+„Passwort vergessen“ und die Suchseite gehen für Besucher mit Session an PHP. Siehe [Formulare](formulare.md).
 
 ## Shop und Warenkorb der Session
 
-Der Warenkorb-Link im Kopf nutzt `basketViewName` (`/shop/cart` in der Demo). Den Warenkorb der Session mit React zu
-rendern (`shop/basket` in `enabledModules`) ist **geplant**: Dieser Build hat keine Route dafür, Warenkorb und alle
-Shop-Seiten kommen also von PHP.
+Der Warenkorb-Link im Kopf nutzt `basketViewName` (`/shop/cart` in der Demo), und die Warenkorbseite antwortet unter
+diesem Ansichtsnamen (`shop/cart` oder `shop/basket` in `enabledModules`). Ohne das Sitzungs-Cookie des Kernels ist sie
+der leere Warenkorb von media, gecacht wie jede Seite; mit ihm liest der Dienst den Warenkorb der Session mit dem Cookie
+des Besuchers vom Sitzungs-Endpunkt und zeichnet ihn nur für diese Anfrage. Ein Warenkorb mit Versandzeile geht an PHP
+(der Link des Handlers ist nicht in der API). Die Merkliste eines angemeldeten Benutzers (`shop/wishlist`) wird genauso
+gezeichnet. Kasse und die anderen Shop-Seiten kommen von PHP.
 
 ## Suche und Benutzerseiten
 
-`content/search`, `user/forgotpassword`, `user/login`, `user/register` und `user/edit` sind React, wenn
-`enabledModules` sie nennt; alle anderen `user/*`-Seiten sind PHP. Jedes Formular darauf sendet an den Kernel, jede
-Antwort nach dem Absenden ist also eine PHP-Seite.
+`content/search` ist React, wenn eingeschaltet, so wie media die Seite zeichnet, aus `search.page` der API; Besucher
+mit Session bekommen PHP, denn die Treffer folgen ihren Leserechten. `user/forgotpassword`, `user/login` und
+`user/register` sind React; die beiden letzten brauchen einen Kernel mit `accountForms` und für die Anmeldeseite die
+Richtlinie `graphql/query` für die Rolle Anonymous. `user/edit` (das Profil) ist für angemeldete Besucher React
+und braucht zusätzlich die View `graphql/token` des Kernels (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)). Jede andere `user/*`-Seite kommt von PHP.
 
 ## Bearbeiten
 
@@ -94,10 +108,13 @@ fest im Code. Siehe [Mehrsprachigkeit](mehrsprachigkeit.md).
   Rendering.
 - Der Seiten-Cache gilt je Prozess und je Knoten; bei mehreren Knoten jeden Knoten leeren (ein Webhook-Endpunkt je
   Knoten).
-- `EXP_SSR_CACHE_STALE` und `EXP_SSR_RENDER_WAIT_MS` werden gelesen, wirken in diesem Build aber nicht: Eine veraltete
-  Kopie wird in jedem Alter ausgeliefert.
-- Angemeldete Besucher bekommen die gecachte anonyme Seite, markiert als `private, no-store`; persönliche Inhalte
-  rendert React nicht.
+- `EXP_SSR_CACHE_STALE` wird gelesen, wirkt in diesem Build aber nicht: Eine veraltete Kopie wird in jedem Alter
+  ausgeliefert.
+- Eine Seite ohne Kopie wartet höchstens `EXP_SSR_RENDER_WAIT_MS` (3,5 s) auf ihr Rendering; eine langsamere
+  beantwortet dieses eine Mal PHP, und das fertige Rendering bedient den nächsten Besucher.
+- Angemeldete Besucher bekommen die gecachten anonymen Inhaltsseiten, markiert als `private, no-store`. Die einzigen
+  persönlichen Seiten, die React zeichnet (der Warenkorb der Sitzung, die Merkliste eines angemeldeten Benutzers sowie
+  Anmeldung, Profil und Registrierung, wenn eingeschaltet), werden für eine Anfrage gezeichnet und nie gecacht.
 
 ## Performance-Budget
 

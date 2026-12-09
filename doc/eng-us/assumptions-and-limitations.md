@@ -2,7 +2,7 @@
 
 > Level: Intermediate · [All guides](index.md)
 
-An honest list of what react_media assumes about your site and what it does not do yet, as of version 0.0.1.4.
+An honest list of what react_media assumes about your site and what it does not do yet, as of version 0.0.1.7.
 Everything not listed as React here is served by the PHP media design, so the site is always complete; the question
 is only which pages React answers.
 
@@ -29,19 +29,28 @@ is only which pages React answers.
 | Front page (`ng_frontpage`), landing pages (`ng_landing_page`), topics (`ng_topic`) | React, when every block is ported | `LAYOUT_PAGES` |
 | Article, blog post, news (`ng_article`, `ng_blog_post`, `ng_news`) | React | `FULL_VIEWS` |
 | Category (`ng_category`), recipe (`ng_recipe`), gallery (`ng_gallery`) | React | `FULL_VIEWS` |
+| Video (`ng_video`), contact form (`ng_contact_form`, needs the API's `Content.formFields`) | React | `FULL_VIEWS` |
+| The showcase tour (the landing page with remote id `showcase-s1-tour`) | React | `ssr/src/content/tour.tsx` |
 | Author (`ng_person`) | React answers media's redirect to the site root | `REDIRECT_TO_ROOT` |
-| Site map of a node (`content/view/sitemap/<id>`) | React (switched on) | `enabledModules` |
-| Tag cloud (`content/view/tagcloud/<id>`) | React when switched on and the API has `tagCloud`; off on the demo | `enabledModules` |
-| Forgotten password (`user/forgotpassword`) | React when switched on; off on the demo | `enabledModules` |
-| Video pages, contact forms (`ng_contact_form`), any other class | PHP | |
-| Sign-in (`user/login`), registration (`user/register`), profile (`user/edit`, off by default) | React when switched on, per session (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
-| tags pages, shop pages other than the basket | PHP | |
-| Any page with view parameters (`(offset)/12`) or a query string | PHP | |
+| Site map of a node (`content/view/sitemap/<id>`) | React (switched on); its `(offset)` pages PHP | `enabledModules` |
+| Tag cloud (`content/view/tagcloud/<id>`) | React (switched on), needs the API's `tagCloud` | `enabledModules` |
+| Search (`content/search`, with its view parameters) | React (switched on), needs the API's `search.page`; PHP for a visitor with a session | `enabledModules` |
+| Forgotten password (`user/forgotpassword`) | React (switched on); PHP for a visitor with a session | `enabledModules` |
+| Basket (`shop/cart`, `shop/basket`), wish list (`shop/wishlist`) | React (switched on): media's empty basket without a session, the session's basket and a signed-in user's wish list drawn for one session | `enabledModules` |
+| 404 page of an address that matches nothing, or content that is not available | React, with media's error page and status | always |
+| Sign-in (`user/login`), registration (`user/register`) | React (switched on), per session, needs the API's `accountForms` (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
+| Profile (`user/edit`) | React (switched on) for a signed-in visitor, per session; needs the kernel's `graphql/token` | `enabledModules` |
+| The edit form (`content/edit`), tags pages, checkout and other shop pages, any other class | PHP | |
+| Any other page with view parameters (`(offset)/12`), or with a query string | PHP | |
 | A page whose layout has an unported block | PHP | `RENDERED_BLOCKS` |
 
 Blocks React renders: `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button`, `list` (view
-types `list`, `grid`, `grid_featured`, `mini`, or none) and `gallery` (`sushi_bar`). A dynamic collection without
+types `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion`, or none), `gallery` (`sushi_bar`,
+`slider`, `thumb_gallery`, `grid_gallery`) and `product_highlight`. A dynamic collection without
 its total (an older kernel without `LayoutBlock.totalCount`) that is empty or paged sends the page to PHP too.
+
+The component blocks are rendered too: `exp_component_hero` (styles 1-3), `_lead` (1-2), `_quote` (1), `_logos`
+(1-2), `_features` (1-7) and `_about` (1-5); see [Layouts and blocks](layouts-and-blocks.md#the-component-blocks).
 
 ## Parity is the gate, and it is not 100 % yet
 
@@ -51,23 +60,28 @@ policy links, an article's main topic link and its table of contents anchors). T
 
 ## Forms
 
-Only forms that need nothing from a session are drawn by React, and they post to the kernel with media's field names,
-so every answer is a PHP page. A visitor with a session cookie gets them from PHP, whose forms carry the session's form
-token. Sign-in, registration and profile are the exception: React draws them from the kernel's session end point with
-the visitor's own cookie, so they carry the session's form token (see [Auth and sessions](auth-and-sessions.md)).
-See [Forms](forms.md).
+React draws the forgotten password form, the search page, the contact form, the basket, the wish list and (when
+switched on) the sign-in, profile and registration pages. Every form posts to the kernel with media's field names, so
+every answer after a post is a PHP page. Forms that need the session (basket, wish list, user pages) are drawn for one
+request with the session's form token; the forgotten password form and the search page go to PHP for a visitor with a
+session. See [Forms](forms.md).
 
 ## The shop and the session basket
 
-The header's cart link uses `basketViewName` (`/shop/cart` on the demo). Rendering the session's basket with React
-(`shop/basket` in `enabledModules`) is **planned**: this build has no basket route, so the basket and all shop pages
-are PHP.
+The header's cart link uses `basketViewName` (`/shop/cart` on the demo), and the basket page answers under that view
+name (`shop/cart` or `shop/basket` in `enabledModules`). Without the kernel's session cookie it is media's empty
+basket, cached like any page; with one, the service reads the session's basket from the session end point with the
+visitor's cookie and draws it for that request only. A basket with a shipping line goes to PHP (the handler's link is
+not in the API). A signed-in user's wish list (`shop/wishlist`) is drawn the same way. Checkout and the other shop
+pages are PHP.
 
 ## Search and user pages
 
-`content/search`, `user/forgotpassword`, `user/login`, `user/register` and `user/edit` are React when
-`enabledModules` names them; every other `user/*` page is PHP. Every form on them posts to the kernel, so each answer
-after a submit is a PHP page.
+`content/search` is React when switched on, as media draws it, from the API's `search.page`; a visitor with a session
+gets PHP, since the hits follow the visitor's read rights. `user/forgotpassword`, `user/login` and `user/register`
+are React; the last two need a kernel with `accountForms` and, for the sign-in page, the policy `graphql/query` for
+the Anonymous role. `user/edit` (the profile) is React for a signed-in visitor; it also needs the kernel's
+`graphql/token` view (see [Auth and sessions](auth-and-sessions.md)). Every other `user/*` page is PHP.
 
 ## Editing
 
@@ -87,10 +101,12 @@ There is no i18n library in the service. Each siteaccess (language) needs its ow
 - A purge marks pages out of date; until the warm-up renders them again, the old copy is served. Publishes reach
   visitors within seconds with the webhook, otherwise within the API cache TTL (60 s) plus a render.
 - The page cache is per process and per node; with several nodes, purge each node (one webhook end point per node).
-- `EXP_SSR_CACHE_STALE` and `EXP_SSR_RENDER_WAIT_MS` are read but have no effect in this build: a stale copy is
-  served at any age.
-- Signed-in visitors get the cached anonymous page marked `private, no-store`; personal content is not rendered by
-  React.
+- `EXP_SSR_CACHE_STALE` is read but has no effect in this build: a stale copy is served at any age.
+- A page with no copy yet waits at most `EXP_SSR_RENDER_WAIT_MS` (3.5 s) for its render; a slower one is answered by
+  PHP that once, and the finished render serves the next visitor.
+- Signed-in visitors get the cached anonymous content pages marked `private, no-store`. The only personal pages React
+  draws (the session's basket, a signed-in user's wish list, and the sign-in, profile and registration pages when
+  switched on) are drawn for one request and never cached.
 
 ## Performance budget
 

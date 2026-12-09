@@ -44,6 +44,10 @@ export interface Item {
   galleryImage: ImageData | null;
   /** The keyword of the main topic (overlay/ng_video.tpl). */
   topic: string | null;
+  /** What the showcase blocks (product highlight, zigzag, accordion, slider, thumb and grid gallery) read (showcase-data.ts). */
+  showcase?: import('./lib.js').ShowcaseItem | null;
+  /** What media's item view templates read beyond the layout query's item (data.ts resolveItemExtras()). */
+  extra?: ItemExtra | null;
 }
 
 export interface BlockData {
@@ -59,6 +63,8 @@ export interface BlockData {
   parameters: Record<string, string>;
   items: Item[];
   children: BlockData[];
+  /** exp_component_* blocks: the content object the block shows (component_content()), null when it is not found. */
+  component?: ComponentData | null;
 }
 
 export interface ZoneData {
@@ -184,6 +190,10 @@ export interface PageData {
     wishlist?: WishlistView | null;
     /** search: the search page of content/search (module/search.ts) */
     search?: SearchData;
+    /** userregister: the account form of the checkout (accountForms.shop.account) */
+    shopAccount?: ShopAccountForm;
+    /** confirmorder, orderview: the order; checkout (and a workflow's page): the page's content as the kernel drew it */
+    shopStep?: ShopStepView;
   } | null;
   /**
    * The signed-in user of a page drawn for one session (user/edit): the header's user menu and the form token
@@ -252,7 +262,7 @@ export interface DocumentData {
   clientScript: string | null;
 }
 
-export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'search' | 'error' | 'edit';
+export type ModuleKind = 'forgotpassword' | 'login' | 'profile' | 'register' | 'basket' | 'wishlist' | 'search' | 'error' | 'userregister' | 'confirmorder' | 'checkout' | 'orderview' | 'edit';
 
 /** accountForms.profile.menu with the user's name and the session's form token. */
 export interface AccountChrome {
@@ -342,3 +352,124 @@ export interface SearchData {
   classGroups: { id: number; name: string; classes: { id: number; name: string; count: number | null; selected: boolean }[] }[];
   hits: SearchHit[];
 }
+
+/** shop/userregister before anything is posted (accountForms.shop.account): the values and the country select. */
+export interface ShopAccountForm {
+  firstName: string;
+  lastName: string;
+  email: string;
+  street1: string;
+  street2: string;
+  zip: string;
+  city: string;
+  state: string;
+  phone: string;
+  country: string;
+  comment: string;
+  countryGroups: { label: string; countries: { alpha2: string; name: string; repeated: boolean }[] }[];
+}
+
+/** An order as shop/confirmorder.tpl and shop/orderview.tpl show it; every amount formatted by the kernel. */
+export interface ShopOrderView {
+  id: number;
+  orderNr: number;
+  statusName: string;
+  account: { firstName: string; lastName: string; email: string; phone: string; street1: string; street2: string; zip: string; city: string; state: string; country: string; comment: string };
+  productItems: { id: number; name: string; href: string | null; count: string; vat: string; discount: string; priceIncVat: string; totalPriceExVat: string; totalPriceIncVat: string; options: { name: string; value: string; price: string }[] }[];
+  orderItems: { description: string; priceExVat: string; priceIncVat: string }[];
+  productTotalExVat: string;
+  productTotalIncVat: string;
+  totalExVat: string;
+  totalIncVat: string;
+  history: { modified: string; statusName: string }[];
+}
+
+/** What a checkout page draws: the order (confirmorder, orderview), or the content the kernel drew (a workflow's page, the checkout's templates; '' for none). */
+export interface ShopStepView {
+  order: ShopOrderView | null;
+  html: string | null;
+}
+
+/** An image field of a component as media's component templates read it: the aliases they use, as written. */
+export interface CmpImage {
+  alt: string;
+  /** alias -> address as media writes it (ezroot); only the aliases the API gave */
+  urls: Record<string, string>;
+  /** exp_focal_point() for the alias the picture's <img> loads (i1920), whole percent */
+  focal: { x: number; y: number } | null;
+}
+
+/** enhanced_link() of media's operators: what an ngenhancedlink field links to and how. */
+export interface CmpLink {
+  href: string;
+  /** a finished address (another site's page, an external path from the host): never put into the siteaccess */
+  absolute: boolean;
+  text: string;
+  target: string;
+  rel: string;
+  video: boolean;
+  /** data-video-options: PHP json_encode() of the video's options */
+  videoOptions: string;
+  formEmbed: boolean;
+  formModal: boolean;
+  formObjectId: number;
+  formNodeId: number;
+}
+
+/** One of the eight item slots of a features or quote component (item_<n>_*). */
+export interface CmpItem {
+  title: string;
+  highlightTitle: string;
+  descriptionHtml: string | null;
+  /** item_<n>_icon: the stored file as media links it (/var/site/storage/original/image/<name>) */
+  icon: string | null;
+  image: CmpImage | null;
+  link: CmpLink | null;
+  personImage: CmpImage | null;
+  personName: string;
+  personDescription: string;
+}
+
+export interface CmpLogo {
+  name: string;
+  /** logo_svg: the stored file */
+  svg: string | null;
+  /** logo: the original image */
+  image: string | null;
+}
+
+/** The content object of an exp_component_* block (ng_component_<type>), as its templates read it. */
+export interface ComponentData {
+  /** the block's content parameter (data-content-id) */
+  contentId: string;
+  /** the object's main location (data-location-id) */
+  locationId: number | null;
+  classIdentifier: string;
+  eyebrowTitle: string;
+  title: string;
+  descriptionHtml: string | null;
+  description2Html: string | null;
+  image: CmpImage | null;
+  link1: CmpLink | null;
+  link2: CmpLink | null;
+  /** item_1 .. item_8; null where the slot has no title */
+  items: (CmpItem | null)[];
+  logos: CmpLogo[];
+  /** the lead form's privacy policy link (site_url of menu.ini PrivacyPolicyID), null without one */
+  privacyHref: string | null;
+}
+
+/** An item's fields for media's item views that the layout query does not ask for (lib.ts itemExtraNeed()). */
+export interface ItemExtra {
+  /** intro(): the teaser intro, else the full intro (a banner: its description), as HTML; null without one */
+  introHtml: string | null;
+  /** parts/time.tpl without a publish date: the published date */
+  published: { iso: string; text: string } | null;
+  /** an audio's image (item_image.tpl): i480, i320 and i160 */
+  image: ImageData | null;
+  imageLine: ImageData | null;
+  imageMini: ImageData | null;
+  /** a gallery's first image's name (mini and overlay views write it) */
+  childName: string | null;
+}
+

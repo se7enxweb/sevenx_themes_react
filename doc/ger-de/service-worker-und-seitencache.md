@@ -12,10 +12,22 @@ media-Designs. Diese Seite erklärt ihr Zusammenspiel und wie man erkennt, welch
 
 - **Frisch** für `EXP_SSR_CACHE_TTL` Sekunden (60). Eine frische Kopie antwortet mit `X-Exp-SSR-Cache: HIT`.
 - **Veraltet** danach, in jedem Alter: Die alte Kopie antwortet sofort (`STALE`), während ein Render sie im Hintergrund
-  erneuert. Ein Besucher wartet nie auf die API, wenn es eine Kopie gibt. (`EXP_SSR_CACHE_STALE` und
-  `EXP_SSR_RENDER_WAIT_MS` werden gelesen, haben in diesem Build aber keine Wirkung.)
-- **Fehlend**: Der Request wartet auf den Render (`MISS`). Gleichzeitige Requests für dieselbe Adresse teilen sich
-  einen Render (`inflight`).
+  erneuert. Ein Besucher wartet nie auf die API, wenn es eine Kopie gibt. (`EXP_SSR_CACHE_STALE` wird gelesen, hat
+  in diesem Build aber keine Wirkung.)
+- **Fehlend**: Der Request wartet auf den Render (`MISS`), höchstens `EXP_SSR_RENDER_WAIT_MS` (3500 ms). Danach
+  antwortet PHP diesem Besucher (`X-Exp-SSR-Reason: render takes longer than 3500 ms`), während der Render weiterläuft
+  und für den nächsten Request aufbewahrt wird. Gleichzeitige Requests für dieselbe Adresse teilen sich einen Render
+  (`inflight`).
+- Den Seitenkopf von media, den jede Seite verlinkt, liest der Dienst in höchstens `EXP_SSR_HEAD_TIMEOUT_MS`
+  (3000 ms), einmal für alle wartenden Seiten; schlägt das Lesen fehl, gilt der letzte gute Kopf, sonst geht die Seite
+  an PHP.
+- Suchseiten haben einen eigenen Cache: nur im Speicher, 200 Suchen, frisch für `EXP_SSR_CACHE_TTL`, danach neu
+  gerendert, während der Besucher wartet; bei jedem Leeren geleert, nie auf die Platte geschrieben oder vorgewärmt.
+- Eine 404-Seite wird wie jede Seite aufbewahrt, solange sie frisch ist, aber nie veraltet ausgeliefert und nie auf die
+  Platte geschrieben: Danach wird sie wie eine Seite ohne Kopie neu gezeichnet, denn die Adresse kann inzwischen Inhalt haben.
+- Seiten, die für eine Sitzung gezeichnet werden (der Warenkorb der Sitzung, die Merkliste eines angemeldeten
+  Benutzers, Anmeldung, Profil und Registrierung), werden nie gecacht: Sie werden bei jedem Request gezeichnet und mit
+  `private, no-store` gesendet.
 - Höchstens 2000 Einträge; der älteste fällt zuerst heraus.
 - Jeder gelungene Render wird als JSON-Datei nach `EXP_SSR_CACHE_DIR` geschrieben (Standard `var/react-ssr-cache` der
   Installation) und beim Start zurückgelesen; ein neu gestarteter Dienst antwortet sofort aus seinen letzten Kopien.

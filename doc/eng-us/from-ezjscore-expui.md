@@ -41,7 +41,7 @@ datepicker, autosave). `exp::compat` keeps `$.ez()` working on top of `Exp.io`.
 
 - **The packer for CSS.** React pages use media's stylesheets exactly as the packer bundles them. The react siteaccess
   even switches the packer on (`settings/siteaccess/react/ezjscore.ini.append.php`, `Packer=enabled`).
-- **Server functions for PHP pages and the admin.** Everything that stays on PHP (search, login, the shop, the admin)
+- **Server functions for PHP pages and the admin.** Everything that stays on PHP (checkout, the edit form, answers after a post, the admin)
   keeps its ezjscore and expui code untouched.
 - **The permission model.** A server function checks policies (`RequirePolicy`, `FunctionList`); the GraphQL API does
   the same for every field. Nothing in React bypasses the kernel.

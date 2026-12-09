@@ -73,7 +73,9 @@ curl -s http://127.0.0.1:7390/_ssr/health
 
 ## Stolperfallen
 
-- `EXP_SSR_CACHE_STALE` und `EXP_SSR_RENDER_WAIT_MS` werden gelesen, haben in diesem Build aber keine Wirkung.
+- `EXP_SSR_CACHE_STALE` wird gelesen, hat in diesem Build aber keine Wirkung. `EXP_SSR_RENDER_WAIT_MS` (3500) wirkt:
+  Eine Seite ohne Kopie, deren Rendern länger dauert, beantwortet PHP, während der Render weiterläuft. Eine langsame
+  neue Abfrage zeigt sich also als `render takes longer than 3500 ms` in `X-Exp-SSR-Reason`, nicht als langsame Seite.
 - Mit mehreren Web-Knoten hat jeder Knoten seinen eigenen Seitencache; die API-Antworten in Valkey brauchen nur ein
   Leeren.
 - Ein Leeren markiert Seiten, es rendert sie nicht alle auf einmal. Einige Sekunden nach dem Veröffentlichen ist

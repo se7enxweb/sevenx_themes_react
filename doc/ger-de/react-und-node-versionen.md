@@ -7,7 +7,7 @@ oder im eigenen Fork, ohne darauf zu warten.
 
 ## Was heute unterstützt wird
 
-Aus `ssr/package.json` der Version 0.0.1.4:
+Aus `ssr/package.json` der Version 0.0.1.7:
 
 | Komponente | Version | Hinweise |
 |---|---|---|
@@ -17,6 +17,9 @@ Aus `ssr/package.json` der Version 0.0.1.4:
 | Vite | `^7.2.0` | zwei Builds: Browser-Paket und Server |
 | Node.js | `>=22` (`engines`) | CI baut und testet auf 22 und 24; 24 empfohlen |
 | SDK-Pakete | `github:se7enxweb/exponentialcms-*` | von GitHub, bis sie auf npm liegen |
+| Bootstrap | `5.2.3` (exakt) | nur sein Modal, im Browser: die Video- und Formular-Modals der Komponenten-Blöcke, wie das Skript von media es nutzt |
+| Swiper | `11.2.10` (exakt) | im Browser, geladen beim ersten Slider, der ersten Thumb-Galerie oder dem ersten Zitat-Swiper, der es braucht; die Version von media |
+| PhotoSwipe | `5.4.4` (exakt) | im Browser, die Lightbox der Grid-Galerie; die Version von media |
 
 Die React-Anbindung des SDK akzeptiert React 18 und neuer, diese Erweiterung ist aber nur für React 19 geschrieben,
 gebaut und getestet. React 18 wird hier nicht unterstützt.

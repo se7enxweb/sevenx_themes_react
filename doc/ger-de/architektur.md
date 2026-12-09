@@ -37,7 +37,51 @@ Eine Komponente je media-Template, mit den Klassen und dem Markup von media:
 | `user/edit.tpl` (das Profil) | `src/module/Profile.tsx` (für eine Sitzung gezeichnet) |
 | `user/register.tpl` (mit den Bearbeitungs-Templates `ezstring`, `ezuser` und `mailpreferences/parts/signup.tpl` von media) | `src/module/Register.tsx` (für eine Sitzung gezeichnet) |
 | `content/search.tpl` (das `content/front_search_page.tpl` des Kernels), `content/views/search.tpl`, `search/ng_video.tpl`, `navigator/google.tpl` | `src/module/Search.tsx`, `src/module/Navigator.tsx`, Daten: `src/module/search.ts` |
+| `node/view/sitemap.tpl`, `node/view/tagcloud.tpl` | `src/module/Sitemap.tsx`, `src/module/TagCloud.tsx` (`nodeViewRoute()` in `src/lib.ts`) |
+| `shop/basket.tpl`, `shop/wishlist.tpl` | `src/module/Basket.tsx`, `src/module/Wishlist.tsx` (für eine Sitzung gezeichnet; ohne Sitzung der leere Warenkorb von media) |
+| `error/parts/page.tpl`, gefüllt wie `error/kernel/<n>.tpl` (Kernel-Fehler 3 und 20, Status 404) | `src/module/ErrorPage.tsx` (`kernelErrorPage()` in `src/lib.ts`) |
 | `pagelayout/header/user_menu.tpl` (angemeldet) | `src/pagelayout/Header.tsx` (`page.account`) |
+
+## Seiten von Modulen
+
+Die Seite eines Moduls hat keinen Inhaltsknoten, also lehnt `loadPage()` sie ab. `moduleRoute()` nennt die, die
+react_media selbst zeichnet, mit ihrer genauen Adresse (ohne View-Parameter, ohne Query-String); `loadModulePage()`
+liest nur, was um sie herum steht (Menüs, Fußzeilen-Links, Site-Info), und `Document` zeichnet sie mit dem
+Pagelayout von media, ohne Layout. Ihre Formulare senden mit Action, Feldnamen und Knöpfen von media an den Kernel; sie
+funktionieren also ohne JavaScript, und jede Antwort ist die PHP-Seite. Besucher mit Sitzungs-Cookie bekommen das
+Formular „Passwort vergessen“ und die Suchseite von PHP, dessen Formulare dann das Formular-Token der Sitzung tragen.
+Warenkorb, Merkliste und die Benutzerseiten werden stattdessen für eine Sitzung gezeichnet (unten).
+
+Jede Modulseite und Knotenansicht wird in `site.config.json` unter `enabledModules` mit Namen eingeschaltet (von
+`exp:react:config` übernommen), eine nach der anderen, sobald sie die Parität besteht: `content/view/sitemap`,
+`content/view/tagcloud` (braucht `tagCloud` des Kernels), `content/search`, `user/forgotpassword`, `user/login`,
+`user/register`, `user/edit` sowie der Warenkorb unter seinem Ansichtsnamen
+(`shop/cart`, `shop/basket`) und `shop/wishlist`. Eine fehlende Seite geht sofort an PHP, auch wenn der Seitencache
+noch eine Kopie hat. Die 404-Seite einer Adresse, zu der nichts passt (`ErrorPage` in `src/data.ts`,
+`src/module/ErrorPage.tsx`), braucht keinen Schalter.
+
+Der Kernel hält einen Warenkorb je Sitzung. Ein Besucher ohne Sitzungs-Cookie bekommt den leeren Warenkorb von media
+(gecacht wie jede Seite). Ein anonymer Besucher mit Sitzung bekommt den Warenkorb der Sitzung: Der Dienst liest ihn
+mit dem Cookie des Besuchers von `<prefix>/graphql/query` (der Commerce-Warenkorb der Web-Sitzung; der Aufruf trägt
+die Eigenanfrage-Signatur des Dienstes), rendert ihn nur für diese Anfrage (kein Seitencache, kein API-Cache,
+`private, no-store`), und seine Formulare senden wie die von media an den Kernel. Der Warenkorb eines angemeldeten
+Besuchers und die Merkliste (die Seite eines angemeldeten Benutzers) werden genauso gelesen, zusammen mit dem
+Seitenkopf und dem Formular-Token des Benutzers (`accountForms { profile }`), das in jedes POST-Formular geschrieben
+wird, wo ezformtoken es in die PHP-Seite schreibt. Alles andere bleibt bei PHP: ein Warenkorb mit Versandzeile (der
+Link des Handlers ist nicht in der API), eine Merkliste ohne angemeldete Sitzung und jede Antwort des Endpunkts, die
+nicht das ist, was die Seite braucht.
+
+### Seiten, die bei PHP bleiben
+
+| Seite | Warum |
+|---|---|
+| jede Antwort nach dem Absenden | der Kernel beantwortet den POST mit seiner eigenen Seite; der Dienst beantwortet nur `GET` und `HEAD` |
+| `content/edit/...` | das Bearbeitungsformular hängt an einem Entwurf und dem Formular-Token der Sitzung; geht vor jeder API-Anfrage an PHP |
+| die Seiten einer angemeldeten Sitzung auf einem Kernel ohne `graphql/token` | der Sitzungs-Endpunkt lehnt einen angemeldeten POST ohne das Formular-Token der Sitzung ab (`form token 404`) |
+| der zweite Anmeldeschritt (Zwei-Faktor) | er lebt in der Sitzung des Kernels, nur im Webformular |
+| ein Warenkorb mit Versandzeile | der Link des Versand-Handlers ist nicht in der API |
+| Kasse und die anderen Shop-Seiten, Tag-Seiten | nicht portiert |
+| die `(offset)`-Seiten der Sitemap | View-Parameter außer denen der Suche |
 
 ### Seiten, die für eine Sitzung gezeichnet werden
 
@@ -61,8 +105,13 @@ Abfrage `accountForms` des Kernels **mit dem eigenen Cookie des Besuchers** an d
   bleiben PHP-Seiten.
 - Knöpfe für Social Login werden nicht gezeichnet: Sind Anbieter in `[SocialLogin]` eingeschaltet, die Seite vorher
   vergleichen.
-- Voraussetzung: Exponential mit `accountForms` (GraphQL, „Kontoformulare“) und für die Anmeldeseite die Richtlinie
+- Mit Namen eingeschaltet wie die anderen (`user/login`, `user/edit`, `user/register` in `enabledModules`). Voraussetzung: Exponential mit `accountForms` (GraphQL, „Kontoformulare“) und für die Anmeldeseite die Richtlinie
   `graphql/query` für die Rolle Anonymous im Siteaccess.
+
+Eine angemeldete Sitzung braucht für den POST an den Sitzungs-Endpunkt das Formular-Token der Sitzung (ezformtoken
+weist einen POST eines angemeldeten Benutzers ohne es ab). Der Dienst liest es deshalb zuerst mit dem Cookie des
+Besuchers von `<prefix>/graphql/token` (Kernel 6.0.15; GET, privat, ohne CORS) und sendet es in `X-CSRF-Token`; ohne
+diese View geht die Seite an PHP.
 
 ## Die Suchseite
 

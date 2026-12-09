@@ -1,10 +1,12 @@
 /** design/media/templates/explayouts: layout.tpl, zone.tpl, block/block.tpl and the block templates the front page uses. */
 
-import { Fragment, useEffect, useState, type ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 import { FullBody, FullHeader, FullImage, FullView, RecipeInfo } from '../content/full.js';
 import { Tour } from '../content/tour.js';
 import { ItemView } from '../content/views.js';
+import { GallerySlider, GridGallery, ListAccordion, ListZigzag, ProductHighlight, SushiBarSwiper, ThumbGallery } from './showcase.js';
 import { LoadMore } from './LoadMore.js';
+import { componentAttrs, ExpComponent } from './components.js';
 import { blockClassName, buttonClass, layoutTitle, layoutTypeClass, param, siteHref, totalPages, truthy } from '../lib.js';
 import { Footer } from '../pagelayout/Footer.js';
 import { Header } from '../pagelayout/Header.js';
@@ -135,7 +137,8 @@ function Button({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | 
 function ListItems({ block, view }: { block: BlockData; view: string }): ReactElement {
   let items = block.items;
   const limit = Number(param(block.parameters, 'limit'));
-  if (view !== 'listitem' && limit > 0) items = items.slice(0, limit);
+  // list.tpl: no limit for the listitem view (listitem_with_intro included)
+  if (view.replace(/_with_intro$/, '') !== 'listitem' && limit > 0) items = items.slice(0, limit);
   return (
     <div className="list-row">
       {items.map((item) => (
@@ -204,76 +207,15 @@ function List({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement | nu
   if (vt === 'grid_featured') return <GridFeatured block={block} />;
   if (vt === 'grid') return paged ? <Paged block={block} rowClass="ajax-container row" ctx={ctx}><Grid block={block} rowClass="ajax-container row" /></Paged> : <Grid block={block} />;
   if (paged && vt === 'list') return <Paged block={block} rowClass={null} ctx={ctx}><ListItems block={block} view={block.itemViewType || 'standard'} /></Paged>;
+  if (vt === 'list_zigzag') return <ListZigzag block={block} />;
+  if (vt === 'list_accordion') return <ListAccordion block={block} />;
   if (vt === 'mini') return <ListItems block={{ ...block, items: block.items.filter((i) => i.classIdentifier === 'ng_recipe').slice(0, 6) }} view="mini" />;
   return <ListItems block={block} view={block.itemViewType || 'standard'} />;
 }
 
-/** Swiper's layout of media's sushi bar (index-noncritical.js: spaceBetween 30, 1.2 / 2.2 from 767 px / 3 from 1199 px). */
-const SUSHI_GAP = 30;
-function sushiPerView(width: number): number {
-  return width >= 1199 ? 3 : width >= 767 ? 2.2 : 1.2;
-}
-
-/** The classes Swiper gives a slide: media's stylesheet dims every slide that is not marked visible. */
-export function sushiSlideClass(i: number, index: number, perView: number): string {
-  const cls = ['swiper-slide'];
-  if (i >= index && i < index + Math.floor(perView)) cls.push('swiper-slide-visible', 'swiper-slide-fully-visible');
-  if (i === index) cls.push('swiper-slide-active');
-  if (i === index + 1) cls.push('swiper-slide-next');
-  if (i === index - 1) cls.push('swiper-slide-prev');
-  return cls.join(' ');
-}
-
+/** gallery/sushi_bar.tpl, with media's SwiperBase options for .sushi-swiper (explayouts/showcase.tsx). */
 function SushiBar({ block }: { block: BlockData }): ReactElement | null {
-  // The server renders the desktop layout (3 per view); the browser corrects it to its width once hydrated.
-  const [perView, setPerView] = useState(3);
-  const [index, setIndex] = useState(0);
-  // media's server markup is plain (swiper, swiper-slide); Swiper adds its state classes and sizes in the browser.
-  // The same here: the server and the first client render are plain, the state comes once hydrated.
-  const [live, setLive] = useState(false);
-  useEffect(() => {
-    setLive(true);
-    const update = () => setPerView(sushiPerView(window.innerWidth));
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-  if (block.items.length === 0) return null;
-  const p = block.parameters;
-  const view = block.itemViewType || 'overlay';
-  const data: Record<string, string> = { 'data-effect': 'slide' };
-  if (truthy(param(p, 'infinite_loop'))) data['data-loop'] = 'true';
-  if (truthy(param(p, 'autoplay'))) data['data-autoplay'] = param(p, 'autoplay_time');
-  if (truthy(param(p, 'number_of_thumbnails'))) data['data-slides-per-view'] = param(p, 'number_of_thumbnails');
-  if (truthy(param(p, 'thumbnails_to_move'))) data['data-slides-per-group'] = param(p, 'thumbnails_to_move');
-  const step = Math.max(1, Number(param(p, 'thumbnails_to_move')) || 1);
-  const last = Math.max(0, block.items.length - Math.floor(perView));
-  const width = `calc((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView})`;
-  const offset = `calc(${-index} * ((100% - ${(perView - 1) * SUSHI_GAP}px) / ${perView} + ${SUSHI_GAP}px))`;
-  return (
-    <div className={live ? 'sushi-swiper swiper swiper-initialized swiper-horizontal swiper-watch-progress swiper-backface-hidden' : 'sushi-swiper swiper'} {...data}>
-      <div className="swiper-wrapper" {...(live ? { style: { transform: `translateX(${offset})`, transitionDuration: '300ms' } } : {})}>
-        {block.items.map((item, i) =>
-          live ? (
-            <div className={sushiSlideClass(i, index, perView)} key={item.locationId} role="group" aria-label={`${i + 1} / ${block.items.length}`} style={{ width, marginRight: `${SUSHI_GAP}px` }}>
-              <ItemView item={item} view={view} />
-            </div>
-          ) : (
-            <div className="swiper-slide" key={item.locationId}>
-              <ItemView item={item} view={view} />
-            </div>
-          ),
-        )}
-      </div>
-      {truthy(param(p, 'show_pagination')) && <div className="swiper-pagination"></div>}
-      {truthy(param(p, 'next_and_previous')) && (
-        <>
-          <div className={live && index === 0 ? 'swiper-button-prev swiper-button-disabled' : 'swiper-button-prev'} onClick={() => setIndex(Math.max(0, index - step))}></div>
-          <div className={live && index >= last ? 'swiper-button-next swiper-button-disabled' : 'swiper-button-next'} onClick={() => setIndex(Math.min(last, index + step))}></div>
-        </>
-      )}
-    </div>
-  );
+  return <SushiBarSwiper block={block} />;
 }
 
 const TWO_COLUMNS: Record<string, [string, string]> = {
@@ -317,7 +259,13 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'list':
       return <List block={block} ctx={ctx} />;
     case 'gallery':
+      // gallery.tpl: gallery/<view type>.tpl (lib.ts RENDERED_BLOCKS lets only these through)
+      if (block.viewType === 'slider') return <GallerySlider block={block} />;
+      if (block.viewType === 'thumb_gallery') return <ThumbGallery block={block} />;
+      if (block.viewType === 'grid_gallery') return <GridGallery block={block} />;
       return <SushiBar block={block} />;
+    case 'product_highlight':
+      return <ProductHighlight block={block} prefix={ctx.page.prefix} />;
     case 'column':
       return <Children block={block} placeholder="main" ctx={ctx} />;
     case 'two_columns':
@@ -329,6 +277,7 @@ function BlockBody({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElement
     case 'full_view':
       return ctx.page.tour ? <Tour tour={ctx.page.tour} prefix={ctx.page.prefix} /> : <FullView full={ctx.page.full} href={ctx.page.href} />;
     default:
+      if (block.definition.startsWith('exp_component_')) return <ExpComponent block={block} ctx={ctx} />;
       return null;
   }
 }
@@ -346,7 +295,7 @@ export function Block({ block, ctx }: { block: BlockData; ctx: Ctx }): ReactElem
   }
   const body = <BlockBody block={block} ctx={ctx} />;
   return (
-    <div className={blockClassName(block.definition, block.viewType, p)} {...(cssId ? { id: cssId } : {})}>
+    <div className={blockClassName(block.definition, block.viewType, p)} {...(cssId ? { id: cssId } : {})} {...componentAttrs(block)}>
       {truthy(param(p, 'set_container')) ? <div className={size ? `container container-${size}` : 'container'}>{body}</div> : body}
     </div>
   );

@@ -30,14 +30,17 @@ liefert die PHP-Seite von media. Besucher sehen dieselbe Site. Siehe [Annahmen u
 ## Seiten
 
 **Welche Seiten sind heute React?**
-Startseite, Landing Pages, Themen, Artikel, Blogbeiträge, News, Rezepte, Kategorien, Galerien; Autorenseiten leiten wie
-bei media um; die Sitemap-Ansicht. Alles andere ist PHP media. Die Schalter sind `enabledTypes` und `enabledModules` in
-`ssr/site.config.json`.
+Startseite, Landing Pages, Themen, Artikel, Blogbeiträge, News, Rezepte, Kategorien, Galerien, Videos,
+Kontaktformulare und die Showcase-Tour; Autorenseiten leiten wie bei media um; die Ansichten Sitemap und Tag-Cloud, die
+Suchseite, das Formular „Passwort vergessen“, der Warenkorb, die Merkliste eines angemeldeten Benutzers und die
+404-Seite. Alles andere ist PHP media. Die Schalter sind `enabledTypes` und `enabledModules` in
+`ssr/site.config.json`. Die ganze Tabelle steht in [Annahmen und Grenzen](annahmen-und-grenzen.md).
 
-**Warum ist die Anmeldeseite nicht React?**
-Jede Anzeige von `user/login` erzeugt eine neue Passkey-Challenge und hängt von der Session ab
-(Weiterleitungsadresse, Button zur Registrierung). Registrierung, Suche und Kontaktformulare haben ähnliche Gründe.
-Siehe [Formulare](formulare.md).
+**Ist die Anmeldeseite React?**
+Ja: `user/login` und `user/register` werden für eine Sitzung mit dem eigenen Cookie des Besuchers gezeichnet
+(Passkey-Challenge, Formular-Token und Kontoentwurf kommen vom Sitzungs-Endpunkt); sie brauchen einen Kernel mit
+`accountForms`. Das Profil (`user/edit`) ist für angemeldete Besucher ebenfalls React. Jede Antwort nach dem Absenden
+ist die PHP-Seite. Siehe [Anmeldung und Sessions](anmeldung-und-sessions.md) und [Formulare](formulare.md).
 
 **Warum geht eine ganze Landing Page wegen eines Blocks an PHP?**
 Eine Seite wird entweder vollständig so gerendert wie bei media oder gar nicht. Ein Block, den React nicht kennt, lässt
@@ -47,8 +50,10 @@ die Seite ablehnen. Siehe [Layouts und Blöcke](layouts-und-bloecke.md) und [Ein
 `curl -sI http://127.0.0.1:7390/react/<alias> | grep -i x-exp-ssr-reason` auf dem Knoten. Siehe [Rezepte](rezepte.md).
 
 **Ist der Warenkorb React?**
-Noch nicht. Eine Warenkorbseite aus der Session ist geplant (`shop/basket` in `enabledModules`); dieser Build hat
-keine Route dafür, der Warenkorb ist also PHP. `basketViewName` setzt nur den Warenkorb-Link im Kopf.
+Ja, unter dem Ansichtsnamen des Warenkorbs (`shop/cart` oder `shop/basket` in `enabledModules`; `basketViewName`
+gibt den Warenkorb-Link im Kopf). Ein Besucher ohne Session bekommt den leeren Warenkorb von media, ein Besucher mit
+Session den Warenkorb der Session, für diese Anfrage mit seinem Cookie gezeichnet und nie gecacht. Ein Warenkorb mit
+Versandzeile, die Kasse und die anderen Shop-Seiten sind PHP.
 
 ## Daten und Caching
 

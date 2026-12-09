@@ -3,13 +3,15 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, type EditFormAddress } from './lib.js';
+import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader, type EditFormAddress } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
+import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
 import { EDIT_FORM_FIELDS, type ApiForm } from './module/editform/api.js';
 import { ownRequestSignature } from './selfsign.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
-import type { AccountChrome, BlockData, FullData, ImageData, Item, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
+import { loadComponents } from './explayouts/component-data.js';
+import type { ShopAccountForm, ShopStepView, AccountChrome, BlockData, FullData, ImageData, Item, ItemExtra, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
 
 type Raw = Record<string, unknown>;
 
@@ -21,7 +23,7 @@ export const ITEM_SELECTION = [
   'classIdentifier name urlAlias location { id }',
   `... on ng_article { authors { name urlAlias } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } teaser_intro { html } full_intro { html } }`,
   `... on ng_blog_post { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
-  `... on ng_news { publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
+  `... on ng_news { authors { name urlAlias } publish_date image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   `... on ng_recipe { authors { name urlAlias } preparation_time serving_calories teaser_intro { html } full_intro { html } image { ${IMAGE_FIELDS} } teaser_image { ${IMAGE_FIELDS} } }`,
   // views/{overlay,standard}/ng_video.tpl: the poster's i480 when the video is not a YouTube one, the main topic
   '... on ng_video { video_type video_identifier poster { u480: url(alias: "i480") } main_topic { keyword } }',
@@ -70,9 +72,16 @@ export function pageQuery(resolve = true): string {
 }`;
 }
 
+/**
+ * A rate-limited or failed question is asked again twice, after a short pause (the server's Retry-After when it gives
+ * one, up to 3 s): a page with many questions (the showcase asks about thirty) otherwise lost one now and then and went
+ * to PHP. A longer wait is not waited for: the question fails and PHP answers that request.
+ */
+export const API_RETRY = { attempts: 3, baseDelayMs: 300, maxDelayMs: 3000 };
+
 /** The API client; `fetch` puts the cache of API answers (apicache.ts) in front of the API. */
 export function makeClient(config: ServiceConfig, fetch?: FetchLike): ExponentialClient {
-  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: { attempts: 1 }, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n))) });
+  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n))) });
 }
 
 /**
@@ -580,14 +589,9 @@ function nodeViewQuery(menuIds: number[]): string {
  */
 async function metaIntro(client: ExponentialClient, config: ServiceConfig, id: number, cls: string): Promise<string | null> {
   const queries = metaIntroQueries(cls);
-  const answers = await Promise.all(queries.map(async (query) => {
-    try {
-      const r = await client.execute<Raw>(query, { id });
-      return html(obj(obj(r.data?.['node'])?.['field'])?.['html'], config);
-    } catch {
-      return null;
-    }
-  }));
+  // a field the class lacks counts as empty; any other failure (rate limited, a node down) is no answer: thrown
+  const answers = await Promise.all(queries.map((query) =>
+    optionalField(client.execute<Raw>(query, { id }).then((r) => html(obj(obj(r.data?.['node'])?.['field'])?.['html'], config)), null)));
   return firstWithText(answers);
 }
 
@@ -706,14 +710,12 @@ async function pageExtras(client: ExponentialClient, config: ServiceConfig, alia
   // content/parts/main_topic.tpl: a sponsored article shows its disclosure instead of the main topic; not every class
   // has that field (nor teaser_intro), so the fuller question falls back to the smaller one
   for (const fields of ['teaser_intro { html } sponsored_content_disclosure', 'teaser_intro { html }']) {
-    try {
-      const r = await client.execute<Raw>(`query ReactMediaPageExtras($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { ${fields} } } }`, { alias });
-      const n = obj(r.data?.['node']);
-      const sponsored = (str(n?.['sponsored_content_disclosure']) ?? '').trim();
-      return { intro: html(obj(n?.['teaser_intro'])?.['html'], config), sponsored: sponsored === '' ? null : sponsored };
-    } catch {
-      /* the next, smaller question */
-    }
+    // a class without these fields: the next, smaller question; any other failure is thrown (no page without its parts)
+    const r = await optionalField(client.execute<Raw>(`query ReactMediaPageExtras($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { ${fields} } } }`, { alias }), null);
+    if (r === null) continue;
+    const n = obj(r.data?.['node']);
+    const sponsored = (str(n?.['sponsored_content_disclosure']) ?? '').trim();
+    return { intro: html(obj(n?.['teaser_intro'])?.['html'], config), sponsored: sponsored === '' ? null : sponsored };
   }
   return none;
 }
@@ -825,7 +827,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   }
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
-  const topics = await topicsPromise.catch(() => null);
+  // the topic paths of the tags: a failed question is no answer (thrown), only a schema without topics counts as none
+  const topics = await optionalField(topicsPromise, null);
   if (topics) extraTags.push(...topics.cacheTags);
   const extras = await pageExtras(client, config, alias, str(node['classIdentifier']) ?? '');
   // youtube_player.tpl links the privacy policy with site_url: the main siteaccess's address, no prefix
@@ -844,12 +847,16 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const tour = str(node['remoteId']) === TOUR_REMOTE_ID ? await loadTour(client, config, alias, siteConfig.exponentialVersion ?? '') : null;
   const declined = layoutDeclineReason(zones, full !== null || tour !== null);
   if (declined) throw new NotMine(declined);
+  // the product highlight, zigzag, accordion, slider, thumb and grid gallery blocks (showcase-data.ts)
+  await resolveShowcase(client, config, zones.flatMap((z) => z.blocks), ownRequestSignature).catch((e: unknown) => { throw e instanceof ShowcaseDeclined ? new NotMine(e.message) : e; });
+  // what media's item views read beyond the layout query's items (intros, dates, an audio's image)
+  await resolveItemExtras(client, config, zones.flatMap((z) => z.blocks));
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const contentId = num(node['id']) ?? 0;
   const chrome = buildChrome(around.data, config, menuIds, pathArray, contentId);
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
-  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl, ownRequestSignature), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks)))]);
+  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl, ownRequestSignature), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks))), loadComponents(client, config, zones.flatMap((z) => z.blocks), ownRequestSignature)]);
   return {
     page: {
       prefix: config.prefix,
@@ -886,6 +893,14 @@ export interface SessionForms {
   basket?: BasketView | null;
   /** shop/wishlist: the signed-in user's wish list */
   wishlist?: WishlistView | null;
+  /** shop/userregister: the account form */
+  shopAccount?: ShopAccountForm;
+  /** shop/confirmorder, checkout, orderview: what the page draws */
+  shopStep?: ShopStepView;
+  /** a checkout page whose view redirects: the address (as the kernel completes it) */
+  redirect?: string;
+  /** a checkout page's title (the last text of the view's path; '' for none) */
+  title?: string;
 }
 
 /** The fields of commerce.basket.get and commerce.wishlist.get that media's pages show. */
@@ -894,12 +909,25 @@ const BASKET_FIELDS = `currency vatKnown
   totals { totalIncVat totalExVat shippingIncVat shippingExVat }`;
 const WISHLIST_FIELDS = 'items { id nodeId name count options { name value additionalPrice } }';
 
-const ACCOUNT_CHROME = 'name formToken formTokenField menu { profile edit password basket adminSiteAccess }';
-const PROFILE_FIELDS = `id login email name redirectIfDiscarded ${ACCOUNT_CHROME} links { apiKeysCanCreate apiKeysTotal apiKeysActive twoFactorSetup twoFactorPresent twoFactorActive twoFactorMethod passkeys sessions security bookmarks drafts orders pendingList notifications shop basketCount }`;
+/** accountForms.shop: what the checkout pages draw (the kernel runs the same steps as their PHP views). */
+const SHOP_ORDER_FIELDS = `id orderNr statusName account { firstName lastName email phone street1 street2 zip city state country comment }
+  productItems { id name urlAlias count vat discount priceIncVat totalPriceExVat totalPriceIncVat options { name value price } }
+  orderItems { description priceExVat priceIncVat } productTotalExVat productTotalIncVat totalExVat totalIncVat history { modified statusName }`;
+const SHOP_STEP_FIELDS = `kind redirect html path order { ${SHOP_ORDER_FIELDS} }`;
+const SHOP_ACCOUNT_FIELDS = 'firstName lastName email street1 street2 zip city state phone country comment countryGroups { label countries { alpha2 name repeated } }';
+
+const ACCOUNT_CHROME = 'id name formToken formTokenField menu { profile edit password basket adminSiteAccess }';
+const PROFILE_FIELDS = `login email redirectIfDiscarded ${ACCOUNT_CHROME} links { apiKeysCanCreate apiKeysTotal apiKeysActive twoFactorSetup twoFactorPresent twoFactorActive twoFactorMethod passkeys sessions security bookmarks drafts orders pendingList notifications shop basketCount }`;
 
 /** The accountForms query of a page kind. */
 /** signedIn: the visitor is signed in (the basket then also reads the user's header and form token). */
-export function sessionFormsQuery(kind: ModuleKind, signedIn = true): string {
+export function sessionFormsQuery(kind: ModuleKind, signedIn = true, orderId = 0): string {
+  // the checkout pages: the header and form token of a signed-in user too (profile is null for anyone else)
+  const chrome = `profile { ${ACCOUNT_CHROME} }`;
+  if (kind === 'userregister') return `query ReactMediaShopAccount { accountForms { shop { account { ${SHOP_ACCOUNT_FIELDS} } } ${chrome} } }`;
+  if (kind === 'confirmorder') return `query ReactMediaShopConfirmOrder { accountForms { shop { confirmOrder { ${SHOP_STEP_FIELDS} } } ${chrome} } }`;
+  if (kind === 'checkout') return `query ReactMediaShopCheckout { accountForms { shop { checkout { ${SHOP_STEP_FIELDS} } } ${chrome} } }`;
+  if (kind === 'orderview') return `query ReactMediaShopOrderView { accountForms { shop { orderView(orderId: ${Math.trunc(orderId)}) { ${SHOP_STEP_FIELDS} } } ${chrome} } }`;
   if (kind === 'register') return 'query ReactMediaRegisterForm { accountForms { register { attributes { id classAttributeId identifier name dataType classIdentifier } errorMessage mailCategories { identifier name description doubleOptIn } requireConfirmEmail socialLogin } } }';
   if (kind === 'login') return 'query ReactMediaLoginForm { accountForms { login { passkeyOptions rememberMe canRegister socialLogin } } }';
   // the session's basket (the web session's own, through the session end point) and the header of a signed-in user
@@ -913,17 +941,20 @@ export function sessionFormsQuery(kind: ModuleKind, signedIn = true): string {
  * cookie, so the kernel session stays the only truth (the challenge is issued into it, the token is its own). Never
  * cached. A refusal or an answer without accountForms throws NotMine: the page is left to PHP.
  */
-export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, cookie: string, fetchImpl: typeof fetch = fetch, signedIn = true): Promise<SessionForms> {
+export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, cookie: string, fetchImpl: typeof fetch = fetch, signedIn = true, orderId = 0): Promise<SessionForms> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (cookie !== '') headers['Cookie'] = cookie;
   const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
   // the request shield lets the installation's own signed calls through; the kernel's rules still apply in full
   const self = ownRequestSignature(endpoint, 'POST');
   if (self) headers['X-Exp-Self'] = self;
+  // a signed-in session's POST needs the session's form token (ezformtoken): read it first, as a page of the site
+  // carries it, from graphql/token with the same cookie, and send it in X-CSRF-Token
+  if (signedIn) Object.assign(headers, await sessionFormToken(config, cookie, fetchImpl));
   const res = await fetchImpl(endpoint, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ query: sessionFormsQuery(kind, signedIn) }),
+    body: JSON.stringify({ query: sessionFormsQuery(kind, signedIn, orderId) }),
     redirect: 'manual',
     signal: AbortSignal.timeout(config.timeoutMs),
   });
@@ -931,7 +962,8 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
   const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
   // an anonymous visitor's basket needs no account: the answer has no accountForms then
   const forms = obj(body.data?.['accountForms']) ?? (kind === 'basket' && !signedIn ? {} : null);
-  if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine('no accountForms');
+  // the reason names the first error's code and path (never its message, which may quote the visitor's data)
+  if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine(`no accountForms${graphQLErrorNote(body.errors)}`);
   const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
   const login = obj(forms['login']);
   const profile = obj(forms['profile']);
@@ -984,7 +1016,40 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
     account,
     setCookies,
     ...(await shopForms(kind, body.data ?? {}, config, fetchImpl)),
+    ...checkoutForms(kind, obj(forms['shop']), config.prefix),
   };
+}
+
+/** accountForms.shop as the checkout page draws it (lib.ts checkoutAnswer); what PHP must draw instead: NotMine. */
+function checkoutForms(kind: ModuleKind, shop: Raw | null, prefix: string): CheckoutForms {
+  const answer = checkoutAnswer(kind, shop, prefix);
+  if ('pass' in answer) throw new NotMine(answer.pass);
+  return answer;
+}
+
+/**
+ * The form token of the visitor's session from the kernel's graphql/token (GET, the visitor's cookie, never cached),
+ * as the header graphql/query needs. Without one the page is left to PHP (NotMine): the POST would be refused.
+ */
+async function sessionFormToken(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch): Promise<Record<string, string>> {
+  const url = `${config.siteUrl}${config.prefix}/graphql/token`;
+  const headers: Record<string, string> = { Accept: 'application/json', Cookie: cookie };
+  const self = ownRequestSignature(url, 'GET');
+  if (self) headers['X-Exp-Self'] = self;
+  const res = await fetchImpl(url, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
+  if (res.status !== 200) throw new NotMine(`form token ${res.status}`);
+  const header = formTokenHeader(await res.json().catch(() => null));
+  if (!header) throw new NotMine('no form token for the signed-in session');
+  return header;
+}
+
+/** The first GraphQL error's code and path, for the pass reason (pure): ' (FORBIDDEN at commerceWishlistGet)'. */
+export function graphQLErrorNote(errors: unknown): string {
+  const first = Array.isArray(errors) ? obj(errors[0]) : null;
+  if (!first) return '';
+  const code = str(obj(first['extensions'])?.['code']) ?? 'error';
+  const path = Array.isArray(first['path']) ? (first['path'] as unknown[]).filter((p) => typeof p === 'string' || typeof p === 'number').join('.') : '';
+  return ` (${code.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40)}${path !== '' ? ` at ${path.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 80)}` : ''})`;
 }
 
 /** The URL aliases of the products' nodes (media links each product at its alias), from the API, read anonymously. */
@@ -1089,3 +1154,80 @@ export async function loadEditForm(config: ServiceConfig, address: EditFormAddre
     : null;
   return { form: form as unknown as ApiForm, account, setCookies: typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [] };
 }
+
+/** The fields an item needs for media's item views (lib.ts itemExtraNeed()), by class. */
+function itemExtraFields(classIdentifier: string, need: ItemExtraNeed): string {
+  const f: string[] = ['classIdentifier'];
+  if (need.published) f.push('published');
+  const intro = classIdentifier === 'ng_banner' ? 'description { html }' : ['ng_audio', 'ng_video'].includes(classIdentifier) ? 'teaser_intro { html }' : 'teaser_intro { html } full_intro { html }';
+  const on: string[] = [];
+  if (need.intro) on.push(intro);
+  if (need.image) on.push(`image { ${IMAGE_FIELDS} }`);
+  if (need.childName) on.push('location { children(classes: ["image"], limit: 1) { edges { node { name } } } }');
+  if (on.length > 0 && /^[a-z0-9_]+$/.test(classIdentifier)) f.push(`... on ${classIdentifier} { ${on.join(' ')} }`);
+  return f.join(' ');
+}
+
+/**
+ * Sets item.extra on the items of the list, grid, mini and sushi bar blocks whose item view needs what the layout
+ * query does not carry (lib.ts itemExtraNeed()): one query per five items, four at a time; nothing for a page without
+ * such items. A failed answer sends the page to PHP.
+ */
+export async function resolveItemExtras(client: ExponentialClient, config: ServiceConfig, blocks: readonly BlockData[]): Promise<void> {
+  const needs = new Map<number, { cls: string; need: ItemExtraNeed; items: Item[] }>();
+  const walk = (bs: readonly BlockData[]) => {
+    for (const b of bs) {
+      const view = blockItemView(b.definition, b.viewType, b.itemViewType);
+      if (view !== null) {
+        for (const it of b.items) {
+          const need = itemExtraNeed(view, it.classIdentifier, it.date !== null);
+          if (!need) continue;
+          const prev = needs.get(it.locationId);
+          if (prev) {
+            prev.need = { intro: prev.need.intro || need.intro, published: prev.need.published || need.published, image: prev.need.image || need.image, childName: prev.need.childName || need.childName };
+            prev.items.push(it);
+          } else needs.set(it.locationId, { cls: it.classIdentifier, need, items: [it] });
+        }
+      }
+      walk(b.children);
+    }
+  };
+  walk(blocks);
+  if (needs.size === 0) return;
+  const ids = [...needs.keys()];
+  const queries: string[] = [];
+  for (let i = 0; i < ids.length; i += 5) {
+    const part = ids.slice(i, i + 5).map((id) => { const n = needs.get(id)!; return `l${Math.trunc(id)}: node(id: ${Math.trunc(id)}) { ${itemExtraFields(n.cls, n.need)} }`; });
+    queries.push(`query ReactMediaItemExtras { ${part.join(' ')} }`);
+  }
+  const data: Raw = {};
+  try {
+    for (let i = 0; i < queries.length; i += 4) {
+      const answers = await Promise.all(queries.slice(i, i + 4).map((q) => client.execute<Raw>(q)));
+      for (const r of answers) Object.assign(data, obj(r.data) ?? {});
+    }
+  } catch (e) {
+    // a schema without one of the fields: media draws what is not ported here; anything else (rate limited, a node
+    // down) is thrown, so this request goes to PHP and no page without its parts is kept
+    if (isSchemaMismatch(e)) throw new NotMine(`item extras: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  }
+  const origin = config.siteUrl;
+  for (const [id, n] of needs) {
+    const raw = obj(data[`l${id}`]);
+    if (!raw) throw new NotMine(`item extras ${id}: not readable`);
+    const introRaw = n.cls === 'ng_banner' ? obj(raw['description']) : (obj(raw['teaser_intro']) ?? obj(raw['full_intro']));
+    const name = n.items[0]?.name ?? '';
+    const edges = obj(obj(raw['location'])?.['children'])?.['edges'];
+    const extra: ItemExtra = {
+      introHtml: introRaw ? html(introRaw['html'], config) : null,
+      published: formatDate(str(raw['published'])),
+      image: image(raw['image'], origin, '480', name),
+      imageLine: image(raw['image'], origin, '320', name),
+      imageMini: image(raw['image'], origin, '160', name),
+      childName: Array.isArray(edges) ? str(obj(obj(edges[0])?.['node'])?.['name']) : null,
+    };
+    for (const it of n.items) it.extra = extra;
+  }
+}
+

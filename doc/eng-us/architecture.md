@@ -37,6 +37,8 @@ One component per media template, with media's class names and markup:
 | `user/edit.tpl` (the profile) | `src/module/Profile.tsx` (drawn for one session) |
 | `user/register.tpl` (with media's `ezstring`, `ezuser` edit templates and `mailpreferences/parts/signup.tpl`) | `src/module/Register.tsx` (drawn for one session) |
 | `content/search.tpl` (the kernel's `content/front_search_page.tpl`), `content/views/search.tpl`, `search/ng_video.tpl`, `navigator/google.tpl` | `src/module/Search.tsx`, `src/module/Navigator.tsx`, data: `src/module/search.ts` |
+| `shop/basket.tpl`, `shop/wishlist.tpl` | `src/module/Basket.tsx`, `src/module/Wishlist.tsx` (drawn for one session; media's empty basket without one) |
+| `error/parts/page.tpl` filled as `error/kernel/<n>.tpl` (kernel errors 3 and 20, status 404) | `src/module/ErrorPage.tsx` (`kernelErrorPage()` in `src/lib.ts`) |
 | `pagelayout/header/user_menu.tpl` (signed in) | `src/pagelayout/Header.tsx` (`page.account`) |
 
 ## Pages of modules
@@ -45,13 +47,15 @@ A module's page has no content node, so `loadPage()` declines it. `moduleRoute()
 draws itself, by their exact address (no view parameters, no query string); `loadModulePage()` reads only what is
 around them (menus, footer links, site info) and `Document` draws them with media's pagelayout, without a layout.
 Their forms post to the kernel with media's action, field names and buttons, so they work without JavaScript and
-every answer is the PHP page. A visitor with a session cookie gets them from PHP, whose forms then carry the
-session's form token. Two of them are drawn for one session instead (below).
+every answer is the PHP page. A visitor with a session cookie gets the forgotten password form and the search page
+from PHP, whose forms then carry the session's form token. The basket, the wish list and the user pages are drawn for
+one session instead (below).
 
 Each module page and node view is switched on by name in `site.config.json`, `enabledModules` (kept by
 `exp:react:config`), one by one as it passes parity: `content/view/sitemap`, `content/view/tagcloud` (needs the
-kernel's `tagCloud`), `user/forgotpassword`, `shop/basket`. A page left out goes to PHP at once, even when the page
-cache still has a copy of it.
+kernel's `tagCloud`), `content/search`, `user/forgotpassword`, `user/login`, `user/register`, `user/edit`, and the basket under its view name (`shop/cart`, `shop/basket`) and `shop/wishlist`. A page left out
+goes to PHP at once, even when the page cache still has a copy of it. The 404 page of an address that matches nothing
+(`ErrorPage` in `src/data.ts`, `src/module/ErrorPage.tsx`) needs no switch.
 
 The kernel keeps a basket per session. A visitor without a session cookie gets media's empty basket (cached like any
 page). An anonymous visitor with a session gets the session's basket: the service reads it with the visitor's cookie
@@ -59,7 +63,9 @@ from `<prefix>/graphql/query` (the commerce basket of the web session; the call 
 signature), renders it for that request only (no page cache, no API cache, `private, no-store`), and its forms post to
 the kernel as media's do. A signed-in visitor's basket and the wish list (a signed-in user's page) are read the same way together with the
 user's header and form token (`accountForms { profile }`), which is written into every POST form, where the kernel's
-ezformtoken writes it into the PHP page. Everything else stays with PHP: a basket with a shipping line (the
+ezformtoken writes it into the PHP page. Because ezformtoken refuses a signed-in session's POST without that token, the service first
+reads it with the visitor's cookie from `<prefix>/graphql/token` (kernel 6.0.15; GET, private, no CORS) and sends it
+in `X-CSRF-Token`; without that view the page goes to PHP. Everything else stays with PHP: a basket with a shipping line (the
 handler's link is not in the API), a wish list without a signed-in session, and any answer of the end point that is
 not what the page needs.
 
@@ -93,6 +99,13 @@ Only forms that need nothing from a session or data the API does not give are dr
 
 | Page | Why |
 |---|---|
+| every answer after a post | the kernel answers the post with its own page; the service answers only `GET` and `HEAD` |
+| `content/edit/...` | the edit form is bound to a draft and the session's form token; handed to PHP before any API call |
+| a signed-in session's pages on a kernel without `graphql/token` | the session end point refuses a signed-in POST without the session's form token (`form token 404`) |
+| the second sign-in step (two-factor) | it lives in the kernel's session, on the web form only |
+| a basket with a shipping line | the shipping handler's link is not in the API |
+| checkout and the other shop pages, tags pages | not ported |
+| the site map's `(offset)` pages | view parameters other than the search's |
 
 ## The search page
 

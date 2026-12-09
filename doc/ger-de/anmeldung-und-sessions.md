@@ -29,8 +29,16 @@ Weiterleitung) ist die PHP-Seite. Danach sendet der Browser das Session-Cookie m
 
 - **Inhaltsseiten** liefert weiterhin React, aus demselben Cache, aber mit `Cache-Control: private, no-store`, damit
   kein geteilter Cache die Kopie behält.
-- **Modulseiten**, die React zeichnet (das Formular „Passwort vergessen“), gehen für Besucher mit Session an PHP
-  (`X-Exp-SSR-Reason: session form`), damit das Formular das Token der Session trägt.
+- **Das Formular „Passwort vergessen“ und die Suchseite** gehen für Besucher mit Session an PHP
+  (`X-Exp-SSR-Reason: session form`): Das Formular trägt das Token der Session, und die Treffer folgen den
+  Leserechten des Besuchers.
+- **Seiten, die für eine Sitzung gezeichnet werden** (`SESSION_KINDS` in `ssr/src/lib.ts`): der Warenkorb, die
+  Merkliste eines angemeldeten Benutzers, `user/login`, `user/register` und `user/edit`.
+  `renderSession()` in `ssr/src/server.ts` liest sie von `<prefix>/graphql/query` **mit dem eigenen Cookie des
+  Besuchers** (der Aufruf trägt die Eigenanfrage-Signatur des Dienstes), schreibt das Formular-Token der Session in
+  jedes POST-Formular, gibt das `Set-Cookie` des Kernels weiter und antwortet mit `private, no-store`, nie gecacht.
+  Ein Besucher, zu dem die Seite nicht passt (angemeldet auf der Anmeldeseite, nicht angemeldet auf Profil oder
+  Merkliste), bekommt PHP (`signed in`, `not signed in`, `no session yet`).
 - `hasSession()` in `ssr/src/lib.ts` entscheidet: ein Cookie namens `eZSESSID...` oder `is_logged_in`.
 
 ## Anmelde-, Registrierungs- und Profilseite
@@ -51,10 +59,10 @@ Browser weiter. Diese Seiten werden nie zwischengespeichert (`Cache-Control: pri
 Jedes Formular sendet mit den Feldnamen von media an den Kernel. Request Shield, Formular-Token und der zweite
 Anmeldeschritt (Zwei-Faktor-Authentifizierung nur im Webformular) bleiben beim Kernel: React beantwortet nie einen POST.
 
-`user/edit` ist ab Werk ausgeschaltet: Für eine angemeldete Session lehnt die Formular-Token-Prüfung des Kernels
-(ezformtoken) den POST an den Session-Endpunkt ohne das Token der Session ab (`X-Exp-SSR-Reason: session end point 403`),
-jedes Profil fiele also ohnehin auf PHP zurück. Einschalten, sobald der Kernel diese Abfrage für eine angemeldete
-Session beantwortet.
+Für eine angemeldete Session lehnt die Formular-Token-Prüfung des Kernels (ezformtoken) einen POST ohne das Token der
+Session ab. Der Dienst liest das Token deshalb zuerst mit dem Cookie des Besuchers von `<prefix>/graphql/token` (Kernel
+6.0.15) und sendet es in `X-CSRF-Token`. Ein Kernel ohne diese View antwortet mit 404, und die Seite geht an PHP
+(`X-Exp-SSR-Reason: form token 404`).
 
 ## Redakteure
 
@@ -70,9 +78,10 @@ Auf der Seite liegt kein Schlüssel; der Kernel prüft jeden Schreibzugriff gege
 
 ## Persönliche Inhalte
 
-Zwischengespeicherte React-Seiten tragen keine: kein „Hallo, Name“, keine Warenkorb-Anzahl. Das Benutzermenü im Kopf
-verlinkt `user/login`, `user/register` und die Warenkorbseite; diese werden je Session gezeichnet (siehe oben) und
-nie zwischengespeichert.
+Gecachte Seiten enthalten keine: kein „Hallo, Name“, keine Warenkorb-Anzahl. Persönliche Inhalte gibt es nur auf den
+Seiten, die für eine Sitzung gezeichnet werden (oben): der Warenkorb der Session, die Merkliste und das Profil mit dem
+Benutzermenü im Kopf (`page.account`). Das Benutzermenü im Kopf verlinkt `user/login`, `user/register` und die
+Warenkorbseite; alle drei werden je Session gezeichnet (siehe oben) und nie gecacht.
 
 ## Im eigenen Fork
 
@@ -85,8 +94,7 @@ nie zwischengespeichert.
 ## Stolperfallen
 
 - Eine Cookie-Prüfung in Node ist ein Hinweis für das Routing, keine Rechteprüfung.
-- Passkeys und Zwei-Faktor-Anmeldung sind Funktionen des Kernels: React zeichnet nur das erste Formular, der Kernel
-  beantwortet das Absenden, und der zweite Schritt bleibt im PHP-Webformular.
+- Passkeys und Zwei-Faktor-Anmeldung gehören zur Session des Kernels. Die Anmeldeseite von React holt die Passkey-Challenge mit dem Cookie des Besuchers vom Sitzungs-Endpunkt und sendet an den Kernel; der zweite Schritt (Zwei-Faktor) bleibt bei PHP.
 
 ## Siehe auch
 

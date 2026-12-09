@@ -13,15 +13,22 @@ The design **`react_media`** for Exponential 6: the `media` design of
 - **Completely optional.** A site switches between `media` and `react_media` at any time. When the Node.js service
   is down, the site renders with the PHP `media` design automatically.
 
-Status: **0.0.1.4, early development.** React renders the front page, landing and topic pages, articles, blog posts,
-news, categories, recipes and galleries, and the site map (each switched on by name in `ssr/site.config.json`; the
-tag cloud and the forgotten password page are ready and switched off); every other page comes from `media` through the design chain. The full list:
+Status: **0.0.1.7, early development.** React renders the front page, landing and topic pages, articles, blog posts,
+news, categories, recipes, galleries, videos, the contact form, the showcase and its blocks, the site map and tag
+cloud, search, the 404 page, the sign-in, registration and profile pages, the basket, wish list and checkout (each
+switched on by name in `ssr/site.config.json`); the edit form and every other page come from `media` through the
+design chain. The full list:
 [Assumptions and limitations](doc/eng-us/assumptions-and-limitations.md).
 
 ## Requirements
 
 - Exponential 6 with the extension `sevenx_themes_media` (design `media`).
 - Node.js 22 LTS or 24 for the SSR service.
+
+The service is built with React 19 (`^19.2.0`), TypeScript `^5.9.0` and Vite `^7.2.0`; its browser bundle carries
+the libraries media's scripts use, at media's versions: Bootstrap 5.2.3 (Modal only), Swiper 11.2.10 and
+PhotoSwipe 5.4.4. All of it is bundled into `ssr/dist`, so nothing from `node_modules` is needed at run time. See
+[Supported React and Node.js versions](doc/eng-us/react-and-node-versions.md).
 
 ## Install
 
