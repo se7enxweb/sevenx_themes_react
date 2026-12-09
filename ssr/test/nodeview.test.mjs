@@ -2,7 +2,7 @@
 // tag cloud's sizes as eztags writes them (dist/lib.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { moduleEnabled, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, phpFloat, tagCloudSizeClass } from '../dist/lib.js';
+import { firstWithText, metaDescription, metaIntroQueries, moduleEnabled, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, phpFloat, tagCloudSizeClass } from '../dist/lib.js';
 
 const BOTH = ['content/view/sitemap', 'content/view/tagcloud'];
 
@@ -57,4 +57,22 @@ test('site.config.json switches on the site map, the tag cloud, the forgotten pa
   const { readFile } = await import('node:fs/promises');
   const config = JSON.parse(await readFile(new URL('../site.config.json', import.meta.url), 'utf8'));
   assert.deepEqual(config.enabledModules, ['content/view/sitemap', 'content/view/tagcloud', 'user/forgotpassword', 'shop/cart', 'shop/basket', 'shop/wishlist', 'content/search', 'user/login', 'user/register']);
+});
+
+test('a node view has the meta description of the node\'s own page (meta.tpl: teaser_intro, intro, description, else the site\'s)', () => {
+  const q = metaIntroQueries('ng_landing_page');
+  assert.equal(q.length, 3);
+  assert.match(q[0], /\.\.\. on ng_landing_page \{ field: teaser_intro \{ html \} \}/);
+  assert.match(q[1], /field: intro \{/);
+  assert.match(q[2], /field: description \{/);
+  assert.deepEqual(metaIntroQueries('ng landing'), []);
+  assert.deepEqual(metaIntroQueries(''), []);
+  // sitemap/26210 (the tour, ng_landing_page): its teaser_intro, with the spaces of its paragraph as PHP prints them
+  const tour = firstWithText(['<p>A guided tour of Exponential 6.</p>', null, null]);
+  assert.equal(metaDescription(tour, 'Site'), ' A guided tour of Exponential 6. ');
+  // sitemap/89 (frontpage, empty teaser_intro) and sitemap/40269 (folder, empty description): the site's description
+  assert.equal(metaDescription(firstWithText(['<p></p>', null, null]), 'Site'), 'Site');
+  assert.equal(metaDescription(firstWithText([null, null, '<section></section>']), 'Site'), 'Site');
+  // the first field with text wins, an empty one before it is skipped
+  assert.equal(firstWithText(['<p> </p>', '<p>Intro</p>', '<p>Description</p>']), '<p>Intro</p>');
 });
