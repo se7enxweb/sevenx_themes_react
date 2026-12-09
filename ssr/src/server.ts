@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, hasUserForm, stripImagePreloads, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -283,7 +283,8 @@ type Theme = Awaited<ReturnType<typeof themeAssets>>;
 function renderDocument(alias: string, page: PageData, isModule: boolean, theme: Theme): string {
   const siteDescription = getSiteConfig().siteDescription || 'An Exponential multisite installation';
   const doc: DocumentData = {
-    title: alias === '' ? page.node.name : `${page.node.name} - ${page.siteName}`,
+    // a module page without a path (shop/checkout with nothing to show): the site's name alone, as media's title
+    title: alias === '' ? page.node.name : page.node.name === '' ? page.siteName : `${page.node.name} - ${page.siteName}`,
     description: metaDescription(page.descriptionHtml, siteDescription),
     siteDescription,
     // media's canonical address: the page in the main siteaccess, without this siteaccess's prefix (a module's page:
@@ -314,15 +315,46 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
   if (route.kind === 'register' && signedIn) return pass(res, rid, 'signed in', path);
   if (route.kind === 'register' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(cookie)) return pass(res, rid, 'no session yet', path);
   if (route.kind === 'wishlist' && !signedIn) return pass(res, rid, 'not signed in', path);
+  // the checkout pages run the kernel's steps (prices, the confirm order and checkout operations): a HEAD request (a
+  // link checker's probe) goes to PHP, which runs the view once, as it does for any HEAD
+  if (req.method === 'HEAD' && CHECKOUT_KINDS.includes(route.kind)) return pass(res, rid, 'checkout HEAD', path);
   const t0 = performance.now();
   try {
-    const [{ page }, forms, theme] = await Promise.all([loadModulePage(client, config, alias, route), loadSessionForms(config, route.kind, cookie, fetch, signedIn), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT)]);
+    // the checkout pages' steps run in the kernel first (the confirm order and checkout operations): a redirect of
+    // theirs is answered before the page's chrome is read
+    const forms = await loadSessionForms(config, route.kind, cookie, fetch, signedIn, route.orderId ?? 0);
+    if (forms.redirect !== undefined) {
+      // as the PHP view's $module->redirectTo() ends: eZHTTPTool::redirect()'s 302 to the completed address
+      const location = /^https?:\/\//.test(forms.redirect) ? forms.redirect : `${config.siteUrl}${forms.redirect.startsWith('/') ? '' : '/'}${forms.redirect}`;
+      stats.rendered++;
+      res.writeHead(302, {
+        'Content-Type': 'text/html; charset=utf-8',
+        Location: location,
+        'X-Exp-Render': 'react-ssr',
+        'X-Exp-SSR-Cache': 'BYPASS',
+        'X-Request-Id': rid,
+        'Cache-Control': 'private, no-store',
+        ...(forms.setCookies.length > 0 ? { 'Set-Cookie': forms.setCookies } : {}),
+      });
+      res.end(req.method === 'HEAD' ? undefined : redirectBody(location));
+      line({ rid, path, status: 302, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
+      return;
+    }
+    const [{ page }, theme] = await Promise.all([loadModulePage(client, config, alias, forms.title !== undefined ? { ...route, title: forms.title } : route), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT)]);
     if (route.kind === 'login' && !forms.login) return pass(res, rid, 'no sign-in form', path);
     if (route.kind === 'profile' && !forms.profile) return pass(res, rid, 'no profile', path);
     if (route.kind === 'register' && !forms.register) return pass(res, rid, 'no registration form', path);
     // a signed-in user's page needs the user's account (the header, the form token)
-    if ((route.kind === 'wishlist' || (route.kind === 'basket' && signedIn)) && !forms.account) return pass(res, rid, 'no account', path);
-    const module = page.module ? { ...page.module, ...(forms.basket !== undefined ? { basket: forms.basket } : {}), ...(forms.wishlist !== undefined ? { wishlist: forms.wishlist } : {}) } : null;
+    if ((route.kind === 'wishlist' || (route.kind !== 'login' && route.kind !== 'register' && route.kind !== 'profile' && signedIn)) && !forms.account) return pass(res, rid, 'no account', path);
+    const module = page.module
+      ? {
+          ...page.module,
+          ...(forms.basket !== undefined ? { basket: forms.basket } : {}),
+          ...(forms.wishlist !== undefined ? { wishlist: forms.wishlist } : {}),
+          ...(forms.shopAccount !== undefined ? { shopAccount: forms.shopAccount } : {}),
+          ...(forms.shopStep !== undefined ? { shopStep: forms.shopStep } : {}),
+        }
+      : null;
     const html = renderDocument(alias, { ...page, module, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
     stats.rendered++;
     res.writeHead(200, {

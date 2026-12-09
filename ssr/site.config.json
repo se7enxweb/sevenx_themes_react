@@ -129,7 +129,11 @@
     "content/search",
     "user/login",
     "user/register",
-    "user/edit"
+    "user/edit",
+    "shop/userregister",
+    "shop/confirmorder",
+    "shop/checkout",
+    "shop/orderview"
   ],
   "basketViewName": "cart"
 }
