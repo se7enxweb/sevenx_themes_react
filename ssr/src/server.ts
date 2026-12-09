@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadEditorSidebar, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { ExpiringMap, hasSession, isEditAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
+import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, hasSession, isEditAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -70,22 +70,41 @@ function isSearchPath(pathname: string): boolean {
   return p !== null && takesViewParameters(p.alias);
 }
 
-/** The sidebar answer of each signed-in session for a minute (keyed by a hash of its session cookie, never the cookie). */
-const sidebarAnswers = new ExpiringMap<boolean>(60_000, 5000);
+/** The sidebar answer of each signed-in session for ten minutes (keyed by a hash of its session cookie, never the cookie). */
+const sidebarAnswers = new ExpiringMap<boolean>(SIDEBAR_TTL_MS, 5000);
+/** The checks under way, by the same key: a request that comes while one runs waits for it instead of asking again. */
+const sidebarChecks = new Map<string, Promise<boolean | null>>();
+const SIDEBAR_WAIT = sidebarWaitMs(process.env);
 
-/** Whether the signed-in visitor gets the editor sidebar: true, false, or null when the API could not tell. */
-async function editorSidebar(cookie: string): Promise<boolean | null> {
+/**
+ * Whether the signed-in visitor gets the editor sidebar: true, false, null when the API could not tell, or 'pending'
+ * when the answer is not in within SIDEBAR_WAIT (the check goes on, and its answer serves the next requests).
+ */
+async function editorSidebar(cookie: string): Promise<boolean | null | 'pending'> {
   const key = sessionCookieKey(cookie);
   if (key === null) return null;
   const hashed = createHash('sha256').update(key).digest('hex');
   const known = sidebarAnswers.get(hashed);
   if (known !== undefined) return known;
+  let check = sidebarChecks.get(hashed);
+  if (!check) {
+    check = loadEditorSidebar(config, cookie, fetch).then(
+      (value) => {
+        sidebarAnswers.set(hashed, value);
+        return value;
+      },
+      () => null,
+    ).finally(() => sidebarChecks.delete(hashed));
+    sidebarChecks.set(hashed, check);
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<'pending'>((resolve) => {
+    timer = setTimeout(() => resolve('pending'), SIDEBAR_WAIT);
+  });
   try {
-    const value = await loadEditorSidebar(config, cookie, fetch);
-    sidebarAnswers.set(hashed, value);
-    return value;
-  } catch {
-    return null;
+    return await Promise.race([check, late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -159,7 +178,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   // a signed-in user with the editor sidebar (expwt/use) gets media's PHP pages: React does not draw the sidebar yet
   if (isSignedIn(req.headers.cookie ?? '')) {
     const sidebar = await editorSidebar(req.headers.cookie ?? '');
-    if (sidebar !== false) return pass(res, rid, sidebar === true ? 'editor sidebar' : 'editor sidebar: unknown', url.pathname);
+    if (sidebar !== false) return pass(res, rid, sidebar === true ? 'editor sidebar' : sidebar === 'pending' ? 'editor sidebar: pending' : 'editor sidebar: unknown', url.pathname);
   }
   // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
   const viewPath = takesViewParameters(parsed.alias) ? searchViewPath(parsed.viewParameters) : '';

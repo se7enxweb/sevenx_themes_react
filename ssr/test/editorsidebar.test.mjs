@@ -1,5 +1,5 @@
 // A signed-in user with the editor sidebar (extension expwt, expwt/use) gets media's PHP pages: React does not draw the
-// sidebar yet. The service asks the session end point once a minute per session (dist/lib.js, dist/server.js against a
+// sidebar yet. The service asks the session end point once per session and ten minutes (waiting 1.5 s at most) (dist/lib.js, dist/server.js against a
 // stand-in site and API).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ExpiringMap, getsEditorSidebar, sessionCookieKey } from '../dist/lib.js';
+import { ExpiringMap, getsEditorSidebar, sessionCookieKey, SIDEBAR_TTL_MS, SIDEBAR_WAIT_MS, sidebarWaitMs } from '../dist/lib.js';
 
 test('getsEditorSidebar: the admin sign-in stands for expwt/use; a kernel flag wins; a broken answer counts as yes', () => {
   assert.equal(getsEditorSidebar({ id: 1, menu: { adminSiteAccess: 'admin' } }), true);
@@ -16,6 +16,14 @@ test('getsEditorSidebar: the admin sign-in stands for expwt/use; a kernel flag w
   assert.equal(getsEditorSidebar({ id: 1, sidebar: false, menu: { adminSiteAccess: 'admin' } }), false);
   assert.equal(getsEditorSidebar({ id: 1, sidebar: true, menu: { adminSiteAccess: null } }), true);
   for (const broken of [null, undefined, [], 'x', { id: 1 }, { id: 1, menu: null }]) assert.equal(getsEditorSidebar(broken), true, JSON.stringify(broken));
+});
+
+test('the answer is kept ten minutes; a request waits 1.5 s at most (EXP_SSR_SIDEBAR_WAIT_MS for tests)', () => {
+  assert.equal(SIDEBAR_TTL_MS, 600_000);
+  assert.equal(SIDEBAR_WAIT_MS, 1500);
+  assert.equal(sidebarWaitMs({}), 1500);
+  assert.equal(sidebarWaitMs({ EXP_SSR_SIDEBAR_WAIT_MS: '200' }), 200);
+  for (const v of ['', 'x', '-1', '10001', '1.5']) assert.equal(sidebarWaitMs({ EXP_SSR_SIDEBAR_WAIT_MS: v }), 1500, v);
 });
 
 test('sessionCookieKey: the session cookie only', () => {
@@ -36,7 +44,7 @@ test('ExpiringMap: entries expire, the oldest go first when full', () => {
   assert.equal(m.get('d', 40), true);
 });
 
-async function site(admin, tokenStatus = 200) {
+async function site(admin, tokenStatus = 200, delayMs = 0) {
   const seen = [];
   const server = createServer((req, res) => {
     let body = '';
@@ -46,7 +54,7 @@ async function site(admin, tokenStatus = 200) {
       const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
       if (req.method === 'GET' && req.url === '/react/graphql/token') return tokenStatus === 200 ? json(200, { token: '0123456789abcdef0123456789abcdef01234567', field: 'ezxform_token' }) : json(tokenStatus, {});
       if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><head></head><body></body></html>'); }
-      if (body.includes('ReactMediaEditorSidebar')) return json(200, { data: { accountForms: { profile: { id: 62063, menu: { adminSiteAccess: admin } } } } });
+      if (body.includes('ReactMediaEditorSidebar')) return setTimeout(() => json(200, { data: { accountForms: { profile: { id: 62063, menu: { adminSiteAccess: admin } } } } }), delayMs);
       return json(200, { data: {} });
     });
   });
@@ -54,14 +62,14 @@ async function site(admin, tokenStatus = 200) {
   return { server, seen, url: `http://127.0.0.1:${server.address().port}` };
 }
 
-async function withService(s, fn) {
+async function withService(s, fn, extraEnv = {}) {
   const probe = createServer();
   await new Promise((r) => probe.listen(0, '127.0.0.1', r));
   const port = probe.address().port;
   await new Promise((r) => probe.close(r));
   const dir = mkdtempSync(join(tmpdir(), 'ssr-sidebar-'));
   const proc = spawn(process.execPath, [new URL('../dist/server.js', import.meta.url).pathname], {
-    env: { ...process.env, EXP_SSR_LISTEN: `127.0.0.1:${port}`, EXP_SSR_SITE_URL: s.url, EXP_SSR_PATH_PREFIX: '/react', EXP_SSR_API_CACHE: 'off', EXP_SSR_WARM: 'off', EXP_SSR_CACHE_DIR: dir, EXP_SSR_LOG: join(dir, 'ssr.log') },
+    env: { ...process.env, EXP_SSR_LISTEN: `127.0.0.1:${port}`, EXP_SSR_SITE_URL: s.url, EXP_SSR_PATH_PREFIX: '/react', EXP_SSR_API_CACHE: 'off', EXP_SSR_WARM: 'off', EXP_SSR_CACHE_DIR: dir, EXP_SSR_LOG: join(dir, 'ssr.log'), ...extraEnv },
     stdio: 'ignore',
   });
   try {
@@ -83,7 +91,7 @@ const reason = async (base, path, cookie) => {
   return res.headers.get('x-exp-ssr-reason');
 };
 
-test('an editor (admin sign-in) gets PHP for every page, asked once per session and minute, with the form token', async () => {
+test('an editor (admin sign-in) gets PHP for every page, asked once per session and ten minutes, with the form token', async () => {
   const s = await site('admin');
   await withService(s, async (base) => {
     const cookie = 'eZSESSID=editor1; is_logged_in=true';
@@ -115,4 +123,30 @@ test('the API cannot tell (no form token): PHP, never React', async () => {
     assert.equal(await reason(base, '/react/fitness', 'eZSESSID=x; is_logged_in=true'), 'editor sidebar: unknown');
     assert.equal(await reason(base, '/react/fitness', 'is_logged_in=true'), 'editor sidebar: unknown');
   });
+});
+
+test('a slow answer: the request goes to PHP as pending at once, the check goes on and its late answer is kept', async () => {
+  const s = await site('admin', 200, 1200);
+  await withService(s, async (base) => {
+    const cookie = 'eZSESSID=slow1; is_logged_in=true';
+    const t0 = Date.now();
+    assert.equal(await reason(base, '/react/fitness', cookie), 'editor sidebar: pending');
+    assert.ok(Date.now() - t0 < 1000, `waited ${Date.now() - t0} ms`);
+    // a second request while the check runs: pending too, and no second check
+    assert.equal(await reason(base, '/react/recipes', cookie), 'editor sidebar: pending');
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(await reason(base, '/react/fitness', cookie), 'editor sidebar');
+    assert.equal(s.seen.filter((x) => x.body.includes('ReactMediaEditorSidebar')).length, 1, 'one check, its late answer kept');
+  }, { EXP_SSR_SIDEBAR_WAIT_MS: '300' });
+});
+
+test('a slow answer for a member: pending once, then drawn as before', async () => {
+  const s = await site(null, 200, 800);
+  await withService(s, async (base) => {
+    const cookie = 'eZSESSID=slow2; is_logged_in=true';
+    assert.equal(await reason(base, '/react/fitness/(offset)/2', cookie), 'editor sidebar: pending');
+    await new Promise((r) => setTimeout(r, 1200));
+    const r2 = await reason(base, '/react/fitness/(offset)/2', cookie);
+    assert.ok(r2 !== null && !r2.startsWith('editor sidebar'), String(r2));
+  }, { EXP_SSR_SIDEBAR_WAIT_MS: '300' });
 });

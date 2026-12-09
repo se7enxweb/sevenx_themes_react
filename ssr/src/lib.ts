@@ -1429,7 +1429,19 @@ export function getsEditorSidebar(profile: unknown): boolean {
   return admin !== null && admin !== undefined;
 }
 
-/** A small map whose entries expire (the sidebar answer of a session, for a minute): the oldest go first when full. */
+/** How long a session's sidebar answer is kept: a role change shows within this time. */
+export const SIDEBAR_TTL_MS = 600_000;
+
+/** How long a request waits for the sidebar answer at most; then it is PHP's ("editor sidebar: pending"). */
+export const SIDEBAR_WAIT_MS = 1500;
+
+/** The wait of the sidebar check from the environment (EXP_SSR_SIDEBAR_WAIT_MS, 0..10000), else SIDEBAR_WAIT_MS (pure). */
+export function sidebarWaitMs(env: Record<string, string | undefined>): number {
+  const v = Number(env['EXP_SSR_SIDEBAR_WAIT_MS']);
+  return Number.isInteger(v) && v >= 0 && v <= 10_000 && env['EXP_SSR_SIDEBAR_WAIT_MS'] !== '' && env['EXP_SSR_SIDEBAR_WAIT_MS'] !== undefined ? v : SIDEBAR_WAIT_MS;
+}
+
+/** A small map whose entries expire (the sidebar answer of a session, for ten minutes): the oldest go first when full. */
 export class ExpiringMap<V> {
   private readonly items = new Map<string, { value: V; until: number }>();
   constructor(private readonly ttlMs: number, private readonly max: number) {}

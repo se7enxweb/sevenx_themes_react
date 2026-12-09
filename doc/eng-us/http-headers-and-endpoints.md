@@ -51,7 +51,8 @@ Velocity through their node engine. An error while rendering answers `503` with 
 | `method`, `off`, `query`, `outside prefix`, `view parameters` | the request itself is PHP's |
 | `module switched off`, `session form` | a module page not in `enabledModules`, or a visitor with a session |
 | `edit form` | the kernel's edit form (`content/edit/...`), for every visitor; answered before any API call and never cached |
-| `editor sidebar` | a signed-in user who gets the editor sidebar (extension expwt, policy `expwt/use`) on media's pages: every page is PHP's until React draws the sidebar. Read from the session end point (`accountForms.profile`; until the kernel names the policy, a user who may sign in to an admin siteaccess counts) once a minute per session, kept by a hash of the session cookie |
+| `editor sidebar` | a signed-in user who gets the editor sidebar (extension expwt, policy `expwt/use`) on media's pages: every page is PHP's until React draws the sidebar. Read from the session end point (`accountForms.profile`; until the kernel names the policy, a user who may sign in to an admin siteaccess counts) once per session and ten minutes, kept by a hash of the session cookie |
+| `editor sidebar: pending` | a signed-in visitor whose sidebar answer was not in within 1.5 s (`EXP_SSR_SIDEBAR_WAIT_MS`): this request is PHP's, the check goes on and its answer serves the next requests |
 | `editor sidebar: unknown` | a signed-in visitor for whom the session end point could not tell (no form token, a refusal, an error): PHP |
 | `switched off: <class>`, `held back: <reason>` | `enabledTypes` or `holdAliases` in `site.config.json` |
 | `not ported: <class>` | no component for the class |
