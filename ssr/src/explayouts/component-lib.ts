@@ -258,3 +258,20 @@ export function validateForm(form: HTMLFormElement): boolean {
   }
   return true;
 }
+
+/**
+ * FormModal's request for the pop-up (media 1.5.101): the pop-up is a fragment of the PHP view
+ * info-collection/view-modal, so "X-Exp-SSR: off" asks the front to answer it from PHP under the prefix the server-side
+ * renderer serves too (/react/); on any other siteaccess the header changes nothing.
+ */
+export const FORM_MODAL_REQUEST: RequestInit = { headers: { 'X-Exp-SSR': 'off' } };
+
+/**
+ * utilities/video-modal/templates.js uploadVideoTemplate of media 1.5.101: the <video> of an uploaded video; the poster
+ * attribute only when the video has a poster image (poster="null" made the browser request /null).
+ */
+export function uploadVideoTemplate(o: { id: string; class: string; controls: string; preload: string; width: string; poster: string | null | undefined }, videoSource: string, autoplayAttribute: string): string {
+  const poster = o.poster;
+  const posterAttribute = typeof poster === 'string' && poster !== '' && poster !== 'null' && poster !== 'undefined' ? `\n    poster="${poster}"` : '';
+  return `<video\n    id="${o.id}"\n    data-setup='{}'\n    class="video-js ${o.class}"\n    ${o.controls}\n    preload="${o.preload}"\n    width="${o.width}"${posterAttribute}\n    ${autoplayAttribute}>\n    ${videoSource}\n  </video>`;
+}

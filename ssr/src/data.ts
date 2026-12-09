@@ -3,6 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
+import { PHP_MODULES } from './lib.js';
 import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
@@ -209,7 +210,7 @@ const RESOLVE_FIELD = 'resolve';
 /** An address the site answers with content, or not: an error page media draws (ErrorPage), else left to PHP (NotMine). */
 function noContent(v: Raw | null, alias: string, chrome?: PageChrome): Error {
   const kind = str(v?.['kind']) ?? '';
-  const page = kernelErrorPage(kind, num(v?.['kernelError']), alias);
+  const page = kernelErrorPage(kind, num(v?.['kernelError']), alias, [...PHP_MODULES, ...(getSiteConfig().phpModules ?? [])]);
   return page ? new ErrorPage(page, chrome) : new NotMine(`no content at the address (${kind || 'unresolved'})`);
 }
 

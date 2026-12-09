@@ -50,6 +50,11 @@ export interface SiteConfig {
   /** The siteaccesses of the installation (site.ini AvailableSiteAccessList): links into another one stay as they are. */
   siteaccesses?: string[];
   /**
+   * The modules PHP serves for the siteaccess (module.ini ModuleList and the module repositories of its extensions,
+   * exp:react:config): an address in one of them that the API cannot resolve is PHP's, never a 404 drawn here.
+   */
+  phpModules?: string[];
+  /**
    * The sites of site.ini RelatedSiteAccessList as media's enhanced_link() and site_url() see them (exp:react:config):
    * a link to a node of another site, or of a site this siteaccess is not one of, gets that site's address.
    */

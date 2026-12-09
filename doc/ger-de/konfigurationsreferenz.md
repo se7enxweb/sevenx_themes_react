@@ -71,6 +71,7 @@ Wird zur Laufzeit gelesen und neu gelesen, sobald sich das Änderungsdatum der D
 | `homeNodeId` | Zahl | ja (`IndexPage`, sonst `RootNode`) | die Wurzel der Site, für Brotkrumen, Sitemap, Themen |
 | `cookiePolicyNodeId`, `privacyPolicyNodeId` | Zahl | ja | die Richtlinienseiten |
 | `basketViewName` | String | ja (`shop.ini [BasketSettings] BasketViewName`) | der Ansichtsname des Warenkorbs: der Warenkorb-Link im Kopf, `/shop/<name>`; fehlt er: `basket` |
+| `phpModules` | String[] | ja | die Module, die PHP für den Siteaccess bedient (jedes Modulverzeichnis seiner Modul-Repositories): eine Adresse in einem davon, die die API nicht auflösen kann (Kernel 20), geht an PHP statt an die 404-Seite von React; `info-collection` (das Pop-up des Lead-Formulars) ist immer dabei |
 | `relatedSites` | `{siteaccess, prefix, locale, homePath, homeAlias}[]` | ja | die Sites aus `RelatedSiteAccessList`, wie die Link-Operatoren von media sie sehen: ein Komponenten-Link auf einen Knoten einer anderen Site erhält deren Adresse |
 | `footerNotice` | String | ja (übersetzt) | die Zeile in der Fußzeile |
 | `exponentialVersion` | String | ja (`fetch('setup', 'version')`) | die Version von Exponential, auf der die Site läuft (die Showcase-Tour) |
