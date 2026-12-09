@@ -51,6 +51,8 @@ und Velocity über ihre Node-Anbindung. Ein Fehler beim Rendern antwortet mit `5
 | `method`, `off`, `query`, `outside prefix`, `view parameters` | die Anfrage selbst gehört PHP |
 | `module switched off`, `session form` | eine Modulseite, die nicht in `enabledModules` steht, oder Besucher mit Session |
 | `edit form` | das Bearbeitungsformular des Kernels (`content/edit/...`), für alle Besucher; vor jeder API-Anfrage beantwortet und nie gecacht |
+| `editor sidebar` | ein angemeldeter Benutzer, der auf den Seiten von media die Redaktionsleiste bekommt (Erweiterung expwt, Richtlinie `expwt/use`): jede Seite kommt von PHP, bis React die Leiste zeichnet. Aus dem Sitzungs-Endpunkt gelesen (`accountForms.profile`; bis der Kernel die Richtlinie selbst nennt, zählt ein Benutzer, der sich an einem Admin-Siteaccess anmelden darf), einmal pro Minute und Sitzung, über einen Hash des Sitzungs-Cookies gemerkt |
+| `editor sidebar: unknown` | ein angemeldeter Besucher, für den der Sitzungs-Endpunkt keine Antwort geben konnte (kein Formular-Token, eine Ablehnung, ein Fehler): PHP |
 | `switched off: <class>`, `held back: <reason>` | `enabledTypes` oder `holdAliases` in `site.config.json` |
 | `not ported: <class>` | keine Komponente für die Klasse |
 | `no content at the address`, `no layout for the page` | die API fand keinen Knoten oder kein Layout |

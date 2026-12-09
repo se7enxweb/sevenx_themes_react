@@ -18,9 +18,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
+import { loadEditorSidebar, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
+import { ExpiringMap, hasSession, isEditAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -68,6 +68,25 @@ function declineReason(req: IncomingMessage, url: URL): string | null {
 function isSearchPath(pathname: string): boolean {
   const p = parseRequestPath(pathname, config.prefix);
   return p !== null && takesViewParameters(p.alias);
+}
+
+/** The sidebar answer of each signed-in session for a minute (keyed by a hash of its session cookie, never the cookie). */
+const sidebarAnswers = new ExpiringMap<boolean>(60_000, 5000);
+
+/** Whether the signed-in visitor gets the editor sidebar: true, false, or null when the API could not tell. */
+async function editorSidebar(cookie: string): Promise<boolean | null> {
+  const key = sessionCookieKey(cookie);
+  if (key === null) return null;
+  const hashed = createHash('sha256').update(key).digest('hex');
+  const known = sidebarAnswers.get(hashed);
+  if (known !== undefined) return known;
+  try {
+    const value = await loadEditorSidebar(config, cookie, fetch);
+    sidebarAnswers.set(hashed, value);
+    return value;
+  } catch {
+    return null;
+  }
 }
 
 function pass(res: ServerResponse, rid: string, reason: string, path: string): void {
@@ -137,6 +156,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
   // the edit form is PHP's for everyone (a signed-in editor's draft and form token; the sign-in or 403 page otherwise)
   if (isEditAddress(parsed.alias)) return pass(res, rid, 'edit form', url.pathname);
+  // a signed-in user with the editor sidebar (expwt/use) gets media's PHP pages: React does not draw the sidebar yet
+  if (isSignedIn(req.headers.cookie ?? '')) {
+    const sidebar = await editorSidebar(req.headers.cookie ?? '');
+    if (sidebar !== false) return pass(res, rid, sidebar === true ? 'editor sidebar' : 'editor sidebar: unknown', url.pathname);
+  }
   // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
   const viewPath = takesViewParameters(parsed.alias) ? searchViewPath(parsed.viewParameters) : '';
   if (Object.keys(parsed.viewParameters).length > 0 && !takesViewParameters(parsed.alias)) return pass(res, rid, 'view parameters', url.pathname);

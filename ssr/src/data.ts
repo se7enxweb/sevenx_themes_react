@@ -4,7 +4,7 @@ import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, 
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
 import { PHP_MODULES } from './lib.js';
-import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader } from './lib.js';
+import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader, getsEditorSidebar } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
@@ -1025,6 +1025,26 @@ function checkoutForms(kind: ModuleKind, shop: Raw | null, prefix: string): Chec
   const answer = checkoutAnswer(kind, shop, prefix);
   if ('pass' in answer) throw new NotMine(answer.pass);
   return answer;
+}
+
+/**
+ * Whether the signed-in visitor gets the editor sidebar on media's PHP pages (lib.ts getsEditorSidebar), read from the
+ * session end point with the visitor's cookie and the session's form token. Not signed in (no profile in the answer):
+ * false. A refusal or an error throws: the caller leaves the page to PHP.
+ */
+export async function loadEditorSidebar(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: cookie };
+  const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
+  const self = ownRequestSignature(endpoint, 'POST');
+  if (self) headers['X-Exp-Self'] = self;
+  Object.assign(headers, await sessionFormToken(config, cookie, fetchImpl));
+  const res = await fetchImpl(endpoint, { method: 'POST', headers, body: JSON.stringify({ query: 'query ReactMediaEditorSidebar { accountForms { profile { id menu { adminSiteAccess } } } }' }), redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
+  if (res.status !== 200) throw new NotMine(`editor sidebar: session end point ${res.status}`);
+  const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
+  const forms = obj(body.data?.['accountForms']);
+  if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine(`editor sidebar: no accountForms${graphQLErrorNote(body.errors)}`);
+  const profile = forms['profile'];
+  return profile === null || profile === undefined ? false : getsEditorSidebar(profile);
 }
 
 /**
