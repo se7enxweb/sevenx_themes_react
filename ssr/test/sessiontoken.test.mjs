@@ -35,3 +35,20 @@ test('the profile links the basket under the shop.ini BasketViewName, as media d
   assert.match(html, /<a href="\/react\/shop\/cart">Shopping basket<\/a>/);
   assert.doesNotMatch(html, /href="\/react\/shop\/basket"/);
 });
+
+test('the wish list links the basket under the shop.ini BasketViewName, as media does', async () => {
+  const { renderDocument } = await import('../dist/render.js');
+  const { wishlistView } = await import('../dist/lib.js');
+  const doc = { title: 'T', description: 'D', siteDescription: 'S', canonical: 'https://www.example.com/', siteUrl: 'https://www.example.com', stylesheets: [], headScripts: [], clientScript: null };
+  const wishlist = wishlistView({ items: [{ id: 7, nodeId: 301, name: 'Yoga mat', count: 2, options: [] }] }, '/react', 'USD', 'en-US');
+  const page = {
+    prefix: '/react', href: '/react/shop/wishlist', siteName: 'Fit & Healthy', language: 'en-US',
+    node: { locationId: 2, contentId: 0, name: 'Wishlist', classIdentifier: '', pathArray: [] },
+    layoutType: '', descriptionHtml: null, breadcrumb: [], full: null, zones: [], mainMenu: [], footerMenu: [], footerLinks: [],
+    social: { facebook: null, twitter: null, instagram: null, linkedin: null }, cookiePolicyHref: '/cookie-policy', footerNotice: '',
+    basketViewName: 'cart', module: { kind: 'wishlist', title: 'Wishlist', wishlist },
+  };
+  const html = renderDocument(doc, page);
+  assert.match(html, /href="\/react\/shop\/cart"/);
+  assert.doesNotMatch(html, /href="\/react\/shop\/basket"/);
+});
