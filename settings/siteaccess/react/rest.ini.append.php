@@ -4,10 +4,12 @@
 # - view: react_media asks view.resolve why an address has no content, to draw media's error page for it with its
 #   status (the 404 of an address that matches nothing);
 # - search: the search page (content/search) comes from search.page;
-# - commerce: the basket (shop/cart) and the wish list come from commerce.basket.get and commerce.wishlist.get.
+# - commerce: the basket (shop/cart) and the wish list come from commerce.basket.get and commerce.wishlist.get;
+# - editorial: the edit form of an editor's own draft (content/edit) comes from editorial.drafts.form.
 # A page whose set is missing is not drawn by the service: PHP serves it with the media design.
 [ApiOperationSettings]
 EnabledSetList[]=commerce
+EnabledSetList[]=editorial
 EnabledSetList[]=search
 EnabledSetList[]=view
 
