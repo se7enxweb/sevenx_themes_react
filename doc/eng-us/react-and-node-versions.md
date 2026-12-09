@@ -7,7 +7,7 @@ own fork without waiting for one.
 
 ## What is supported today
 
-From `ssr/package.json` of version 0.0.1.4:
+From `ssr/package.json` of version 0.0.1.7:
 
 | Component | Version | Notes |
 |---|---|---|
@@ -17,6 +17,9 @@ From `ssr/package.json` of version 0.0.1.4:
 | Vite | `^7.2.0` | two builds: browser bundle and server |
 | Node.js | `>=22` (`engines`) | CI builds and tests on 22 and 24; 24 recommended |
 | SDK packages | `github:se7enxweb/exponentialcms-*` | from GitHub until they are on npm |
+| Bootstrap | `5.2.3` (exact) | only its Modal, in the browser: the video and form modals of the component blocks, as media's script uses it |
+| Swiper | `11.2.10` (exact) | in the browser, loaded on the first slider, thumb gallery or quote swiper that needs it; media's version |
+| PhotoSwipe | `5.4.4` (exact) | in the browser, the lightbox of the grid gallery; media's version |
 
 The SDK's React bindings accept React 18 or later, but this extension is written, built and tested for React 19 only.
 React 18 is not supported here.

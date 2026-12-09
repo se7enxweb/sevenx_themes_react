@@ -23,6 +23,11 @@ tag cloud and the forgotten password page are ready and switched off); every oth
 - Exponential 6 with the extension `sevenx_themes_media` (design `media`).
 - Node.js 22 LTS or 24 for the SSR service.
 
+The service is built with React 19 (`^19.2.0`), TypeScript `^5.9.0` and Vite `^7.2.0`; its browser bundle carries
+the libraries media's scripts use, at media's versions: Bootstrap 5.2.3 (Modal only), Swiper 11.2.10 and
+PhotoSwipe 5.4.4. All of it is bundled into `ssr/dist`, so nothing from `node_modules` is needed at run time. See
+[Supported React and Node.js versions](doc/eng-us/react-and-node-versions.md).
+
 ## Install
 
 ```bash
