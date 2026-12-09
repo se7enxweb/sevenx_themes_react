@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
+import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { ownRequestSignature } from './selfsign.js';
@@ -361,8 +361,8 @@ function toFull(node: Raw, config: ServiceConfig, alias: string, topics: Map<str
     image: imgUrl ? { src: siteHref(config.prefix, stripOrigin(imgUrl, config.siteUrl)), alt: str(img?.['alt']) ?? '' } : null,
     introHtml: html(obj(node['full_intro'])?.['html'], config),
     bodyHtml: html(obj(node['body'])?.['html'], config),
-    // media lists the main topic first, then the tags, each once
-    tags: [...tags(node['main_topic']), ...tags(node['tags'])].filter((t, i, all) => all.findIndex((u) => u.href === t.href) === i),
+    // content/parts/tags.tpl: content_tags($content, '-main_topic'), the tags field alone in its editor order
+    tags: fullPageTags(tags(node['tags'])),
     shareUrl: `${config.siteUrl}${aliasHref(config.prefix, alias)}`,
     recipe: cls === 'ng_recipe'
       ? { calories: num(node['serving_calories']), fat: num(node['serving_fat']), carbs: num(node['serving_carbohydrates']), protein: num(node['serving_protein']), preparationTime: num(node['preparation_time']) }
@@ -568,9 +568,27 @@ const TAG_CLOUD_LIMIT = 200;
 
 function nodeViewQuery(menuIds: number[]): string {
   return `query ReactMediaNodeView($id: Int!, $siteInfo: String!, $footerLinks: String!) {
-  view: node(id: $id) { id name urlAlias location { id parentId pathString } }
+  view: node(id: $id) { id name classIdentifier urlAlias location { id parentId pathString } }
   ${chromeFields(menuIds)}
 }`;
+}
+
+/**
+ * The meta description's source of a node's own page, as meta.tpl picks it: the first of teaser_intro, intro and
+ * description that the node's class has and that holds text. Each field is asked on its own, because a question naming
+ * a field the class lacks (or one that is not rich text) fails whole; such a field counts as empty.
+ */
+async function metaIntro(client: ExponentialClient, config: ServiceConfig, id: number, cls: string): Promise<string | null> {
+  const queries = metaIntroQueries(cls);
+  const answers = await Promise.all(queries.map(async (query) => {
+    try {
+      const r = await client.execute<Raw>(query, { id });
+      return html(obj(obj(r.data?.['node'])?.['field'])?.['html'], config);
+    } catch {
+      return null;
+    }
+  }));
+  return firstWithText(answers);
 }
 
 /** The sections and their first pages: a query of its own (with the page around it, over the API's complexity limit). */
@@ -641,6 +659,8 @@ export async function loadNodeViewPage(client: ExponentialClient, config: Servic
   const contentId = num(node['id']) ?? 0;
   const name = str(node['name']) ?? '';
   const nodeAlias = str(node['urlAlias']) ?? '';
+  // the head of the node's own page: its meta description (meta.tpl), not the site's
+  const metaIntroPromise = metaIntro(client, config, route.nodeId, str(node['classIdentifier']) ?? '');
   const cacheTags = [...base.cacheTags];
   let module: NonNullable<PageData['module']>;
   if (sitemapPromise) {
@@ -664,6 +684,7 @@ export async function loadNodeViewPage(client: ExponentialClient, config: Servic
       layoutType: '',
       breadcrumb: [],
       descriptionHtml: null,
+      metaIntroHtml: await metaIntroPromise,
       full: null,
       zones: [],
       ...buildChrome(data, config, menuIds, pathArray, contentId),

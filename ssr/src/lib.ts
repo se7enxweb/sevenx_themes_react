@@ -866,3 +866,35 @@ export function viewParameter(value: string): string {
   const raw = encodeURIComponent(escaped).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return raw.replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%3D/g, '=').replace(/%21/g, '!').replace(/%2A/g, '*');
 }
+
+/**
+ * The tag list under a full view (content/parts/tags.tpl): content_tags($content, '-main_topic') lists the tags of the
+ * content's eztags fields without main_topic, in the editor's order, each keyword once (compared trimmed and without
+ * case), an empty keyword left out. The main topic is never added in front: it has a line of its own above the title.
+ */
+export function fullPageTags<T extends { name: string }>(tags: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return tags.filter((t) => {
+    const key = t.name.trim().toLowerCase();
+    if (key === '' || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** firstNonEmptyField() over rich text: the first value that holds text (hasText), else null. */
+export function firstWithText(values: readonly (string | null | undefined)[]): string | null {
+  return values.find((v): v is string => hasText(v)) ?? null;
+}
+
+/** pagelayout/head/meta.tpl's fields for the description, in its order: firstNonEmptyField(teaser_intro, intro, description). */
+export const META_INTRO_FIELDS = ['teaser_intro', 'intro', 'description'] as const;
+
+/**
+ * One question per field of META_INTRO_FIELDS for a node of class `cls` (answer in node.field.html), in meta.tpl's
+ * order; none for a class name that is not an identifier.
+ */
+export function metaIntroQueries(cls: string): string[] {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return [];
+  return META_INTRO_FIELDS.map((f) => `query ReactMediaMetaIntro($id: Int!) { node(id: $id) { ... on ${cls} { field: ${f} { html } } } }`);
+}
