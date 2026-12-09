@@ -44,6 +44,8 @@ export interface Item {
   galleryImage: ImageData | null;
   /** The keyword of the main topic (overlay/ng_video.tpl). */
   topic: string | null;
+  /** What the showcase blocks (product highlight, zigzag, accordion, slider, thumb and grid gallery) read (showcase-data.ts). */
+  showcase?: import('./lib.js').ShowcaseItem | null;
 }
 
 export interface BlockData {
@@ -59,6 +61,8 @@ export interface BlockData {
   parameters: Record<string, string>;
   items: Item[];
   children: BlockData[];
+  /** exp_component_* blocks: the content object the block shows (component_content()), null when it is not found. */
+  component?: ComponentData | null;
 }
 
 export interface ZoneData {
@@ -360,4 +364,73 @@ export interface ShopOrderView {
 export interface ShopStepView {
   order: ShopOrderView | null;
   html: string | null;
+}
+
+/** An image field of a component as media's component templates read it: the aliases they use, as written. */
+export interface CmpImage {
+  alt: string;
+  /** alias -> address as media writes it (ezroot); only the aliases the API gave */
+  urls: Record<string, string>;
+  /** exp_focal_point() for the alias the picture's <img> loads (i1920), whole percent */
+  focal: { x: number; y: number } | null;
+}
+
+/** enhanced_link() of media's operators: what an ngenhancedlink field links to and how. */
+export interface CmpLink {
+  href: string;
+  /** a finished address (another site's page, an external path from the host): never put into the siteaccess */
+  absolute: boolean;
+  text: string;
+  target: string;
+  rel: string;
+  video: boolean;
+  /** data-video-options: PHP json_encode() of the video's options */
+  videoOptions: string;
+  formEmbed: boolean;
+  formModal: boolean;
+  formObjectId: number;
+  formNodeId: number;
+}
+
+/** One of the eight item slots of a features or quote component (item_<n>_*). */
+export interface CmpItem {
+  title: string;
+  highlightTitle: string;
+  descriptionHtml: string | null;
+  /** item_<n>_icon: the stored file as media links it (/var/site/storage/original/image/<name>) */
+  icon: string | null;
+  image: CmpImage | null;
+  link: CmpLink | null;
+  personImage: CmpImage | null;
+  personName: string;
+  personDescription: string;
+}
+
+export interface CmpLogo {
+  name: string;
+  /** logo_svg: the stored file */
+  svg: string | null;
+  /** logo: the original image */
+  image: string | null;
+}
+
+/** The content object of an exp_component_* block (ng_component_<type>), as its templates read it. */
+export interface ComponentData {
+  /** the block's content parameter (data-content-id) */
+  contentId: string;
+  /** the object's main location (data-location-id) */
+  locationId: number | null;
+  classIdentifier: string;
+  eyebrowTitle: string;
+  title: string;
+  descriptionHtml: string | null;
+  description2Html: string | null;
+  image: CmpImage | null;
+  link1: CmpLink | null;
+  link2: CmpLink | null;
+  /** item_1 .. item_8; null where the slot has no title */
+  items: (CmpItem | null)[];
+  logos: CmpLogo[];
+  /** the lead form's privacy policy link (site_url of menu.ini PrivacyPolicyID), null without one */
+  privacyHref: string | null;
 }

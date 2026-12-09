@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute } from './lib.js';
+import { hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -155,6 +155,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     // too, marked private; the editor then works in the browser with the visitor's own session.
     const entry = takesViewParameters(parsed.alias) ? await cachedSearch(parsed.alias, viewPath) : await cached(parsed.alias);
     if (entry.pass !== undefined) return pass(res, rid, entry.pass, url.pathname);
+    // a buy form (product highlight): media writes the signed-in user's form token and wish list button into it
+    if (entry.userForm && isSignedIn(req.headers.cookie ?? '')) return pass(res, rid, 'session form', url.pathname);
     if (entry.redirect !== undefined) {
       // as media's redirect_to_site_root() answers: eZHTTPTool::redirect()'s 302 and its body
       const body = redirectBody(entry.redirect);
@@ -209,6 +211,8 @@ interface Entry {
   redirect?: string;
   /** an error page's HTTP status (404); 200 when not set */
   status?: number;
+  /** the page has a form media writes for each signed-in user (lib.ts hasUserForm) */
+  userForm?: boolean;
   state?: 'HIT' | 'STALE' | 'MISS';
   pending?: Promise<void>;
 }
@@ -264,8 +268,8 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
       headScripts: theme.headScripts,
       clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
     };
-    const html = `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
-    return { at: Date.now(), html, tags: cacheTags, language: page.language, ...(error?.error ? { status: error.error.status } : {}) };
+    const html = stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
+    return { at: Date.now(), html, tags: cacheTags, language: page.language, ...(error?.error ? { status: error.error.status } : {}), ...(hasUserForm(page.zones.flatMap((z) => z.blocks)) ? { userForm: true } : {}) };
   } catch (e) {
     if (e instanceof NotMine || e instanceof SearchDeclined) return { at: Date.now(), pass: e.message };
     if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
@@ -291,7 +295,7 @@ function renderDocument(alias: string, page: PageData, isModule: boolean, theme:
     headScripts: theme.headScripts,
     clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
   };
-  return `<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`;
+  return stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
 }
 
 /**

@@ -41,8 +41,12 @@ is only which pages React answers.
 | A page whose layout has an unported block | PHP | `RENDERED_BLOCKS` |
 
 Blocks React renders: `tpl_block`, `title`, `rich_text`, `column`, `two_columns`, `full_view`, `button`, `list` (view
-types `list`, `grid`, `grid_featured`, `mini`, or none) and `gallery` (`sushi_bar`). A dynamic collection without
+types `list`, `grid`, `grid_featured`, `mini`, `list_zigzag`, `list_accordion`, or none), `gallery` (`sushi_bar`,
+`slider`, `thumb_gallery`, `grid_gallery`) and `product_highlight`. A dynamic collection without
 its total (an older kernel without `LayoutBlock.totalCount`) that is empty or paged sends the page to PHP too.
+
+The component blocks are rendered too: `exp_component_hero` (styles 1-3), `_lead` (1-2), `_quote` (1), `_logos`
+(1-2), `_features` (1-7) and `_about` (1-5); see [Layouts and blocks](layouts-and-blocks.md#the-component-blocks).
 
 ## Parity is the gate, and it is not 100 % yet
 
