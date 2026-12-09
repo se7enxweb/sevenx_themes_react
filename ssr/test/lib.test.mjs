@@ -265,3 +265,9 @@ test('otherSiteaccess: at the site root, a path into another siteaccess is PHP\'
   assert.equal(otherSiteaccess('/admin/x', '', [], 'react'), null, 'no list: nothing is another siteaccess');
   assert.equal(otherSiteaccess('/react/admin', '/react', list, 'react'), null, 'under a prefix the front sends only its own paths');
 });
+
+test('withoutRoutingTags: a page with content drops the tags of the view.resolve asked with its page query', async () => {
+  const { withoutRoutingTags } = await import('../dist/lib.js');
+  assert.deepEqual(withoutRoutingTags(['ez-all', 'c90', 'l92', 'exp-routing', 'exp-content-90', 'p89']), ['ez-all', 'c90', 'l92', 'p89']);
+  assert.deepEqual(withoutRoutingTags([]), []);
+});

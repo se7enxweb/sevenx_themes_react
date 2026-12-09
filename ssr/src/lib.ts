@@ -555,6 +555,15 @@ export interface SiteError {
  *   20 error/kernel/20.tpl: nothing at the address; the details name its first part, as the kernel reads it (the module)
  *    3 error/kernel/3.tpl: a location that is not there
  */
+/**
+ * The cache tags a page that has content keeps from its page query: without those of the view.resolve asked with it
+ * (exp-routing, exp-content-<id>), which only an address without content needs. Every content event purges
+ * exp-routing, and a page tagged with it would be drawn again after every publish anywhere on the site.
+ */
+export function withoutRoutingTags(tags: readonly string[]): string[] {
+  return tags.filter((t) => t !== 'exp-routing' && !/^exp-content-\d+$/.test(t));
+}
+
 export function kernelErrorPage(kind: string, kernelError: number | null, alias: string): SiteError | null {
   if (kind !== 'notFound') return null;
   if (kernelError === 20) {

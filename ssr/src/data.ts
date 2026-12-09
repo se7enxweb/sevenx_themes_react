@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, type SiteError, type EditFormAddress } from './lib.js';
+import { adminHref, aliasHref, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, type EditFormAddress } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { EDIT_FORM_FIELDS, type ApiForm } from './module/editform/api.js';
@@ -52,11 +52,11 @@ function chromeQuery(menuIds: number[]): string {
 }
 
 /**
- * The page of an address, with what is around it; `resolve`: also how the site answers the address (view.resolve), so
- * an address with no content already carries its error page and the 404 needs no second question.
+ * The page of an address (what is around it comes from loadChrome); `resolve`: also how the site answers the address
+ * (view.resolve), so an address with no content already carries its error page and the 404 needs no second question.
  */
-export function pageQuery(menuIds: number[], resolve = true): string {
-  return `query ReactMediaPage($alias: String!, ${resolve ? '$path: String!, ' : ''}$siteInfo: String!, $footerLinks: String!) {
+export function pageQuery(resolve = true): string {
+  return `query ReactMediaPage($alias: String!${resolve ? ', $path: String!' : ''}) {
   ${resolve ? `${RESOLVE_FIELD}: viewResolve(path: $path) { kind status kernelError }
   ` : ''}node(urlAlias: $alias) { id name classIdentifier remoteId published location { id pathString }
     ... on ng_news { title publish_date main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } teaser_image { alt url(alias: "i1320") } full_intro { html } body { html } }
@@ -67,7 +67,6 @@ export function pageQuery(menuIds: number[], resolve = true): string {
     ... on ng_category { title full_intro { html } body { html } show_children view_type grid_columns }
     ... on ng_topic { topicIntro: full_intro { html } }
     ... on ng_recipe { title main_topic { keyword url } tags { keyword url } authors { name urlAlias } image { alt url(alias: "i1320") } full_intro { html } body { html } serving_calories serving_fat serving_carbohydrates serving_protein preparation_time } }
-  ${chromeFields(menuIds)}
 }`;
 }
 
@@ -188,7 +187,7 @@ export interface PageChrome {
 
 /** An address media answers with one of its error pages (lib.ts kernelErrorPage), which react_media draws too. */
 export class ErrorPage extends Error {
-  /** `chrome`: what is around the page, when the question that found the error already had it (the page query). */
+  /** `chrome`: what is around the page, already read for the page that found the error (loadChrome). */
   constructor(readonly error: SiteError, readonly chrome?: PageChrome) {
     super(`error page ${error.code}: ${error.details[0]?.[1] ?? ''}`);
   }
@@ -538,8 +537,8 @@ function buildChrome(data: Raw, config: ServiceConfig, menuIds: number[], pathAr
 export async function loadModulePage(client: ExponentialClient, config: ServiceConfig, alias: string, route: ModuleRoute, chrome?: PageChrome): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
-  // an error page found by the page query: the chrome that query already brought
-  const base = chrome ?? (await client.execute<Raw>(chromeQuery([...new Set(menuIds)]), { siteInfo: siteConfig.siteInfoRemoteId, footerLinks: siteConfig.footerLinksRemoteId }));
+  // an error page found by the page query: the chrome already read for it; else the kept chrome (loadChrome)
+  const base = chrome ?? (await loadChrome(client, menuIds, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId));
   const data = base.data ?? {};
   return {
     page: {
@@ -698,17 +697,55 @@ async function pageExtras(client: ExponentialClient, config: ServiceConfig, alia
   return none;
 }
 
+/** How long the chrome of the pages (menus, site info, footer links) is used as it is before it is asked again. */
+const CHROME_FRESH_MS = 60_000;
+const chromeKept = new Map<string, { at: number; answer: PageChrome; tags: string[] }>();
+const chromeAsked = new Map<string, Promise<PageChrome>>();
+
+/**
+ * The chrome every page shows around its content, asked on its own and kept in this process: fresh for a minute, then
+ * still used while one question refreshes it, so no page waits for the chrome once it has been read (the API answers
+ * it in 0.3-2.5 s, a large part of a page's first render). A purge of one of its tags drops it (forgetChrome).
+ */
+export async function loadChrome(client: ExponentialClient, menuIds: number[], siteInfo: string, footerLinks: string): Promise<PageChrome> {
+  const ids = [...new Set(menuIds)];
+  const key = JSON.stringify([ids, siteInfo, footerLinks]);
+  const ask = (): Promise<PageChrome> => {
+    let p = chromeAsked.get(key);
+    if (!p) {
+      p = client.execute<Raw>(chromeQuery(ids), { siteInfo, footerLinks }).then((r) => {
+        const answer = { data: r.data ?? {}, cacheTags: [...r.cacheTags] };
+        chromeKept.set(key, { at: Date.now(), answer, tags: answer.cacheTags });
+        return answer;
+      }).finally(() => chromeAsked.delete(key));
+      chromeAsked.set(key, p);
+    }
+    return p;
+  };
+  const kept = chromeKept.get(key);
+  if (!kept) return ask();
+  if (Date.now() - kept.at >= CHROME_FRESH_MS) ask().catch(() => undefined);
+  return kept.answer;
+}
+
+/** Drops the kept chrome when a purge names one of its tags (or purges everything). */
+export function forgetChrome(tags: readonly string[]): void {
+  for (const [key, kept] of chromeKept) {
+    if (tags.length === 0 || tags.includes('ez-all') || kept.tags.some((t) => tags.includes(t))) chromeKept.delete(key);
+  }
+}
+
 /** The page query, with view.resolve in it while the API answers it there; without it once the API has refused it. */
-async function askPage(client: ExponentialClient, menuIds: number[], alias: string, siteInfo: string, footerLinks: string): Promise<{ data?: Raw | null; cacheTags: string[] }> {
+async function askPage(client: ExponentialClient, alias: string): Promise<{ data?: Raw | null; cacheTags: string[] }> {
   if (pageQueryResolves) {
     try {
-      return await client.execute<Raw>(pageQuery(menuIds), { alias, path: `/${alias}`, siteInfo, footerLinks });
+      return await client.execute<Raw>(pageQuery(), { alias, path: `/${alias}` });
     } catch (e) {
       if (!failsOnResolve(e)) throw e;
       pageQueryResolves = false;
     }
   }
-  return client.execute<Raw>(pageQuery(menuIds, false), { alias, siteInfo, footerLinks });
+  return client.execute<Raw>(pageQuery(false), { alias });
 }
 
 export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
@@ -723,11 +760,16 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   // the topic pages, for the main topic's link (ngsite_topic_path)
   const topicsPromise = alias === '' ? Promise.resolve(null) : client.execute<Raw>(TOPICS_QUERY(siteConfig.homeNodeId));
   topicsPromise.catch(() => undefined);
-  const base = await askPage(client, [...new Set(menuIds)], alias, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId);
+  // the chrome, kept in this process (loadChrome), next to the page's own question
+  const chromePromise = loadChrome(client, menuIds, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId);
+  chromePromise.catch(() => undefined);
+  const base = await askPage(client, alias);
   const data = base.data ?? {};
   const node = obj(data['node']);
   if (!node) {
-    const chrome = { data, cacheTags: [...base.cacheTags] };
+    // the error page carries the page query's tags too (exp-routing: a content event that gives the address a page)
+    const around = await chromePromise;
+    const chrome = { data: around.data, cacheTags: [...new Set([...base.cacheTags, ...around.cacheTags])] };
     throw RESOLVE_FIELD in data ? noContent(obj(data[RESOLVE_FIELD]), alias, chrome) : await whyNoContent(client, alias, chrome);
   }
   const held = siteConfig.holdAliases?.[alias];
@@ -766,7 +808,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   if (topics) extraTags.push(...topics.cacheTags);
   const extras = await pageExtras(client, config, alias, str(node['classIdentifier']) ?? '');
   // youtube_player.tpl links the privacy policy with site_url: the main siteaccess's address, no prefix
-  const privacy = siteConfig.privacyPolicyNodeId ? obj(data[`m${siteConfig.privacyPolicyNodeId}`]) : null;
+  const around = await chromePromise;
+  const privacy = siteConfig.privacyPolicyNodeId ? obj(around.data[`m${siteConfig.privacyPolicyNodeId}`]) : null;
   const privacyHref = privacy ? `/${(str(privacy['urlAlias']) ?? '').replace(/^\/+/, '')}` : null;
   const full = toFull(node, config, alias, topicPaths(topics?.data ?? {}, config.prefix), privacyHref);
   if (full && form) {
@@ -783,7 +826,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const loc = obj(node['location']);
   const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
   const contentId = num(node['id']) ?? 0;
-  const chrome = buildChrome(data, config, menuIds, pathArray, contentId);
+  const chrome = buildChrome(around.data, config, menuIds, pathArray, contentId);
   const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
   await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl, ownRequestSignature), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks)))]);
   return {
@@ -806,7 +849,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
       ...chrome,
       module: null,
     },
-    cacheTags: [...new Set([...base.cacheTags, ...layout.cacheTags, ...extraTags])],
+    cacheTags: [...new Set([...withoutRoutingTags(base.cacheTags), ...around.cacheTags, ...layout.cacheTags, ...extraTags])],
   };
 }
 

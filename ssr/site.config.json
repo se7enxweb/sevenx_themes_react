@@ -104,6 +104,8 @@
     "shop/basket",
     "shop/wishlist",
     "content/search",
+    "user/login",
+    "user/register",
     "content/edit"
   ],
   "basketViewName": "cart"
