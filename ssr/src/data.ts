@@ -3,7 +3,7 @@
 import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, type FetchLike } from '@exponentialcms/client';
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
-import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError } from './lib.js';
+import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
@@ -581,14 +581,9 @@ function nodeViewQuery(menuIds: number[]): string {
  */
 async function metaIntro(client: ExponentialClient, config: ServiceConfig, id: number, cls: string): Promise<string | null> {
   const queries = metaIntroQueries(cls);
-  const answers = await Promise.all(queries.map(async (query) => {
-    try {
-      const r = await client.execute<Raw>(query, { id });
-      return html(obj(obj(r.data?.['node'])?.['field'])?.['html'], config);
-    } catch {
-      return null;
-    }
-  }));
+  // a field the class lacks counts as empty; any other failure (rate limited, a node down) is no answer: thrown
+  const answers = await Promise.all(queries.map((query) =>
+    optionalField(client.execute<Raw>(query, { id }).then((r) => html(obj(obj(r.data?.['node'])?.['field'])?.['html'], config)), null)));
   return firstWithText(answers);
 }
 
@@ -707,14 +702,12 @@ async function pageExtras(client: ExponentialClient, config: ServiceConfig, alia
   // content/parts/main_topic.tpl: a sponsored article shows its disclosure instead of the main topic; not every class
   // has that field (nor teaser_intro), so the fuller question falls back to the smaller one
   for (const fields of ['teaser_intro { html } sponsored_content_disclosure', 'teaser_intro { html }']) {
-    try {
-      const r = await client.execute<Raw>(`query ReactMediaPageExtras($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { ${fields} } } }`, { alias });
-      const n = obj(r.data?.['node']);
-      const sponsored = (str(n?.['sponsored_content_disclosure']) ?? '').trim();
-      return { intro: html(obj(n?.['teaser_intro'])?.['html'], config), sponsored: sponsored === '' ? null : sponsored };
-    } catch {
-      /* the next, smaller question */
-    }
+    // a class without these fields: the next, smaller question; any other failure is thrown (no page without its parts)
+    const r = await optionalField(client.execute<Raw>(`query ReactMediaPageExtras($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { ${fields} } } }`, { alias }), null);
+    if (r === null) continue;
+    const n = obj(r.data?.['node']);
+    const sponsored = (str(n?.['sponsored_content_disclosure']) ?? '').trim();
+    return { intro: html(obj(n?.['teaser_intro'])?.['html'], config), sponsored: sponsored === '' ? null : sponsored };
   }
   return none;
 }
@@ -826,7 +819,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   }
   const layout = await layoutPromise;
   if (!layout.layout) throw new NotMine('no layout for the page');
-  const topics = await topicsPromise.catch(() => null);
+  // the topic paths of the tags: a failed question is no answer (thrown), only a schema without topics counts as none
+  const topics = await optionalField(topicsPromise, null);
   if (topics) extraTags.push(...topics.cacheTags);
   const extras = await pageExtras(client, config, alias, str(node['classIdentifier']) ?? '');
   // youtube_player.tpl links the privacy policy with site_url: the main siteaccess's address, no prefix
@@ -1101,7 +1095,10 @@ export async function resolveItemExtras(client: ExponentialClient, config: Servi
       for (const r of answers) Object.assign(data, obj(r.data) ?? {});
     }
   } catch (e) {
-    throw new NotMine(`item extras: ${e instanceof Error ? e.message : String(e)}`);
+    // a schema without one of the fields: media draws what is not ported here; anything else (rate limited, a node
+    // down) is thrown, so this request goes to PHP and no page without its parts is kept
+    if (isSchemaMismatch(e)) throw new NotMine(`item extras: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
   }
   const origin = config.siteUrl;
   for (const [id, n] of needs) {

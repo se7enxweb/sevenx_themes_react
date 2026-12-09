@@ -4,7 +4,7 @@
  */
 
 import type { ExponentialClient } from '@exponentialcms/client';
-import { ShowcaseDeclined, showcaseItemDecline, showcaseQueries, showcaseView, toShowcaseItem, type ServiceConfig, type ShowcaseItem } from './lib.js';
+import { isSchemaMismatch, ShowcaseDeclined, showcaseItemDecline, showcaseQueries, showcaseView, toShowcaseItem, type ServiceConfig, type ShowcaseItem } from './lib.js';
 import { getSiteConfig } from './siteconfig.js';
 import type { BlockData, Item } from './types.js';
 import { videoThumb, type Signer } from './videothumb.js';
@@ -53,7 +53,10 @@ export async function resolveShowcase(client: ExponentialClient, config: Service
       for (const r of answers) Object.assign(data, obj(r.data) ?? {});
     }
   } catch (e) {
-    throw new ShowcaseDeclined(`showcase items: ${e instanceof Error ? e.message : String(e)}`);
+    // an installation without these fields: the page is media's; a failed question (rate limited, a node down) is
+    // thrown, so this request goes to PHP and no page without its parts is kept
+    if (isSchemaMismatch(e)) throw new ShowcaseDeclined(`showcase items: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
   }
   const byId = new Map<number, ShowcaseItem>();
   for (const id of ids) {

@@ -1224,3 +1224,34 @@ export function metaIntroQueries(cls: string): string[] {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return [];
   return META_INTRO_FIELDS.map((f) => `query ReactMediaMetaIntro($id: Int!) { node(id: $id) { ... on ${cls} { field: ${f} { html } } } }`);
 }
+
+/**
+ * Whether an API error only says the question named a field or type this installation does not have (GraphQL
+ * VALIDATION): the field counts as absent. Any other failure (rate limited, a node down, a timeout, a server error)
+ * is not an answer: the page must not be drawn without that part (the caller rethrows, and PHP answers this request).
+ */
+export function isSchemaMismatch(e: unknown): boolean {
+  const codes = e !== null && typeof e === 'object' ? (e as { codes?: unknown }).codes : undefined;
+  return Array.isArray(codes) && codes.length > 0 && codes.every((c) => c === 'VALIDATION');
+}
+
+/** The answer of a question about an optional field: `absent` when the installation lacks it; any other error thrown. */
+export async function optionalField<T>(question: Promise<T>, absent: T): Promise<T> {
+  try {
+    return await question;
+  } catch (e) {
+    if (isSchemaMismatch(e)) return absent;
+    throw e;
+  }
+}
+
+/**
+ * What a HEAD request for a stored file says: found (an image), missing (the site answers that it has none: 404,
+ * 410, or something that is not an image), or no answer (429, a server error, a redirect elsewhere: try again later).
+ */
+export function fileAnswer(status: number, contentType: string): 'found' | 'missing' | 'unknown' {
+  if (status >= 200 && status < 300) return contentType.startsWith('image/') ? 'found' : 'missing';
+  if (status === 404 || status === 410) return 'missing';
+  return 'unknown';
+}
+

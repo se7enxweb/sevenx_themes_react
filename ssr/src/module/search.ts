@@ -11,7 +11,7 @@
  */
 
 import { ExponentialGraphQLError, type ExponentialClient } from '@exponentialcms/client';
-import { aliasHref, formatDate, phpTrim, shorten, stripOrigin, stripTags, videoType, type ServiceConfig } from '../lib.js';
+import { aliasHref, formatDate, isSchemaMismatch, phpTrim, shorten, stripOrigin, stripTags, videoType, type ServiceConfig } from '../lib.js';
 import { videoThumb } from '../videothumb.js';
 import type { SearchData, SearchHit } from '../types.js';
 
@@ -60,7 +60,8 @@ async function probe(client: ExponentialClient, nodeId: number, typeName: string
       return shape;
     } catch (e) {
       if (missingField(e, field)) return 'absent';
-      if (!(e instanceof ExponentialGraphQLError)) return null;
+      // only a schema answer (VALIDATION) says the shape is wrong; a failed question (rate limited) learns nothing
+      if (!isSchemaMismatch(e)) return null;
     }
   }
   return null;
