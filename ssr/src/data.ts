@@ -829,8 +829,8 @@ const BASKET_FIELDS = `currency vatKnown
   totals { totalIncVat totalExVat shippingIncVat shippingExVat }`;
 const WISHLIST_FIELDS = 'items { id nodeId name count options { name value additionalPrice } }';
 
-const ACCOUNT_CHROME = 'name formToken formTokenField menu { profile edit password basket adminSiteAccess }';
-const PROFILE_FIELDS = `id login email name redirectIfDiscarded ${ACCOUNT_CHROME} links { apiKeysCanCreate apiKeysTotal apiKeysActive twoFactorSetup twoFactorPresent twoFactorActive twoFactorMethod passkeys sessions security bookmarks drafts orders pendingList notifications shop basketCount }`;
+const ACCOUNT_CHROME = 'id name formToken formTokenField menu { profile edit password basket adminSiteAccess }';
+const PROFILE_FIELDS = `login email redirectIfDiscarded ${ACCOUNT_CHROME} links { apiKeysCanCreate apiKeysTotal apiKeysActive twoFactorSetup twoFactorPresent twoFactorActive twoFactorMethod passkeys sessions security bookmarks drafts orders pendingList notifications shop basketCount }`;
 
 /** The accountForms query of a page kind. */
 /** signedIn: the visitor is signed in (the basket then also reads the user's header and form token). */
@@ -869,7 +869,8 @@ export async function loadSessionForms(config: ServiceConfig, kind: ModuleKind, 
   const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
   // an anonymous visitor's basket needs no account: the answer has no accountForms then
   const forms = obj(body.data?.['accountForms']) ?? (kind === 'basket' && !signedIn ? {} : null);
-  if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine('no accountForms');
+  // the reason names the first error's code and path (never its message, which may quote the visitor's data)
+  if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine(`no accountForms${graphQLErrorNote(body.errors)}`);
   const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
   const login = obj(forms['login']);
   const profile = obj(forms['profile']);
@@ -939,6 +940,15 @@ async function sessionFormToken(config: ServiceConfig, cookie: string, fetchImpl
   const header = formTokenHeader(await res.json().catch(() => null));
   if (!header) throw new NotMine('no form token for the signed-in session');
   return header;
+}
+
+/** The first GraphQL error's code and path, for the pass reason (pure): ' (FORBIDDEN at commerceWishlistGet)'. */
+export function graphQLErrorNote(errors: unknown): string {
+  const first = Array.isArray(errors) ? obj(errors[0]) : null;
+  if (!first) return '';
+  const code = str(obj(first['extensions'])?.['code']) ?? 'error';
+  const path = Array.isArray(first['path']) ? (first['path'] as unknown[]).filter((p) => typeof p === 'string' || typeof p === 'number').join('.') : '';
+  return ` (${code.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40)}${path !== '' ? ` at ${path.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 80)}` : ''})`;
 }
 
 /** The URL aliases of the products' nodes (media links each product at its alias), from the API, read anonymously. */
