@@ -13,9 +13,11 @@ The design **`react_media`** for Exponential 6: the `media` design of
 - **Completely optional.** A site switches between `media` and `react_media` at any time. When the Node.js service
   is down, the site renders with the PHP `media` design automatically.
 
-Status: **0.0.1.4, early development.** React renders the front page, landing and topic pages, articles, blog posts,
-news, categories, recipes and galleries, and the site map (each switched on by name in `ssr/site.config.json`; the
-tag cloud and the forgotten password page are ready and switched off); every other page comes from `media` through the design chain. The full list:
+Status: **0.0.1.7, early development.** React renders the front page, landing and topic pages, articles, blog posts,
+news, categories, recipes, galleries, videos, the contact form, the showcase and its blocks, the site map and tag
+cloud, search, the 404 page, the sign-in, registration and profile pages, the basket, wish list and checkout (each
+switched on by name in `ssr/site.config.json`); the edit form and every other page come from `media` through the
+design chain. The full list:
 [Assumptions and limitations](doc/eng-us/assumptions-and-limitations.md).
 
 ## Requirements
