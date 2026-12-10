@@ -207,7 +207,7 @@ export function layoutTypeClass(type: string): string {
 }
 
 /** Escapes text for a `<script type="application/json">` body (no `</script>`, no HTML comment openers). */
-export { extractThemeAssets, themeAssets, resetThemeCache, ThemeUnavailable } from './theme.js';
+export { extractThemeAssets, themeAssets, resetThemeCache, ThemeUnavailable, themeKey, keptThemeKey } from './theme.js';
 
 export function jsonForScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -1431,6 +1431,17 @@ export function fileAnswer(status: number, contentType: string): 'found' | 'miss
 export function sessionCookieKey(cookie: string): string | null {
   const m = /(?:^|;\s*)(eZSESSID[^=;]*)=([^;]*)/.exec(cookie);
   return m && m[2] !== '' ? `${m[1]}=${m[2]}` : null;
+}
+
+/**
+ * What a signed-in session's kept reader and page data are keyed by (pure; hashed by the caller): the session cookie and
+ * whether the kernel's is_logged_in cookie is set, or null without a session. A sign-in gets a new session id (the
+ * kernel regenerates the session) and sets is_logged_in, so a form token kept from before a sign-in, a sign-out or
+ * another account's sign-in is never used for the new state: each has a key of its own.
+ */
+export function sessionDataKeyMaterial(cookie: string): string | null {
+  const raw = sessionCookieKey(cookie);
+  return raw === null ? null : `${raw}|${/(?:^|;\s*)is_logged_in=true(?:;|$)/.test(cookie) ? 1 : 0}`;
 }
 
 /**
