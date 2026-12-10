@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { sessionReader, loadEditorSidebar, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, sessionDataKeyMaterial, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
+import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, sessionDataKeyMaterial, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads, formTokenMetasFirst } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { keptThemeKey, themeAssets, themeKey, ThemeUnavailable } from './theme.js';
 import type { AccountChrome, DocumentData, PageData } from './types.js';
@@ -379,7 +379,7 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
       tailScripts: theme.tailScripts ?? [],
       clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
     };
-    const html = stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
+    const html = formTokenMetasFirst(stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`));
     return { at: Date.now(), html, tags: cacheTags, language: page.language, theme: themeKey(theme), ...(error?.error ? { status: error.error.status } : {}), ...(hasUserForm(page.zones.flatMap((z) => z.blocks)) ? { userForm: true } : {}) };
   } catch (e) {
     if (e instanceof NotMine || e instanceof SearchDeclined) return { at: Date.now(), pass: e.message };
@@ -408,7 +408,7 @@ function renderDocument(alias: string, page: PageData, isModule: boolean, theme:
     tailScripts: theme.tailScripts ?? [],
     clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
   };
-  return stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
+  return formTokenMetasFirst(stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`));
 }
 
 /**

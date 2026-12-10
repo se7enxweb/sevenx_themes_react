@@ -1350,6 +1350,24 @@ export function stripImagePreloads(html: string, keep: readonly string[] = []): 
   return top + html.slice(head);
 }
 
+/**
+ * ezformtoken's head marks of a signed-in user's page (csrf-param, csrf-token): the kernel's output filter writes
+ * them right after <head>, before the character set; React writes every <meta> after <meta charset> and the viewport.
+ * They are moved to where the kernel puts them (React hydrates head metas by their attributes, not by position).
+ */
+export function formTokenMetasFirst(html: string): string {
+  const open = html.indexOf('<head>');
+  const close = html.indexOf('</head>');
+  if (open < 0 || close < open) return html;
+  const metas: string[] = [];
+  const head = html.slice(open + 6, close).replace(/<meta name="csrf-(?:param|token)"[^>]*\/?>/g, (tag) => {
+    metas.push(tag);
+    return '';
+  });
+  if (metas.length === 0) return html;
+  return `${html.slice(0, open + 6)}${metas.join('')}${head}${html.slice(close)}`;
+}
+
 
 /**
  * The tag list under a full view (content/parts/tags.tpl): content_tags($content, '-main_topic') lists the tags of the

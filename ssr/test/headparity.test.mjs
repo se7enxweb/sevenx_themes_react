@@ -135,3 +135,11 @@ test('the recipe JSON-LD of an ng_recipe page, as media\'s recipe_schema operato
   });
   assert.equal(ldBlocks(renderDocument(plainDoc, { ...page, node: { ...page.node, classIdentifier: 'ng_article' }, full: { ...full, classIdentifier: 'ng_article' } })).length, 1);
 });
+
+test('a signed-in page: ezformtoken\'s csrf metas right after <head>, before the character set, as the kernel writes them', () => {
+  const account = { name: 'A', contentId: 9, formToken: 'tok123', formTokenField: 'ezxform_token', menu: { profile: true, edit: false, password: true, basket: true, adminHref: null } };
+  const html = renderDocument(plainDoc, { ...base, requestPath: '', account });
+  assert.match(html, /^<!DOCTYPE html><html lang="en-US"><head><meta name="csrf-param" content="ezxform_token"\/><meta name="csrf-token" id="ezxform_token_js" title="tok123" content="tok123"\/><meta charSet="utf-8"\/><meta name="viewport"/);
+  assert.equal(html.split('name="csrf-token"').length - 1, 1);
+  assert.doesNotMatch(renderDocument(plainDoc, { ...base, requestPath: '' }), /csrf-/);
+});
