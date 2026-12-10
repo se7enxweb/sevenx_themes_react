@@ -34,7 +34,9 @@ page. After that, the browser sends the session cookie with every request:
   the visitor's own cookie and form token (`sessionReader()` in `ssr/src/data.ts`), so the header shows the user's
   name, Sign out and account links, and the page shows what the user may read. The menus stay the shared anonymous
   ones. That render is never kept (`Cache-Control: private, no-store`, `X-Exp-SSR-Cache: BYPASS`, `Vary: Cookie`);
-  the browser hydrates it with the same account. Signed-in editors get the in-place editor on these pages.
+  the browser hydrates it with the same account. The session's form token, account and page data (never HTML,
+  never shared) are kept 45 s by a hash of its cookie (`EXP_SSR_SESSION_DATA_SECONDS`), so its next views ask the
+  API nothing; a signed-in render may take up to 8 s (`EXP_SSR_SIGNED_IN_WAIT_MS`) before PHP answers it. Signed-in editors get the in-place editor on these pages.
 - **In the browser**, the hydrating script compares the page with the visitor (`drawnForOtherVisitor()` in
   `ssr/src/lib.ts`): a page without an account in a signed-in browser, or with one after a sign-out (a copy from the
   browser's cache or its back-forward cache), is loaded again once, at most once per address and half minute.

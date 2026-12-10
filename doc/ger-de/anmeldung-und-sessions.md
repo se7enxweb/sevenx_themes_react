@@ -34,7 +34,10 @@ Weiterleitung) ist die PHP-Seite. Danach sendet der Browser das Session-Cookie m
   `<prefix>/graphql/query` mit dem eigenen Cookie und Formular-Token des Besuchers gelesen (`sessionReader()` in
   `ssr/src/data.ts`), der Kopf zeigt also seinen Namen, Abmelden und seine Konto-Links, und die Seite zeigt, was er
   lesen darf. Die Menüs bleiben die geteilten anonymen. Diese Seite wird nie behalten (`Cache-Control: private,
-  no-store`, `X-Exp-SSR-Cache: BYPASS`, `Vary: Cookie`); der Browser hydriert sie mit demselben Konto. Angemeldete
+  no-store`, `X-Exp-SSR-Cache: BYPASS`, `Vary: Cookie`); der Browser hydriert sie mit demselben Konto. Formular-Token, Konto und Seitendaten der Session (nie HTML, nie
+  geteilt) werden 45 s über einen Hash ihres Cookies gemerkt (`EXP_SSR_SESSION_DATA_SECONDS`), ihre nächsten Seiten
+  fragen die API also nichts; eine Seite für Angemeldete darf bis zu 8 s dauern (`EXP_SSR_SIGNED_IN_WAIT_MS`), bevor
+  PHP antwortet. Angemeldete
   Redakteure bekommen auf diesen Seiten den Inline-Editor.
 - **Im Browser** vergleicht das Skript beim Hydrieren die Seite mit dem Besucher (`drawnForOtherVisitor()` in
   `ssr/src/lib.ts`): Eine Seite ohne Konto in einem angemeldeten Browser oder mit Konto nach der Abmeldung (eine

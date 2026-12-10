@@ -1487,6 +1487,9 @@ export class ExpiringMap<V> {
     }
     this.items.set(key, { value, until: now + this.ttlMs });
   }
+  delete(key: string): void {
+    this.items.delete(key);
+  }
   get size(): number {
     return this.items.size;
   }

@@ -285,7 +285,34 @@ const inflight = new Map<string, Promise<Entry>>();
 /** A page drawn for one signed-in visitor: the API read with the visitor's session, the user's header. */
 interface SessionRender {
   client: ExponentialClient;
-  account: AccountChrome;
+  account: Promise<AccountChrome>;
+  /** the session's key (a hash of its cookie) for its own page data, or null: nothing kept */
+  key: string | null;
+}
+
+/**
+ * A signed-in session's reader and its pages' data (never HTML, never shared): kept SESSION_DATA_MS (45 s, env
+ * EXP_SSR_SESSION_DATA_SECONDS) by a hash of the session cookie, so the session's next pages skip the form token, the
+ * account and the reads of a page it saw just now. Each request still draws its own HTML.
+ */
+const SESSION_DATA_MS = Number(process.env['EXP_SSR_SESSION_DATA_SECONDS'] ?? 45) * 1000;
+const sessionReaders = new ExpiringMap<Promise<SessionRender>>(SESSION_DATA_MS, 2000);
+const sessionPages = new ExpiringMap<Promise<Awaited<ReturnType<typeof loadPage>>>>(SESSION_DATA_MS, 5000);
+/** How long a signed-in visitor's page may take before PHP answers (EXP_SSR_SIGNED_IN_WAIT_MS, default 8000). */
+const SIGNED_IN_WAIT_MS = Number(process.env['EXP_SSR_SIGNED_IN_WAIT_MS'] ?? 8000);
+
+function sessionRender(cookie: string): Promise<SessionRender> {
+  const raw = sessionCookieKey(cookie);
+  const key = raw === null ? null : createHash('sha256').update(`${raw}|${cookie.includes('is_logged_in=true') ? 1 : 0}`).digest('hex');
+  const kept = key === null ? undefined : sessionReaders.get(key);
+  if (kept) return kept;
+  const p = sessionReader(config, cookie, fetch).then((r) => ({ ...r, key }));
+  if (key !== null) {
+    sessionReaders.set(key, p);
+    // a failed reader or account is not kept: the next request asks again
+    p.then((r) => r.account).catch(() => sessionReaders.delete(key));
+  }
+  return p;
 }
 
 async function produce(alias: string, viewPath = '', session?: SessionRender): Promise<Entry> {
@@ -311,14 +338,25 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
     const searchPromise = route?.kind === 'search' ? loadSearch(client, config, viewPath) : Promise.resolve(null);
     searchPromise.catch(() => undefined);
     const reader = session?.client ?? client;
-    const loaded = await (route ? loadModulePage(client, config, alias, route, chrome) : nodeView ? loadNodeViewPage(reader, config, alias, nodeView) : loadPage(reader, config, alias, client));
+    const loadSessionPage = (s: SessionRender): ReturnType<typeof loadPage> => {
+      const k = s.key === null ? null : `${s.key}|${alias}`;
+      const kept = k === null ? undefined : sessionPages.get(k);
+      if (kept) return kept;
+      const p = loadPage(s.client, config, alias, client);
+      if (k !== null) {
+        sessionPages.set(k, p);
+        p.catch(() => sessionPages.delete(k));
+      }
+      return p;
+    };
+    const loaded = await (route ? loadModulePage(client, config, alias, route, chrome) : nodeView ? loadNodeViewPage(reader, config, alias, nodeView) : session ? loadSessionPage(session) : loadPage(reader, config, alias, client));
     const found = await searchPromise;
     const theme = await themePromise;
     const { page, cacheTags } = loaded;
     // the footer's Print, OPML and Outline links: the address as asked for (the search page keeps its view parameters)
     page.requestPath = `${alias}${viewPath}`.replace(/^\/+|\/+$/g, '');
     // the signed-in visitor's header (name, sign-out, account links); hydration reads the same data
-    if (session) page.account = session.account;
+    if (session) page.account = await session.account;
     if (found && page.module) {
       page.module.search = found.search;
       cacheTags.push(...found.cacheTags.filter((t) => !cacheTags.includes(t)));
@@ -370,16 +408,17 @@ function renderDocument(alias: string, page: PageData, isModule: boolean, theme:
 /**
  * A content page for a signed-in visitor: drawn on every request with the visitor's own session on the API reads
  * (sessionReader: the user's header, what the user may read; the shared chrome stays anonymous), never kept in the page
- * cache (private, no-store, X-Exp-SSR-Cache: BYPASS). At most WAIT_MS, then PHP answers this request.
+ * cache (private, no-store, X-Exp-SSR-Cache: BYPASS); the session's page data is kept a short while (sessionRender).
+ * At most SIGNED_IN_WAIT_MS, then PHP answers this request.
  */
 async function renderSignedIn(req: IncomingMessage, res: ServerResponse, rid: string, path: string, alias: string, cookie: string): Promise<void> {
   const t0 = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const work = sessionReader(config, cookie, fetch).then((session) => produce(alias, '', session));
+    const work = sessionRender(cookie).then((session) => produce(alias, '', session));
     work.catch(() => undefined);
     const late = new Promise<Entry>((resolve) => {
-      timer = setTimeout(() => resolve({ at: Date.now(), pass: `render takes longer than ${WAIT_MS} ms` }), WAIT_MS);
+      timer = setTimeout(() => resolve({ at: Date.now(), pass: `render takes longer than ${SIGNED_IN_WAIT_MS} ms` }), SIGNED_IN_WAIT_MS);
     });
     const entry = await Promise.race([work, late]);
     if (entry.pass !== undefined) return pass(res, rid, entry.pass, path);

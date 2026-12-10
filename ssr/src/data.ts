@@ -1054,7 +1054,7 @@ export async function loadEditorSidebar(config: ServiceConfig, cookie: string, f
  * may read; and the user's header (accountForms.profile: name, form token, menu). Never cached; NotMine when the
  * session has no form token or no account (the page is then left to PHP).
  */
-export async function sessionReader(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch = fetch): Promise<{ client: ExponentialClient; account: AccountChrome }> {
+export async function sessionReader(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch = fetch): Promise<{ client: ExponentialClient; account: Promise<AccountChrome> }> {
   const token = await sessionFormToken(config, cookie, fetchImpl);
   const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
   const sessionFetch: FetchLike = (input, init) => {
@@ -1075,8 +1075,14 @@ export async function sessionReader(config: ServiceConfig, cookie: string, fetch
     return fetchImpl(endpoint, { ...init, method: 'POST', body, headers, redirect: 'manual' });
   };
   const client = createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, fetch: sessionFetch });
-  const answer = await client.execute<Raw>(`query ReactMediaAccount { accountForms { profile { ${ACCOUNT_CHROME} } } }`);
-  const profile = obj(obj(answer.data?.['accountForms'])?.['profile']);
+  // the account is asked next to the page's own questions (the caller awaits it when it draws the header)
+  const account = client.execute<Raw>(`query ReactMediaAccount { accountForms { profile { ${ACCOUNT_CHROME} } } }`).then((answer) => accountChrome(obj(obj(answer.data?.['accountForms'])?.['profile'])));
+  account.catch(() => undefined);
+  return { client, account };
+}
+
+/** accountForms.profile as the header's account (pure); NotMine without one. */
+function accountChrome(profile: Raw | null): AccountChrome {
   if (!profile) throw new NotMine('no account');
   const menu = obj(profile['menu']);
   const account: AccountChrome = {
@@ -1086,7 +1092,7 @@ export async function sessionReader(config: ServiceConfig, cookie: string, fetch
     formTokenField: str(profile['formTokenField']) ?? 'ezxform_token',
     menu: { profile: menu?.['profile'] === true, edit: menu?.['edit'] === true, password: menu?.['password'] === true, basket: menu?.['basket'] === true, adminHref: adminHref(str(menu?.['adminSiteAccess'])) },
   };
-  return { client, account };
+  return account;
 }
 
 /**

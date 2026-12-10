@@ -155,6 +155,25 @@ test('a signed-in member: drawn by React for the member on every request, with t
   });
 });
 
+test('a session\'s page data is kept a short while for that session only: the next view asks nothing, HTML is still drawn per request', async () => {
+  const site = await fakeSite({ admin: null });
+  await withService(site, async (base) => {
+    const first = await get(base, '/react/kept-for-session', MEMBER);
+    assert.match(first.html, /User member1/);
+    // (the stand-in's pages are error pages, which are not kept: the session's token and account are)
+    const ops = () => site.asked.filter((a) => ['token', 'ReactMediaAccount'].includes(a.op)).length;
+    const before = ops();
+    const again = await get(base, '/react/kept-for-session', MEMBER);
+    assert.equal(again.cache, 'BYPASS');
+    assert.equal(again.res.headers.get('cache-control'), 'private, no-store');
+    assert.match(again.html, /User member1/);
+    assert.equal(ops(), before, 'no token or account question for the second view');
+    const other = await get(base, '/react/kept-for-session', 'eZSESSID=member2; is_logged_in=true');
+    assert.match(other.html, /User member2/); assert.doesNotMatch(other.html, /User member1/);
+    assert.ok(ops() > before, 'another session asks for itself');
+  });
+});
+
 test('two members never see each other\'s page', async () => {
   const site = await fakeSite({ admin: null });
   await withService(site, async (base) => {
