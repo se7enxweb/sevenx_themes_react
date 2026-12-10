@@ -113,7 +113,9 @@ test('the page: the form posts to content/edit with the form token first, and it
 // a signed-in editor's POST to graphql/query is refused by ezformtoken without the session's form token: the service
 // reads it from graphql/token with the editor's cookie and sends it in X-CSRF-Token; without one the form stays PHP's
 // (dist/server.js against a stand-in site and API)
-async function editSite(tokenStatus) {
+const SIDEBAR = '<exp-wt data-config="{&quot;anonymous&quot;:false,&quot;node&quot;:0}"></exp-wt><script src="/var/site/cache/public/javascript/expwt.js" defer></script>';
+
+async function editSite(tokenStatus, sidebar = '') {
   const { createServer } = await import('node:http');
   const form = JSON.parse(fixture('edit-form-ng_htmlbox.api.json'));
   const seen = [];
@@ -124,6 +126,7 @@ async function editSite(tokenStatus) {
       seen.push({ method: req.method, url: req.url, cookie: req.headers['cookie'] ?? null, csrf: req.headers['x-csrf-token'] ?? null, body });
       const json = (status, data) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
       if (req.method === 'GET' && req.url === '/react/graphql/token') return tokenStatus === 200 ? json(200, { token: '0123456789abcdef0123456789abcdef01234567', field: 'ezxform_token' }) : json(tokenStatus, {});
+      if (req.method === 'GET' && req.url.startsWith('/react/content/edit/')) { res.writeHead(sidebar === null ? 500 : 200, { 'Content-Type': 'text/html' }); return res.end(`<html><head></head><body><form id="editform"></form>${sidebar ?? ''}</body></html>`); }
       if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html><head><link rel="stylesheet" href="/var/a_all.css"></head><body></body></html>'); }
       if (body.includes('ReactMediaEditForm')) return json(200, { data: { editorialDraftsForm: form, accountForms: { profile: null } } });
       return json(200, { data: {} });
@@ -186,4 +189,44 @@ test('no session form token: no form query, the edit form is PHP\'s with the rea
     assert.equal(res.headers.get('x-exp-ssr-reason'), 'form token 403');
     assert.equal(site.seen.some((s) => s.method === 'POST' && s.body.includes('ReactMediaEditForm')), false);
   });
+});
+
+test('an editor with the editor sidebar gets it on the React form, byte for byte as the kernel puts it before </body>', async () => {
+  const site = await editSite(200, SIDEBAR);
+  const cookie = 'eZSESSID=abc; is_logged_in=true';
+  await withEditService(site, async (base) => {
+    const res = await fetch(`${base}/react/content/edit/62039/2/eng-US`, { headers: { Cookie: cookie }, redirect: 'manual' });
+    const html = await res.text();
+    assert.equal(res.headers.get('x-exp-render'), 'react-ssr');
+    assert.ok(html.includes(`${SIDEBAR}</body>`), 'the sidebar right before </body>');
+    assert.equal(html.split('<exp-wt').length, 2, 'once');
+    const copy = site.seen.find((s) => s.method === 'GET' && s.url === '/react/content/edit/62039/2/eng-US');
+    assert.equal(copy?.cookie, cookie, "the kernel's copy is read with the editor's cookie");
+  });
+});
+
+test('an editor without the sidebar gets none; a kernel copy that cannot be read leaves the form to PHP', async () => {
+  const none = await editSite(200, '');
+  await withEditService(none, async (base) => {
+    const res = await fetch(`${base}/react/content/edit/62039/2/eng-US`, { headers: { Cookie: 'eZSESSID=abc; is_logged_in=true' }, redirect: 'manual' });
+    const html = await res.text();
+    assert.equal(res.headers.get('x-exp-render'), 'react-ssr');
+    assert.equal(html.includes('<exp-wt'), false);
+  });
+  const broken = await editSite(200, null);
+  await withEditService(broken, async (base) => {
+    const res = await fetch(`${base}/react/content/edit/62039/2/eng-US`, { headers: { Cookie: 'eZSESSID=abc; is_logged_in=true' }, redirect: 'manual' });
+    await res.text();
+    assert.equal(res.headers.get('x-exp-ssr'), 'pass');
+    assert.equal(res.headers.get('x-exp-ssr-reason'), 'editor sidebar: kernel page 500');
+  });
+});
+
+test('sidebarMarkup and withSidebar: the element and script as expwt writes them, put in once before </body>', async () => {
+  const { sidebarMarkup, withSidebar } = await import('../dist/lib.js');
+  assert.equal(sidebarMarkup(`<html><body><p>x</p>${SIDEBAR}</body></html>`), SIDEBAR);
+  assert.equal(sidebarMarkup('<html><body><p>x</p></body></html>'), '');
+  assert.equal(withSidebar('<html><body><p>x</p></body></html>', SIDEBAR), `<html><body><p>x</p>${SIDEBAR}</body></html>`);
+  assert.equal(withSidebar(`<html><body>${SIDEBAR}</body></html>`, SIDEBAR), `<html><body>${SIDEBAR}</body></html>`);
+  assert.equal(withSidebar('<html><body></body></html>', ''), '<html><body></body></html>');
 });

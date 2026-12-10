@@ -16,7 +16,10 @@ discarding, validation errors and workflows stay the kernel's. What it shows com
 `editorial.drafts.form` (the set `editorial`, switched on for the react siteaccess), read with the editor's own
 session on every request and never cached. Every other class or datatype, a draft another user holds the edit lock
 of, a translation and any visitor without a session get media's PHP form, with the reason (`edit form: <class> not
-ported`, `edit form: locked`, ...).
+ported`, `edit form: locked`, ...). An editor with the editor sidebar (expwt, policy `expwt/use`) gets it on the
+React form: the service reads the kernel's own copy of the same form with the editor's session and puts its sidebar
+element and script into the page byte for byte, before </body> as the kernel does (the form goes to PHP when that copy
+cannot be read, reason `editor sidebar: kernel page <status>`).
 
 ## Editing in place
 

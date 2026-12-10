@@ -18,11 +18,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { sessionReader, loadEditorSidebar, loadEditForm, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
+import { sessionReader, loadEditorSidebar, loadEditorSidebarMarkup, loadEditForm, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { editFormDecline } from './module/editform/api.js';
 import { editFormWrapperHtml } from './module/editform/markup.js';
 import { Document } from './Document.js';
-import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, editFormAddress, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
+import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, editFormAddress, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads, withSidebar } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { AccountChrome, DocumentData, PageData } from './types.js';
@@ -548,7 +548,8 @@ async function renderEditForm(req: IncomingMessage, res: ServerResponse, rid: st
     const decline = editFormDecline(answer.form);
     if (decline) return pass(res, rid, decline, path);
     const form = answer.form;
-    const [{ page }, theme] = await Promise.all([loadModulePage(client, config, alias, { kind: 'edit', title: form.objectName }), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT)]);
+    // the editor sidebar (expwt) as the kernel puts it into its own copy of this form for this user, next to the page
+    const [{ page }, theme, sidebar] = await Promise.all([loadModulePage(client, config, alias, { kind: 'edit', title: form.objectName }), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT), loadEditorSidebarMarkup(config, path, cookie, fetch)]);
     const editForm = {
       objectName: form.objectName,
       className: form.className,
@@ -562,7 +563,7 @@ async function renderEditForm(req: IncomingMessage, res: ServerResponse, rid: st
     };
     // the stylesheets and scripts the additional templates require, after the theme's own (media packs them into its bundles)
     const pageTheme = { ...theme, stylesheets: [...theme.stylesheets, ...(form.page?.stylesheets ?? [])], headScripts: [...theme.headScripts, ...(form.page?.scripts ?? [])] };
-    const html = renderDocument(alias, { ...page, account: answer.account, editForm }, true, pageTheme);
+    const html = withSidebar(renderDocument(alias, { ...page, account: answer.account, editForm }, true, pageTheme), sidebar);
     stats.rendered++;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',

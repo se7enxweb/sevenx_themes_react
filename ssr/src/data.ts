@@ -4,7 +4,7 @@ import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, 
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
 import { PHP_MODULES } from './lib.js';
-import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader, getsEditorSidebar, type EditFormAddress } from './lib.js';
+import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader, getsEditorSidebar, sidebarMarkup, type EditFormAddress } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
@@ -1195,6 +1195,22 @@ export function editFormQuery(address: EditFormAddress): string {
  * checks the session, content/edit, that the draft is the visitor's, and takes the edit lock as opening the PHP page
  * does. Never cached. A refusal, an error or an answer without the form throws NotMine: the page is left to PHP.
  */
+/**
+ * The editor sidebar (expwt) the kernel puts into the same page for this user: the kernel's own copy of the address
+ * (X-Exp-SSR: off, the user's cookie), from which only the sidebar's element and script are taken (lib.ts
+ * sidebarMarkup()); '' for a user without it. The sidebar's settings, packed script and the user's access stay the
+ * kernel's. NotMine when the kernel's copy cannot be read, so the page is never drawn without a sidebar it should have.
+ */
+export async function loadEditorSidebarMarkup(config: ServiceConfig, path: string, cookie: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const url = `${config.siteUrl}${path}`;
+  const headers: Record<string, string> = { 'X-Exp-SSR': 'off', 'User-Agent': 'exp-react-ssr', Accept: 'text/html', Cookie: cookie };
+  const self = ownRequestSignature(url, 'GET');
+  if (self) headers['X-Exp-Self'] = self;
+  const res = await fetchImpl(url, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
+  if (res.status !== 200) throw new NotMine(`editor sidebar: kernel page ${res.status}`);
+  return sidebarMarkup(await res.text());
+}
+
 export async function loadEditForm(config: ServiceConfig, address: EditFormAddress, cookie: string, fetchImpl: typeof fetch = fetch): Promise<EditFormAnswer> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: cookie };
   const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;

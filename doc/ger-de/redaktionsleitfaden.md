@@ -17,7 +17,10 @@ bleiben. Die Daten kommen aus der API-Operation `editorial.drafts.form` (Set `ed
 eingeschaltet), bei jeder Anfrage mit der Sitzung des Redakteurs gelesen und nie gecacht. Jede andere Klasse oder
 jeder andere Datentyp, ein Entwurf, dessen Bearbeitungssperre ein anderer Benutzer hält, eine Übersetzung und jeder
 Besucher ohne Sitzung bekommen das PHP-Formular von media, mit dem Grund (`edit form: <Klasse> not ported`,
-`edit form: locked`, ...).
+`edit form: locked`, ...). Ein Redakteur mit der Redaktionsleiste (expwt, Richtlinie `expwt/use`) bekommt sie
+auch im React-Formular: der Dienst liest die Kopie desselben Formulars beim Kernel mit der Sitzung des Redakteurs und
+setzt Element und Skript der Leiste Byte für Byte vor </body> ein, wie der Kernel (kann die Kopie nicht gelesen werden,
+bekommt PHP das Formular, Grund `editor sidebar: kernel page <Status>`).
 
 ## Direkt auf der Seite bearbeiten
 

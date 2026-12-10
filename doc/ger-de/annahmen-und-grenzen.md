@@ -42,7 +42,8 @@ offen ist nur, welche Seiten React beantwortet.
 | 404-Seite einer Adresse, zu der nichts passt, oder eines nicht verfügbaren Inhalts | React, mit der Fehlerseite und dem Status von media | immer |
 | Anmeldung (`user/login`), Registrierung (`user/register`) | React (eingeschaltet), je Session, braucht `accountForms` der API (siehe [Anmeldung und Sessions](anmeldung-und-sessions.md)) | `enabledModules` |
 | Profil (`user/edit`) | React (eingeschaltet) für angemeldete Besucher, je Session; braucht `graphql/token` des Kernels | `enabledModules` |
-| Das Bearbeitungsformular (`content/edit`), Tag-Seiten, Kasse und andere Shop-Seiten, jede andere Klasse | PHP | |
+| Das Bearbeitungsformular des eigenen HTML-Box-Entwurfs eines angemeldeten Redakteurs (`content/edit/<ID>/<Version>/<Sprache>`), mit der Redaktionsleiste für Redakteure, die sie haben | React (eingeschaltet), pro Session, nie gecacht; braucht das API-Set `editorial` | `enabledModules` |
+| Jedes andere Bearbeitungsformular (andere Klassen, Öffnen eines Entwurfs, Übersetzungen, ein gesperrter Entwurf), Tag-Seiten, andere Shop-Seiten, jede andere Klasse | PHP | |
 | Jede andere Seite mit View-Parametern (`(offset)/12`) oder mit Query-String | PHP | |
 | Eine Seite, deren Layout einen nicht portierten Block enthält | PHP | `RENDERED_BLOCKS` |
 

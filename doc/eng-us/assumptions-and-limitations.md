@@ -40,7 +40,8 @@ is only which pages React answers.
 | 404 page of an address that matches nothing, or content that is not available | React, with media's error page and status | always |
 | Sign-in (`user/login`), registration (`user/register`) | React (switched on), per session, needs the API's `accountForms` (see [Auth and sessions](auth-and-sessions.md)) | `enabledModules` |
 | Profile (`user/edit`) | React (switched on) for a signed-in visitor, per session; needs the kernel's `graphql/token` | `enabledModules` |
-| The edit form (`content/edit`), tags pages, checkout and other shop pages, any other class | PHP | |
+| The edit form of a signed-in editor's own HTML box draft (`content/edit/<id>/<version>/<language>`), with the editor sidebar for an editor who has it | React (switched on), per session, never cached; needs the API set `editorial` | `enabledModules` |
+| Any other edit form (other classes, opening a draft, translations, a locked draft), tags pages, other shop pages, any other class | PHP | |
 | Any other page with view parameters (`(offset)/12`), or with a query string | PHP | |
 | A page whose layout has an unported block | PHP | `RENDERED_BLOCKS` |
 
