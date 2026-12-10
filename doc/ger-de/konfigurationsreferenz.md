@@ -22,6 +22,7 @@ Werden beim Start gelesen; nach einer Änderung den Dienst neu starten. Mit syst
 | `EXP_SSR_PATH_PREFIX` | keins | das URI-Präfix des Siteaccess; `react`, `/react` und `/react/` bedeuten alle `/react` |
 | `EXP_SSR_API_TIMEOUT_MS` | `4000` | wie lange eine API-Antwort höchstens dauern darf (0 oder weniger heißt: der Standard) |
 | `EXP_SSR_HEAD_TIMEOUT_MS` | `3000` | wie lange das Lesen des Seitenkopfs von media höchstens dauern darf (ein Lesen für alle wartenden Seiten); schlägt es fehl, gilt der letzte gute Kopf, sonst geht die Seite an PHP (`media head unavailable`) |
+| `EXP_SSR_THEME_SECONDS` | `60` | wie lange der Seitenkopf von media (Stylesheets, Kopfskripte, Datenblöcke, die Skripte am Ende des Body, mit ihren Pack-Stempeln) aufbewahrt wird, bevor er neu gelesen wird; eine aufbewahrte Seite mit einem anderen Kopf wird neu gerendert |
 | `EXP_SSR_LOG` | stdout | eine Logdatei, eine JSON-Zeile je Anfrage |
 | `EXP_SSR_API_KEY` | keiner | ein öffentlicher Lese-Key (`exp:graphql:public-key`); die API zählt den Dienst gegen ein eigenes Limit |
 | `EXP_SSR_SITE_CONFIG` | `ssr/site.config.json` | eine andere Datei mit den Site-Einstellungen |

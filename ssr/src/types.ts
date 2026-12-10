@@ -264,6 +264,10 @@ export interface DocumentData {
   siteUrl: string;
   stylesheets: string[];
   headScripts: string[];
+  /** media's head JSON data blocks (exp-yt-config), as media wrote them (theme.ts) */
+  headConfigs?: { id: string; json: string }[];
+  /** the scripts that end media's body (exp-sw-config, the service worker's and the image swap's packed scripts) */
+  tailScripts?: ({ src: string } | { id: string; json: string })[];
   clientScript: string | null;
 }
 

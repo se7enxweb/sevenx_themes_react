@@ -5,7 +5,7 @@ import { extractThemeAssets, themeAssets, resetThemeCache, ageThemeCache, ThemeU
 test('extractThemeAssets: media\'s stylesheets and its first head script, print sheets left out', () => {
   const html = `<html><head><script src="/var/x/guard.js"></script><link rel="stylesheet" href="https://site.test/var/a_all.css">
     <link rel="stylesheet" type="text/css" href="/p.css" media="print"><script src="/var/x/big.js"></script></head><body><link rel="stylesheet" href="/body.css"></body></html>`;
-  assert.deepEqual(extractThemeAssets(html, 'https://site.test'), { stylesheets: ['/var/a_all.css'], headScripts: ['/var/x/guard.js'] });
+  assert.deepEqual(extractThemeAssets(html, 'https://site.test'), { stylesheets: ['/var/a_all.css'], headScripts: ['/var/x/guard.js'], headConfigs: [], tailScripts: [] });
 });
 
 const HEAD = '<html><head><script src="/g.js"></script><link rel="stylesheet" href="/var/a_all.css"></head><body></body></html>';

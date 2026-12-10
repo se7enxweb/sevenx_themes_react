@@ -207,7 +207,7 @@ export function layoutTypeClass(type: string): string {
 }
 
 /** Escapes text for a `<script type="application/json">` body (no `</script>`, no HTML comment openers). */
-export { extractThemeAssets, themeAssets, resetThemeCache, ageThemeCache, ThemeUnavailable } from './theme.js';
+export { extractThemeAssets, themeAssets, resetThemeCache, ageThemeCache, ThemeUnavailable, themeKey, keptThemeKey } from './theme.js';
 
 export function jsonForScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -1374,6 +1374,24 @@ export function stripImagePreloads(html: string, keep: readonly string[] = []): 
   return top + html.slice(head);
 }
 
+/**
+ * ezformtoken's head marks of a signed-in user's page (csrf-param, csrf-token): the kernel's output filter writes
+ * them right after <head>, before the character set; React writes every <meta> after <meta charset> and the viewport.
+ * They are moved to where the kernel puts them (React hydrates head metas by their attributes, not by position).
+ */
+export function formTokenMetasFirst(html: string): string {
+  const open = html.indexOf('<head>');
+  const close = html.indexOf('</head>');
+  if (open < 0 || close < open) return html;
+  const metas: string[] = [];
+  const head = html.slice(open + 6, close).replace(/<meta name="csrf-(?:param|token)"[^>]*\/?>/g, (tag) => {
+    metas.push(tag);
+    return '';
+  });
+  if (metas.length === 0) return html;
+  return `${html.slice(0, open + 6)}${metas.join('')}${head}${html.slice(close)}`;
+}
+
 
 /**
  * The tag list under a full view (content/parts/tags.tpl): content_tags($content, '-main_topic') lists the tags of the
@@ -1455,6 +1473,17 @@ export function fileAnswer(status: number, contentType: string): 'found' | 'miss
 export function sessionCookieKey(cookie: string): string | null {
   const m = /(?:^|;\s*)(eZSESSID[^=;]*)=([^;]*)/.exec(cookie);
   return m && m[2] !== '' ? `${m[1]}=${m[2]}` : null;
+}
+
+/**
+ * What a signed-in session's kept reader and page data are keyed by (pure; hashed by the caller): the session cookie and
+ * whether the kernel's is_logged_in cookie is set, or null without a session. A sign-in gets a new session id (the
+ * kernel regenerates the session) and sets is_logged_in, so a form token kept from before a sign-in, a sign-out or
+ * another account's sign-in is never used for the new state: each has a key of its own.
+ */
+export function sessionDataKeyMaterial(cookie: string): string | null {
+  const raw = sessionCookieKey(cookie);
+  return raw === null ? null : `${raw}|${/(?:^|;\s*)is_logged_in=true(?:;|$)/.test(cookie) ? 1 : 0}`;
 }
 
 /**

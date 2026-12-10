@@ -20,7 +20,11 @@ media-Designs. Diese Seite erklärt ihr Zusammenspiel und wie man erkennt, welch
   (`inflight`).
 - Den Seitenkopf von media, den jede Seite verlinkt, liest der Dienst in höchstens `EXP_SSR_HEAD_TIMEOUT_MS`
   (3000 ms), einmal für alle wartenden Seiten; schlägt das Lesen fehl, gilt der letzte gute Kopf, sonst geht die Seite
-  an PHP.
+  an PHP. Der Kopf wird `EXP_SSR_THEME_SECONDS` (60 s) aufbewahrt: seine Stylesheets, das erste Kopfskript, die
+  Datenblöcke des Kopfs von media (exp-yt-config) und die Skripte am Ende des Body von media (exp-sw-config, die
+  Skripte des Service Workers und des Bildtauschs), mit ihren Pack-Stempeln. Eine aufbewahrte Seite mit einem anderen
+  Kopf (ein neuer Pack-Stempel nach einem Deploy) wird nie ausgeliefert, sondern wie eine Seite ohne Kopie neu
+  gerendert, sodass keine Seite auf eine gepackte Datei verweist, die es nicht mehr gibt.
 - Suchseiten haben einen eigenen Cache: nur im Speicher, 200 Suchen, frisch für `EXP_SSR_CACHE_TTL`, danach neu
   gerendert, während der Besucher wartet; bei jedem Leeren geleert, nie auf die Platte geschrieben oder vorgewärmt.
 - Eine 404-Seite wird wie jede Seite aufbewahrt, solange sie frisch ist, aber nie veraltet ausgeliefert und nie auf die
