@@ -96,7 +96,6 @@ test('an editor (admin sign-in) gets PHP for every page, asked once per session 
   const s = await site('admin');
   await withService(s, async (base) => {
     const cookie = 'eZSESSID=editor1; is_logged_in=true';
-    assert.equal(await reason(base, '/react/fitness', cookie), 'signed in');
     assert.equal(await reason(base, '/react/user/edit', cookie), 'editor sidebar: pending');
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(await reason(base, '/react/user/edit', cookie), 'editor sidebar');

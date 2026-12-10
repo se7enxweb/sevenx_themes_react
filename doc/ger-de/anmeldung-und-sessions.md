@@ -27,20 +27,21 @@ Der Kernel meldet Menschen an. React zeichnet sein Anmeldeformular (`user/login`
 das von media an den Kernel, und jede Antwort nach dem Absenden (ein falsches Passwort, der zweite Anmeldeschritt, die
 Weiterleitung) ist die PHP-Seite. Danach sendet der Browser das Session-Cookie mit jedem Request:
 
-- **Inhaltsseiten** kommen aus einem Cache, den sich alle Besucher teilen, und werden nur für Besucher gezeichnet,
-  die **nicht angemeldet** sind. Ein angemeldeter Besucher (das Cookie `is_logged_in=true` des Kernels) bekommt
-  sofort die PHP-Seite (`X-Exp-SSR-Reason: signed in`): den Kopf mit seinen eigenen Links und der Abmeldung, und was
-  er lesen darf. Für eine solche Anfrage wird keine API gefragt und nichts behalten: Eine Seite, die für einen
-  Besucher gezeichnet wurde, geht nie an einen anderen. Ein Besucher mit anonymer Session (ein `eZSESSID...`-Cookie
-  ohne Anmeldung, etwa ein Warenkorb) bekommt weiter die Seite aus dem Cache, mit `Cache-Control: private, no-store`.
-  Seiten für Besucher ohne Session tragen `Vary: Cookie`, damit ein Browser seine Kopie nach einer Anmeldung nicht
-  wiederverwendet.
+- **Inhaltsseiten** kommen aus einem Cache, den sich alle Besucher teilen, aus der anonym gelesenen API, und werden
+  daraus nur Besuchern geliefert, die **nicht angemeldet** sind (auch mit anonymer Session, etwa einem Warenkorb;
+  dann `private, no-store`). Für einen angemeldeten Besucher (das Cookie `is_logged_in=true` des Kernels) zeichnet
+  React die Seite bei jeder Anfrage (`renderSignedIn()` in `ssr/src/server.ts`): Die API wird über
+  `<prefix>/graphql/query` mit dem eigenen Cookie und Formular-Token des Besuchers gelesen (`sessionReader()` in
+  `ssr/src/data.ts`), der Kopf zeigt also seinen Namen, Abmelden und seine Konto-Links, und die Seite zeigt, was er
+  lesen darf. Die Menüs bleiben die geteilten anonymen. Diese Seite wird nie behalten (`Cache-Control: private,
+  no-store`, `X-Exp-SSR-Cache: BYPASS`, `Vary: Cookie`); der Browser hydriert sie mit demselben Konto. Angemeldete
+  Redakteure bekommen auf diesen Seiten den Inline-Editor.
 - **Im Browser** vergleicht das Skript beim Hydrieren die Seite mit dem Besucher (`drawnForOtherVisitor()` in
-  `ssr/src/lib.ts`): Eine Seite ohne Konto in einem angemeldeten Browser oder eine Seite mit Konto nach der Abmeldung
-  (eine Kopie aus dem Browser-Cache oder dem Back-Forward-Cache) wird einmal neu geladen, und der Dienst gibt sie an
-  PHP. Höchstens einmal pro Adresse und halber Minute, damit ein Cache mit der alten Kopie keine Schleife erzeugt.
-- **Redakteure** (die Redaktionsleiste, expwt) bekommen überall PHP. Auf den Inhaltsseiten sind sie angemeldet, PHP
-  antwortet also sofort ohne Prüfung; auf den Session-Seiten startet die Prüfung (`accountForms.profile`) im
+  `ssr/src/lib.ts`): Eine Seite ohne Konto in einem angemeldeten Browser oder mit Konto nach der Abmeldung (eine
+  Kopie aus dem Browser-Cache oder dem Back-Forward-Cache) wird einmal neu geladen, höchstens einmal pro Adresse und
+  halber Minute.
+- **Redakteure** (die Redaktionsleiste, expwt) bekommen die React-Inhaltsseiten oben mit dem Inline-Editor; auf den
+  Session-Seiten startet die Prüfung (`accountForms.profile`) im
   Hintergrund, und die Anfrage geht sofort an PHP (`editor sidebar: pending`), bis ihre Antwort gemerkt ist. Keine
   Anfrage wartet darauf. Die Endpunkte des Kernels unter dem Präfix (`graphql/`, `api/`, `expwt/` ...) gehen vor jeder
   Session-Prüfung an PHP (`not a page`), so wartet auch kein Aufruf der Prüfung selbst.

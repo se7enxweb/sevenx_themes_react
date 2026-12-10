@@ -21,10 +21,8 @@ if (!page.module && /(?:^|;\s*)is_logged_in=true/.test(document.cookie)) {
   decided by the kernel on every request.
 - Module pages (forgotten password, sitemap, tag cloud) get no editor.
 
-Since 0.0.1.9 the cached public page is drawn for visitors who are not signed in only: a signed-in visitor gets the
-PHP page (`X-Exp-SSR-Reason: signed in`), whose header carries the user's own links, so the in-place editor does not
-load on content pages for now. It comes back when the service draws content pages per session
-([Auth and sessions](auth-and-sessions.md)).
+A signed-in visitor's page is drawn by React for that visitor on every request, with the visitor's session on the
+API reads, and never kept (`Cache-Control: private, no-store`); see [Auth and sessions](auth-and-sessions.md).
 
 ## How it authenticates
 

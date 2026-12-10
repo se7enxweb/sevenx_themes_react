@@ -27,19 +27,19 @@ The kernel signs people in. React draws its sign-in form (`user/login`), but the
 media's does, and every answer after the submit (a wrong password, the second sign-in step, the redirect) is the PHP
 page. After that, the browser sends the session cookie with every request:
 
-- **Content pages** come from one cache shared by every visitor and are drawn for visitors who are **not signed
-  in** only. A signed-in visitor (the kernel's `is_logged_in=true` cookie) gets the PHP page at once
-  (`X-Exp-SSR-Reason: signed in`): the header with the user's own links and sign-out, and what the user may read. No
-  API call is made and nothing is kept for such a request: a page drawn for one visitor is never served to another.
-  A visitor with an anonymous session (an `eZSESSID...` cookie without sign-in, such as a basket) still gets the
-  cached page, marked `Cache-Control: private, no-store`. Pages for visitors without a session are sent with
-  `Vary: Cookie`, so a browser does not reuse its copy once a sign-in changed its cookies.
+- **Content pages** come from one cache shared by every visitor, drawn from the API read anonymously, and are served
+  from it to visitors who are **not signed in** only (an anonymous session, such as a basket, included; marked
+  `private, no-store`). For a signed-in visitor (the kernel's `is_logged_in=true` cookie) React draws the page on
+  every request (`renderSignedIn()` in `ssr/src/server.ts`): the API is read through `<prefix>/graphql/query` with
+  the visitor's own cookie and form token (`sessionReader()` in `ssr/src/data.ts`), so the header shows the user's
+  name, Sign out and account links, and the page shows what the user may read. The menus stay the shared anonymous
+  ones. That render is never kept (`Cache-Control: private, no-store`, `X-Exp-SSR-Cache: BYPASS`, `Vary: Cookie`);
+  the browser hydrates it with the same account. Signed-in editors get the in-place editor on these pages.
 - **In the browser**, the hydrating script compares the page with the visitor (`drawnForOtherVisitor()` in
-  `ssr/src/lib.ts`): a page without an account in a signed-in browser, or a page with an account after a sign-out
-  (a copy from the browser's cache or its back-forward cache), is loaded again once, and the service hands it to
-  PHP. The reload happens at most once per address and half minute, so a cache that keeps the old copy never loops.
-- **Editors** (the editor sidebar, expwt) get PHP everywhere. On the content pages they are signed in, so PHP answers
-  at once without any check; on the session pages the sidebar check (`accountForms.profile`) is started in the
+  `ssr/src/lib.ts`): a page without an account in a signed-in browser, or with one after a sign-out (a copy from the
+  browser's cache or its back-forward cache), is loaded again once, at most once per address and half minute.
+- **Editors** (the editor sidebar, expwt) get the React content pages above with the in-place editor; on the session
+  pages the sidebar check (`accountForms.profile`) is started in the
   background and the request goes to PHP at once (`editor sidebar: pending`) until its answer is kept. Requests are
   never held for it. The kernel's end points under the prefix (`graphql/`, `api/`, `expwt/` ...) go to PHP before
   any session check (`not a page`), so the check's own calls are never held either.

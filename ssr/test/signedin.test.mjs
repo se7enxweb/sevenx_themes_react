@@ -1,6 +1,7 @@
 // A page drawn for one visitor is never served to another: the shared page cache is for visitors who are not signed
-// in; a signed-in visitor gets PHP's page at once (with the user's own links), an editor too, and the service's own
-// session calls (graphql/token under the prefix) are never held by a session check (dist/server.js against a stand-in
+// in; a signed-in visitor's page is drawn by React on every request with the visitor's session on the API reads (the
+// user's own links) and never kept, and the service's own session calls (graphql/token under the prefix) are never
+// held by a session check (dist/server.js against a stand-in
 // site and API, one service per test).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -40,7 +41,12 @@ async function fakeSite({ sidebarMs = 0, admin = 'admin' } = {}) {
       }
       const { query } = JSON.parse(body);
       const op = /^\s*query\s+(\w+)/.exec(query)?.[1] ?? '?';
-      asked.push({ op, cookie: req.headers.cookie ?? '' });
+      asked.push({ op, cookie: req.headers.cookie ?? '', url: req.url, csrf: req.headers['x-csrf-token'] ?? null });
+      if (op === 'ReactMediaAccount') {
+        const who = /eZSESSID=(\w+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
+        if (req.url !== '/react/graphql/query' || !who) return json({ data: { accountForms: { profile: null } } });
+        return json({ data: { accountForms: { profile: { id: 14, name: `User ${who}`, formToken: `tok-${who}`, formTokenField: 'ezxform_token', menu: { profile: true, edit: true, password: true, basket: false, adminSiteAccess: who.startsWith('editor') ? 'admin' : null } } } } });
+      }
       if (op === 'ReactMediaEditorSidebar') return setTimeout(() => json({ data: { accountForms: { profile: { id: 14, menu: { adminSiteAccess: admin } } } } }), sidebarMs);
       if (op === 'ReactMediaPage') return json({ data: { node: null, resolve: { kind: 'notFound', status: 404, kernelError: 20 }, ...CHROME } }, { 'X-Exponential-Cache-Tags': 'ez-all' });
       if (op === 'ReactMediaChrome') return json({ data: CHROME });
@@ -120,41 +126,56 @@ test('anonymous visitors: drawn by React and kept (MISS, then HIT), public with 
   });
 });
 
-test('a signed-in member never gets the kept page: PHP draws it at once, nothing is asked or kept', async () => {
+test('a signed-in member: drawn by React for the member on every request, with the session on the reads, never kept', async () => {
   const site = await fakeSite({ admin: null });
   await withService(site, async (base) => {
     await get(base, '/react/kept-page');
     assert.equal((await get(base, '/react/kept-page')).cache, 'HIT');
     site.asked.length = 0;
     const member = await get(base, '/react/kept-page', MEMBER);
-    assert.equal(member.res.status, 501);
-    assert.equal(member.res.headers.get('x-exp-ssr'), 'pass');
-    assert.equal(member.reason, 'signed in');
-    assert.equal(member.res.headers.get('x-exp-render'), null);
-    assert.doesNotMatch(member.html, /user\/login/);
-    assert.ok(member.ms < 500, `answered in ${member.ms} ms`);
-    // a page not kept yet: not drawn for the member, not kept either
-    assert.equal((await get(base, '/react/new-page', MEMBER)).reason, 'signed in');
-    assert.deepEqual(site.asked, [], 'no API call for a signed-in visitor of a shared page');
-    assert.equal((await get(base, '/react/new-page')).cache, 'MISS', 'nothing was kept for the member');
+    assert.equal(member.res.headers.get('x-exp-render'), 'react-ssr');
+    assert.equal(member.cache, 'BYPASS');
+    assert.equal(member.res.headers.get('cache-control'), 'private, no-store');
+    assert.equal(member.res.headers.get('vary'), 'Cookie');
+    assert.match(member.html, /User member1/);
+    assert.match(member.html, /user\/logout/);
+    assert.doesNotMatch(member.html, /data-exp-um="login"/);
+    // hydration reads the same account as the server drew
+    assert.match(member.html, /"account":\{[^}]*"name":"User member1"/);
+    const page = site.asked.find((a) => a.op === 'ReactMediaPage');
+    assert.equal(page.url, '/react/graphql/query', 'the page is read through the session end point');
+    assert.match(page.cookie, /eZSESSID=member1/);
+    assert.equal(page.csrf, '0123456789abcdef0123456789abcdef01234567');
+    assert.equal(site.asked.filter((a) => a.op === 'ReactMediaChrome' && a.url === '/react/graphql/query').length, 0, 'the shared chrome stays anonymous');
+    // again: drawn again, never from a cache; the anonymous copy is still the kept one
+    assert.equal((await get(base, '/react/kept-page', MEMBER)).cache, 'BYPASS');
+    const anon = await get(base, '/react/kept-page');
+    assert.equal(anon.cache, 'HIT');
+    assert.doesNotMatch(anon.html, /User member1/);
   });
 });
 
-test('an editor: every page declined at once, the session pages too, never held while the sidebar check runs', async () => {
+test('two members never see each other\'s page', async () => {
+  const site = await fakeSite({ admin: null });
+  await withService(site, async (base) => {
+    const a = await get(base, '/react/shared-page', 'eZSESSID=alice; is_logged_in=true');
+    const b = await get(base, '/react/shared-page', 'eZSESSID=bob; is_logged_in=true');
+    assert.match(a.html, /User alice/); assert.doesNotMatch(a.html, /User bob/);
+    assert.match(b.html, /User bob/); assert.doesNotMatch(b.html, /User alice/);
+    assert.doesNotMatch(b.html, /tok-alice/);
+  });
+});
+
+test('an editor: content pages drawn by React at once (the inline editor loads in the browser), session pages to PHP at once', async () => {
   const site = await fakeSite({ sidebarMs: 3000 });
   await withService(site, async (base) => {
     const page = await get(base, '/react/', EDITOR);
-    assert.equal(page.reason, 'signed in');
-    assert.ok(page.ms < 500, `front page answered in ${page.ms} ms`);
+    assert.equal(page.res.headers.get('x-exp-render'), 'react-ssr');
+    assert.match(page.html, /User editor1/);
+    assert.ok(page.ms < 2000, `front page answered in ${page.ms} ms`);
     const profile = await get(base, '/react/user/edit', EDITOR);
     assert.equal(profile.reason, 'editor sidebar: pending');
     assert.ok(profile.ms < 500, `user/edit answered in ${profile.ms} ms, the check takes 3 s`);
-    const again = await get(base, '/react/shop/wishlist', EDITOR);
-    assert.equal(again.reason, 'editor sidebar: pending');
-    assert.ok(again.ms < 500);
-    await new Promise((r) => setTimeout(r, 3300));
-    assert.equal((await get(base, '/react/user/edit', EDITOR)).reason, 'editor sidebar', 'the late answer is kept');
-    assert.equal(site.asked.filter((a) => a.op === 'ReactMediaEditorSidebar').length, 1, 'one check per session');
   });
 });
 

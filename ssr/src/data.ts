@@ -771,7 +771,7 @@ async function askPage(client: ExponentialClient, alias: string): Promise<{ data
   return client.execute<Raw>(pageQuery(false), { alias });
 }
 
-export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
+export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string, chromeClient: ExponentialClient = client): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
   if (siteConfig.privacyPolicyNodeId) menuIds.push(siteConfig.privacyPolicyNodeId);
@@ -784,7 +784,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const topicsPromise = alias === '' ? Promise.resolve(null) : client.execute<Raw>(TOPICS_QUERY(siteConfig.homeNodeId));
   topicsPromise.catch(() => undefined);
   // the chrome, kept in this process (loadChrome), next to the page's own question
-  const chromePromise = loadChrome(client, menuIds, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId);
+  // (a signed-in visitor's page reads the chrome anonymously: it is kept in this process and shared by everyone)
+  const chromePromise = loadChrome(chromeClient, menuIds, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId);
   chromePromise.catch(() => undefined);
   const base = await askPage(client, alias);
   const data = base.data ?? {};
@@ -1045,6 +1046,47 @@ export async function loadEditorSidebar(config: ServiceConfig, cookie: string, f
   if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine(`editor sidebar: no accountForms${graphQLErrorNote(body.errors)}`);
   const profile = forms['profile'];
   return profile === null || profile === undefined ? false : getsEditorSidebar(profile);
+}
+
+/**
+ * The API as one signed-in visitor (pure of any cache): every query goes to the session end point
+ * (<prefix>/graphql/query) with the visitor's own cookie and the session's form token, so a page shows what the user
+ * may read; and the user's header (accountForms.profile: name, form token, menu). Never cached; NotMine when the
+ * session has no form token or no account (the page is then left to PHP).
+ */
+export async function sessionReader(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch = fetch): Promise<{ client: ExponentialClient; account: AccountChrome }> {
+  const token = await sessionFormToken(config, cookie, fetchImpl);
+  const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
+  const sessionFetch: FetchLike = (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.delete('Authorization');
+    headers.set('Cookie', cookie);
+    for (const [k, v] of Object.entries(token)) headers.set(k, v);
+    const self = ownRequestSignature(endpoint, 'POST');
+    if (self) headers.set('X-Exp-Self', self);
+    // a query the client would send in the address (GET) goes to the session end point as a POST body
+    let body: BodyInit | null = init?.body ?? null;
+    if ((init?.method ?? 'GET').toUpperCase() === 'GET') {
+      const q = new URL(String(input)).searchParams;
+      const variables = q.get('variables');
+      body = JSON.stringify({ query: q.get('query') ?? '', ...(variables ? { variables: JSON.parse(variables) as unknown } : {}), ...(q.get('operationName') ? { operationName: q.get('operationName') } : {}) });
+      headers.set('Content-Type', 'application/json');
+    }
+    return fetchImpl(endpoint, { ...init, method: 'POST', body, headers, redirect: 'manual' });
+  };
+  const client = createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, fetch: sessionFetch });
+  const answer = await client.execute<Raw>(`query ReactMediaAccount { accountForms { profile { ${ACCOUNT_CHROME} } } }`);
+  const profile = obj(obj(answer.data?.['accountForms'])?.['profile']);
+  if (!profile) throw new NotMine('no account');
+  const menu = obj(profile['menu']);
+  const account: AccountChrome = {
+    name: str(profile['name']) ?? '',
+    contentId: num(profile['id']) ?? 0,
+    formToken: str(profile['formToken']),
+    formTokenField: str(profile['formTokenField']) ?? 'ezxform_token',
+    menu: { profile: menu?.['profile'] === true, edit: menu?.['edit'] === true, password: menu?.['password'] === true, basket: menu?.['basket'] === true, adminHref: adminHref(str(menu?.['adminSiteAccess'])) },
+  };
+  return { client, account };
 }
 
 /**
