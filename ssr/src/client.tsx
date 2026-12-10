@@ -3,6 +3,7 @@
 import { hydrateRoot } from 'react-dom/client';
 import { Document } from './Document.js';
 import { drawnForOtherVisitor } from './lib.js';
+import { themeAssetsFromDom } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
 
 /**
@@ -27,7 +28,9 @@ function refreshForThisVisitor(page: PageData): boolean {
 
 const el = document.getElementById('exp-react-data');
 if (el?.textContent) {
-  const { doc, page } = JSON.parse(el.textContent) as { doc: DocumentData; page: PageData };
+  const { doc: data, page } = JSON.parse(el.textContent) as { doc: DocumentData; page: PageData };
+  // the head's files and data as the server wrote them into the page (the data block does not name them twice)
+  const doc: DocumentData = { ...data, ...themeAssetsFromDom(document) };
   // the edit form's inside is server-made markup the data leaves out: hydrated as the document has it
   if (page.editForm) page.editForm.wrapperHtml = document.querySelector('#editform > .form-wrapper')?.innerHTML ?? '';
   // a page shown again from the back-forward cache runs no script: look at the visitor again then

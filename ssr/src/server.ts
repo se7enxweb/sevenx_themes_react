@@ -22,9 +22,9 @@ import { sessionReader, loadEditorSidebar, loadEditorSidebarMarkup, loadEditForm
 import { editFormDecline } from './module/editform/api.js';
 import { editFormWrapperHtml } from './module/editform/markup.js';
 import { Document } from './Document.js';
-import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, editFormAddress, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads, withSidebar } from './lib.js';
+import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, editFormAddress, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, sessionDataKeyMaterial, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads, formTokenMetasFirst, withSidebar } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
-import { themeAssets, ThemeUnavailable } from './theme.js';
+import { keptThemeKey, themeAssets, themeKey, ThemeUnavailable } from './theme.js';
 import type { AccountChrome, DocumentData, PageData } from './types.js';
 import type { ExponentialClient } from '@exponentialcms/client';
 import { makeWebhookHandler } from './webhook.js';
@@ -278,6 +278,8 @@ interface Entry {
   status?: number;
   /** the page has a form media writes for each signed-in user (lib.ts hasUserForm) */
   userForm?: boolean;
+  /** themeKey() of the head the page was drawn with (media's files with their pack stamps) */
+  theme?: string;
   state?: 'HIT' | 'STALE' | 'MISS';
   pending?: Promise<void>;
 }
@@ -309,8 +311,8 @@ const sessionPages = new ExpiringMap<Promise<Awaited<ReturnType<typeof loadPage>
 const SIGNED_IN_WAIT_MS = Number(process.env['EXP_SSR_SIGNED_IN_WAIT_MS'] ?? 8000);
 
 function sessionRender(cookie: string): Promise<SessionRender> {
-  const raw = sessionCookieKey(cookie);
-  const key = raw === null ? null : createHash('sha256').update(`${raw}|${cookie.includes('is_logged_in=true') ? 1 : 0}`).digest('hex');
+  const raw = sessionDataKeyMaterial(cookie);
+  const key = raw === null ? null : createHash('sha256').update(raw).digest('hex');
   const kept = key === null ? undefined : sessionReaders.get(key);
   if (kept) return kept;
   const p = sessionReader(config, cookie, fetch).then((r) => ({ ...r, key }));
@@ -380,10 +382,12 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
       siteUrl: config.siteUrl,
       stylesheets: theme.stylesheets,
       headScripts: theme.headScripts,
+      headConfigs: theme.headConfigs ?? [],
+      tailScripts: theme.tailScripts ?? [],
       clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
     };
-    const html = stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
-    return { at: Date.now(), html, tags: cacheTags, language: page.language, ...(error?.error ? { status: error.error.status } : {}), ...(hasUserForm(page.zones.flatMap((z) => z.blocks)) ? { userForm: true } : {}) };
+    const html = formTokenMetasFirst(stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`));
+    return { at: Date.now(), html, tags: cacheTags, language: page.language, theme: themeKey(theme), ...(error?.error ? { status: error.error.status } : {}), ...(hasUserForm(page.zones.flatMap((z) => z.blocks)) ? { userForm: true } : {}) };
   } catch (e) {
     if (e instanceof NotMine || e instanceof SearchDeclined) return { at: Date.now(), pass: e.message };
     if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
@@ -407,9 +411,11 @@ function renderDocument(alias: string, page: PageData, isModule: boolean, theme:
     siteUrl: config.siteUrl,
     stylesheets: theme.stylesheets,
     headScripts: theme.headScripts,
+    headConfigs: theme.headConfigs ?? [],
+    tailScripts: theme.tailScripts ?? [],
     clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
   };
-  return stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
+  return formTokenMetasFirst(stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`));
 }
 
 /**
@@ -660,7 +666,7 @@ const searchInflight = new Map<string, Promise<Entry>>();
 async function cachedSearch(alias: string, viewPath: string): Promise<Entry> {
   const key = `${alias}${viewPath}`;
   const entry = searchCache.get(key);
-  if (entry && Date.now() - entry.at < FRESH_MS) return { ...entry, state: 'HIT' };
+  if (entry && Date.now() - entry.at < FRESH_MS && !drawnWithOldTheme(entry)) return { ...entry, state: 'HIT' };
   let p = searchInflight.get(key);
   if (!p) {
     p = produce(alias, viewPath)
@@ -676,8 +682,23 @@ async function cachedSearch(alias: string, viewPath: string): Promise<Entry> {
   return { ...(await p), state: 'MISS' };
 }
 
+function refreshTheme(): void {
+  themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT).catch(() => undefined);
+}
+
+/**
+ * A kept page drawn with another head than media's current one (other pack stamps after a deploy, or drawn before
+ * this check existed): never served, since the files it links may be gone; it is drawn again like a page with no copy.
+ */
+function drawnWithOldTheme(entry: Entry): boolean {
+  if (!entry.html) return false;
+  const current = keptThemeKey(refreshTheme);
+  return current !== null && entry.theme !== current;
+}
+
 async function cached(alias: string): Promise<Entry> {
-  const entry = pageCache.get(alias);
+  const kept = pageCache.get(alias);
+  const entry = kept && !drawnWithOldTheme(kept) ? kept : undefined;
   const age = entry ? Date.now() - entry.at : Infinity;
   if (entry && age < FRESH_MS) return { ...entry, state: 'HIT' };
   // an error page is not served stale: the address may have a page by now (a publish, a move), and a visitor must

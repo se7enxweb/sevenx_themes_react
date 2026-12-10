@@ -18,7 +18,11 @@ how they interact and how to tell which one served a page.
   answers this visitor (`X-Exp-SSR-Reason: render takes longer than 3500 ms`) while the render goes on and is kept
   for the next request. Concurrent requests for the same address share one render (`inflight`).
 - Media's page head, which every page links, is read in at most `EXP_SSR_HEAD_TIMEOUT_MS` (3000 ms), once for all
-  pages that wait; a failed read falls back to the last good head, or the page goes to PHP.
+  pages that wait; a failed read falls back to the last good head, or the page goes to PHP. The head is kept
+  `EXP_SSR_THEME_SECONDS` (60 s): its stylesheets, the first head script, media's head data blocks (exp-yt-config)
+  and the scripts that end media's body (exp-sw-config, the service worker's and the image swap's scripts), with their
+  pack stamps. A kept page drawn with another head (a new pack stamp after a deploy) is never served: it is drawn
+  again like a page with no copy, so no page links a packed file that is gone.
 - Search pages have a cache of their own: in memory only, 200 searches, fresh for `EXP_SSR_CACHE_TTL`, then
   rendered again while the visitor waits; emptied by every purge, never written to disk or warmed.
 - A 404 page is kept like any page while fresh, but never served stale and never written to disk: once out of date,

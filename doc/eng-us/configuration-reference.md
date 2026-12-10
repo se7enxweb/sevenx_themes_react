@@ -22,6 +22,7 @@ Read at start; change them and restart the service. With systemd they live in `/
 | `EXP_SSR_PATH_PREFIX` | none | the siteaccess's URI prefix; `react`, `/react` and `/react/` all mean `/react` |
 | `EXP_SSR_API_TIMEOUT_MS` | `4000` | the longest an API answer may take (0 or less means the default) |
 | `EXP_SSR_HEAD_TIMEOUT_MS` | `3000` | the longest the read of media's page head may take (one read for all pages that wait); a failed read falls back to the last good head, else the page goes to PHP (`media head unavailable`) |
+| `EXP_SSR_THEME_SECONDS` | `60` | how long media's page head (stylesheets, head scripts, data blocks, the scripts that end the body, with their pack stamps) is kept before it is read again; a kept page drawn with another head is drawn again |
 | `EXP_SSR_LOG` | stdout | a log file, one JSON line per request |
 | `EXP_SSR_API_KEY` | none | a public read key (`exp:graphql:public-key`); the API counts the service against its own limit |
 | `EXP_SSR_SITE_CONFIG` | `ssr/site.config.json` | another site settings file |
