@@ -44,6 +44,7 @@ Read at start; change them and restart the service. With systemd they live in `/
 | Variable | Default | Meaning |
 |---|---|---|
 | `EXP_SSR_API_CACHE` | `on` | `off` sends every query to the API |
+| `EXP_SSR_PERSISTED_QUERIES` | `on` | `off` sends the page-independent questions as plain queries, not as automatic persisted queries (the kernel's response cache) |
 | `EXP_SSR_VALKEY_URL` | none (in process) | `redis://`, `rediss://`, `valkey://`, `valkeys://` or `unix:///path?db=N` |
 | `EXP_SSR_VALKEY_PREFIX` | `expssr:<siteaccess>:` | key prefix; one per site |
 | `EXP_SSR_API_CACHE_TTL` | `3600` with a webhook secret, else `60` | seconds an answer is kept unless purged |

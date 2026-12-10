@@ -24,11 +24,28 @@ Mit Valkey teilen sich alle Dienste mit derselben Adresse und demselben Schlüss
 Knoten: eine auf einem Knoten geholte Antwort ist auf den anderen ein Treffer, und ein Leeren auf einem Knoten
 entfernt sie überall.
 
+## Der Antwort-Cache des Kernels (persistierte Abfragen)
+
+Die Abfragen, deren Text für jede Seite gleich ist (die Seite, ihr Layout, das geteilte Layout von Kopf und Fuß, der
+Rahmen, die Themen), gehen als automatische persistierte Abfragen hinaus: mit ihrem SHA-256 (`extensions.persistedQuery`).
+Der Kernel speichert jede einmal und beantwortet sie danach aus seinem eigenen Antwort-Cache (graphql.ini
+`ResponseCache`), gehalten je Siteaccess, Schema, Rechten des Lesers und Variablen, bis Inhalt oder ein Layout
+veröffentlicht wird. Ein Layout, dessen Aufbau 1,5-2 s dauerte, kommt dann in wenigen Dutzend Millisekunden, für
+anonyme Seiten wie für angemeldete Besucher (deren Abfragen werden für ihre Rollen gehalten, nie für einen Besucher).
+Abfragen, die für eine Seite gebaut werden (die Einträge eines Blocks, ein Brotkrumenpfad), gehen unverändert hinaus
+und füllen den Speicher des Kernels nie.
+
+Eine Installation ohne persistierte Abfragen (`PersistedQueries=disabled`) bekommt die einfache Abfrage noch einmal
+und fünf Minuten lang keine persistierte. Auf einem Cluster bekommt jeder Knoten dasselbe
+`ResponseCacheSharedDirectory` (graphql.ini), damit eine Veröffentlichung auf einem Knoten die Antworten auf allen
+verfallen lässt. `EXP_SSR_PERSISTED_QUERIES=off` schickt jede Abfrage unverändert.
+
 ## Einstellungen
 
 | Variable | Vorgabe | Bedeutung |
 |---|---|---|
 | `EXP_SSR_API_CACHE` | `on` | `off` schickt jede Abfrage an die API |
+| `EXP_SSR_PERSISTED_QUERIES` | `on` | `off` schickt die seitenunabhängigen Abfragen als einfache statt als persistierte Abfragen |
 | `EXP_SSR_VALKEY_URL` | keine (im Prozess) | `redis://[benutzer:passwort@]host[:port][/db]`, `rediss://` mit TLS (`valkey://`, `valkeys://` ebenso), `unix:///pfad/zum/socket?db=N` |
 | `EXP_SSR_VALKEY_PREFIX` | `expssr:<siteaccess>:` | das Schlüsselpräfix; jede Site bekommt ihr eigenes |
 | `EXP_SSR_API_CACHE_TTL` | `3600` mit Webhook-Secret, sonst `60` | Sekunden, die eine Antwort bleibt, wenn kein Leeren sie früher entfernt |
