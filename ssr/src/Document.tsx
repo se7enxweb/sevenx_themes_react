@@ -14,6 +14,7 @@ import { ConfirmOrder, OrderView, UserRegister } from './module/Checkout.js';
 import { Login } from './module/Login.js';
 import { Profile } from './module/Profile.js';
 import { Register } from './module/Register.js';
+import { EditForm } from './module/EditForm.js';
 import { CookieControl } from './pagelayout/CookieControl.js';
 import { Footer } from './pagelayout/Footer.js';
 import { Header } from './pagelayout/Header.js';
@@ -170,8 +171,9 @@ export function Document({ doc, page }: { doc: DocumentData; page: PageData }): 
         {(doc.tailScripts ?? []).map((s) =>
           'src' in s ? <script key={s.src} src={s.src}></script> : <script key={s.id} type="application/json" id={s.id} dangerouslySetInnerHTML={{ __html: s.json }} />,
         )}
-        {/* the page's data; the head's files and data are not named a second time here (the browser reads them from the page) */}
-        <script type="application/json" id="exp-react-data" dangerouslySetInnerHTML={{ __html: jsonForScript({ doc: docWithoutAssets(doc), page }) }} />
+        {/* the page's data; the head's files and data and the edit form's inside are not named a second time here
+            (client.tsx reads them from the document) */}
+        <script type="application/json" id="exp-react-data" dangerouslySetInnerHTML={{ __html: jsonForScript({ doc: docWithoutAssets(doc), page: page.editForm ? { ...page, editForm: { ...page.editForm, wrapperHtml: '' } } : page }) }} />
         {doc.clientScript && <script type="module" src={doc.clientScript}></script>}
       </body>
     </html>
@@ -204,6 +206,7 @@ function ModuleBody({ page }: { page: PageData }): ReactElement {
           {page.module?.kind === 'profile' && page.profile && <Profile page={page} profile={page.profile} />}
           {page.module?.kind === 'register' && page.register && <Register page={page} form={page.register} />}
           {page.module?.kind === 'search' && <Search page={page} />}
+          {page.module?.kind === 'edit' && page.editForm && <EditForm form={page.editForm} />}
         </div>
         )}
         <Footer page={page} />

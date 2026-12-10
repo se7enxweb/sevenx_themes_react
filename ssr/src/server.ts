@@ -18,9 +18,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { sessionReader, loadEditorSidebar, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
+import { sessionReader, loadEditorSidebar, loadEditorSidebarMarkup, loadEditForm, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
+import { editFormDecline } from './module/editform/api.js';
+import { editFormWrapperHtml } from './module/editform/markup.js';
 import { Document } from './Document.js';
-import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, sessionDataKeyMaterial, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads, formTokenMetasFirst } from './lib.js';
+import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, editFormAddress, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, sessionDataKeyMaterial, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads, formTokenMetasFirst, withSidebar } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { keptThemeKey, themeAssets, themeKey, ThemeUnavailable } from './theme.js';
 import type { AccountChrome, DocumentData, PageData } from './types.js';
@@ -177,7 +179,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const parsed = parseRequestPath(url.pathname, config.prefix);
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
   // the edit form is PHP's for everyone (a signed-in editor's draft and form token; the sign-in or 403 page otherwise)
-  if (isEditAddress(parsed.alias)) return pass(res, rid, 'edit form', url.pathname);
+  // (enabledModules "content/edit": the form of a signed-in editor's own draft, for the classes React draws, is React's)
+  if (isEditAddress(parsed.alias)) {
+    const address = editFormAddress(parsed.alias, getSiteConfig().enabledModules);
+    if (!address || Object.keys(parsed.viewParameters).length > 0) return pass(res, rid, 'edit form', url.pathname);
+    return renderEditForm(req, res, rid, url.pathname, parsed.alias, address);
+  }
   // the kernel's end points (graphql/token, the API, expwt): never a page, PHP at once, before any session check
   if (isServiceAddress(parsed.alias)) return pass(res, rid, 'not a page', url.pathname);
   const cookie = req.headers.cookie ?? '';
@@ -519,6 +526,59 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
       'Cache-Control': 'private, no-store',
       'Content-Language': page.language,
       ...(forms.setCookies.length > 0 ? { 'Set-Cookie': forms.setCookies } : {}),
+    });
+    res.end(req.method === 'HEAD' ? undefined : html);
+    line({ rid, path, status: 200, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
+  } catch (e) {
+    if (e instanceof NotMine) return pass(res, rid, e.message, path);
+    if (e instanceof ThemeUnavailable) return pass(res, rid, `media head unavailable: ${e.message}`, path);
+    stats.errors++;
+    line({ rid, path, status: 503, error: e instanceof Error ? e.message : String(e) });
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'X-Exp-SSR': 'pass', 'X-Accel-Redirect': '@exp_ssr_php', 'X-Exp-SSR-Reason': 'error', 'X-Request-Id': rid, 'Cache-Control': 'no-store' });
+    res.end('error\n');
+  }
+}
+
+/**
+ * The edit form of a draft of the signed-in editor (content/edit/<id>/<version>/<language>, media's content/edit/edit.tpl),
+ * read from the session end point with the visitor's cookie on every request and never kept. Anything React does not
+ * draw (another class or datatype, a lock held by another user, no session, a refusal) is PHP's, with the reason.
+ */
+async function renderEditForm(req: IncomingMessage, res: ServerResponse, rid: string, path: string, alias: string, address: NonNullable<ReturnType<typeof editFormAddress>>): Promise<void> {
+  const cookie = req.headers.cookie ?? '';
+  if (req.method !== 'GET' && req.method !== 'HEAD') return pass(res, rid, 'edit form', path);
+  if (!isSignedIn(cookie)) return pass(res, rid, 'edit form: not signed in', path);
+  const t0 = performance.now();
+  try {
+    const answer = await loadEditForm(config, address, cookie, fetch);
+    const decline = editFormDecline(answer.form);
+    if (decline) return pass(res, rid, decline, path);
+    const form = answer.form;
+    // the editor sidebar (expwt) as the kernel puts it into its own copy of this form for this user, next to the page
+    const [{ page }, theme, sidebar] = await Promise.all([loadModulePage(client, config, alias, { kind: 'edit', title: form.objectName }), themeAssets(config.siteUrl, config.prefix, null, fetch, ownRequestSignature, HEAD_TIMEOUT), loadEditorSidebarMarkup(config, path, cookie, fetch)]);
+    const editForm = {
+      objectName: form.objectName,
+      className: form.className,
+      classDescription: form.classDescription,
+      language: form.language,
+      languageName: form.languageName,
+      action: `${config.prefix}/content/edit/${form.objectId}/${form.version}/${form.language}`,
+      formToken: form.formToken,
+      formTokenField: answer.account?.formTokenField ?? 'ezxform_token',
+      wrapperHtml: editFormWrapperHtml(form),
+    };
+    // the stylesheets and scripts the additional templates require, after the theme's own (media packs them into its bundles)
+    const pageTheme = { ...theme, stylesheets: [...theme.stylesheets, ...(form.page?.stylesheets ?? [])], headScripts: [...theme.headScripts, ...(form.page?.scripts ?? [])] };
+    const html = withSidebar(renderDocument(alias, { ...page, account: answer.account, editForm }, true, pageTheme), sidebar);
+    stats.rendered++;
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'X-Exp-Render': 'react-ssr',
+      'X-Exp-SSR-Cache': 'BYPASS',
+      'X-Request-Id': rid,
+      'Cache-Control': 'private, no-store',
+      'Content-Language': page.language,
+      ...(answer.setCookies.length > 0 ? { 'Set-Cookie': answer.setCookies } : {}),
     });
     res.end(req.method === 'HEAD' ? undefined : html);
     line({ rid, path, status: 200, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });

@@ -32,7 +32,7 @@ function sources(dir) {
 }
 
 // the set of each GraphQL root field the service asks for
-const FIELDS = { commerceBasketGet: 'commerce', commerceWishlistGet: 'commerce', searchPage: 'search', viewResolve: 'view' };
+const FIELDS = { commerceBasketGet: 'commerce', commerceWishlistGet: 'commerce', searchPage: 'search', viewResolve: 'view', editorialDraftsForm: 'editorial' };
 
 test('rest.ini of the react siteaccess switches on view, search, commerce and editorial', () => {
   assert.deepEqual(enabledSets(ini).sort(), ['commerce', 'editorial', 'search', 'view']);

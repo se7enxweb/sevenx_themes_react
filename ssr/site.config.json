@@ -223,7 +223,8 @@
     "shop/userregister",
     "shop/confirmorder",
     "shop/checkout",
-    "shop/orderview"
+    "shop/orderview",
+    "content/edit"
   ],
   "basketViewName": "cart"
 }
