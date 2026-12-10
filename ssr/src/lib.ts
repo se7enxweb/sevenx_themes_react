@@ -122,9 +122,12 @@ export function aliasHref(prefix: string, alias: string): string {
 /**
  * A link given as a path inside the site (`/content/search`, `/user/login`) in the siteaccess; full URLs and links
  * into another siteaccess (a path whose first segment is not ours but names one, which the caller decides) stay.
+ * A path already inside the siteaccess stays as it is: the API read with a signed-in visitor's session answers under
+ * the prefix (`/react/content/image/...`, `/react/tags/view/...`), the anonymous one without it.
  */
 export function siteHref(prefix: string, path: string): string {
   if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith('//') || path.startsWith('#')) return path;
+  if (prefix !== '' && prefix !== '/' && (path === prefix || path.startsWith(`${prefix}/`))) return path;
   return aliasHref(prefix, path);
 }
 

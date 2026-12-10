@@ -40,6 +40,12 @@ test('aliasHref and siteHref write media\'s addresses', () => {
   assert.equal(aliasHref('/react', 'fitness/x'), '/react/fitness/x');
   assert.equal(siteHref('/react', '/user/login'), '/react/user/login');
   assert.equal(siteHref('/react', 'https://exponential.earth'), 'https://exponential.earth');
+  // the API read with a signed-in session answers under the prefix already: never /react/react/...
+  assert.equal(siteHref('/react', '/react/content/image/abc/x_i1320.jpg'), '/react/content/image/abc/x_i1320.jpg');
+  assert.equal(siteHref('/react', '/react/tags/view/Topics/HIIT'), '/react/tags/view/Topics/HIIT');
+  assert.equal(siteHref('/react', '/react'), '/react');
+  assert.equal(siteHref('/react', '/reactive/x'), '/react/reactive/x');
+  assert.equal(siteHref('', '/react/x'), '/react/x');
 });
 
 test('formatDate: the date as media prints it', () => {
