@@ -97,8 +97,9 @@ test('an unknown address: one page query brings the 404, the chrome is read once
     site.asked.length = 0;
     const again = await fetch(`${base}/react/no-such-page-456`);
     await again.text();
+    // (the topic pages, asked next to every page query for the main topic's link, are a query of their own)
     assert.equal(again.status, 404);
-    assert.deepEqual(site.asked.map((a) => a.op).filter((o) => o.startsWith('ReactMedia')), ['ReactMediaPage']);
+    assert.deepEqual(site.asked.map((a) => a.op).filter((o) => o.startsWith('ReactMedia') && o !== 'ReactMediaTopics'), ['ReactMediaPage']);
   });
 });
 
