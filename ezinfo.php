@@ -15,7 +15,7 @@ class sevenx_themes_reactInfo
     public static function info()
     {
         return array( 'Name' => "7x Themes : React",
-                      'Version' => "0.0.1.7",
+                      'Version' => "0.0.1.8",
                       'Copyright' => "Copyright (C) 1998 - 2026 Exponential Foundation and 7x. All rights reserved.",
                       'License' => "MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later",
                       'Info_url' => "https://github.com/se7enxweb/sevenx_themes_react" );
