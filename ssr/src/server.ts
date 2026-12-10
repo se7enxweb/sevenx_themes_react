@@ -20,7 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
 import { loadEditorSidebar, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { Document } from './Document.js';
-import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, hasSession, isEditAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
+import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
 import type { DocumentData, PageData } from './types.js';
@@ -78,7 +78,8 @@ const SIDEBAR_WAIT = sidebarWaitMs(process.env);
 
 /**
  * Whether the signed-in visitor gets the editor sidebar: true, false, null when the API could not tell, or 'pending'
- * when the answer is not in within SIDEBAR_WAIT (the check goes on, and its answer serves the next requests).
+ * when no answer is kept yet (SIDEBAR_WAIT 0, the default: at once; the check goes on, and its answer serves the
+ * session's next requests).
  */
 async function editorSidebar(cookie: string): Promise<boolean | null | 'pending'> {
   const key = sessionCookieKey(cookie);
@@ -97,6 +98,7 @@ async function editorSidebar(cookie: string): Promise<boolean | null | 'pending'
     ).finally(() => sidebarChecks.delete(hashed));
     sidebarChecks.set(hashed, check);
   }
+  if (SIDEBAR_WAIT <= 0) return 'pending';
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<'pending'>((resolve) => {
     timer = setTimeout(() => resolve('pending'), SIDEBAR_WAIT);
@@ -175,11 +177,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (!parsed) return pass(res, rid, 'outside prefix', url.pathname);
   // the edit form is PHP's for everyone (a signed-in editor's draft and form token; the sign-in or 403 page otherwise)
   if (isEditAddress(parsed.alias)) return pass(res, rid, 'edit form', url.pathname);
-  // a signed-in user with the editor sidebar (expwt/use) gets media's PHP pages: React does not draw the sidebar yet
-  if (isSignedIn(req.headers.cookie ?? '')) {
-    const sidebar = await editorSidebar(req.headers.cookie ?? '');
-    if (sidebar !== false) return pass(res, rid, sidebar === true ? 'editor sidebar' : sidebar === 'pending' ? 'editor sidebar: pending' : 'editor sidebar: unknown', url.pathname);
-  }
+  // the kernel's end points (graphql/token, the API, expwt): never a page, PHP at once, before any session check
+  if (isServiceAddress(parsed.alias)) return pass(res, rid, 'not a page', url.pathname);
+  const cookie = req.headers.cookie ?? '';
   // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
   const viewPath = takesViewParameters(parsed.alias) ? searchViewPath(parsed.viewParameters) : '';
   if (Object.keys(parsed.viewParameters).length > 0 && !takesViewParameters(parsed.alias)) return pass(res, rid, 'view parameters', url.pathname);
@@ -191,15 +191,25 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const route = moduleRoute(parsed.alias, getSiteConfig().enabledModules);
   // the basket without the kernel's session cookie: there is no basket, so media's empty basket, cached like any page
   const noBasket = route?.kind === 'basket' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(req.headers.cookie ?? '');
-  if (route && SESSION_KINDS.includes(route.kind) && !noBasket) return renderSession(req, res, rid, url.pathname, parsed.alias, route);
+  if (route && SESSION_KINDS.includes(route.kind) && !noBasket) {
+    // a signed-in user with the editor sidebar (expwt/use) gets media's PHP pages: React does not draw the sidebar yet.
+    // The answer is kept per session; until it is in, PHP answers at once (never held: "editor sidebar: pending").
+    if (isSignedIn(cookie)) {
+      const sidebar = await editorSidebar(cookie);
+      if (sidebar !== false) return pass(res, rid, sidebar === true ? 'editor sidebar' : sidebar === 'pending' ? 'editor sidebar: pending' : 'editor sidebar: unknown', url.pathname);
+    }
+    return renderSession(req, res, rid, url.pathname, parsed.alias, route);
+  }
   if (signedIn && route) return pass(res, rid, 'session form', url.pathname);
+  // The pages below come from one cache shared by every visitor, drawn from the API read anonymously: they are drawn
+  // for visitors who are not signed in only. A signed-in visitor gets PHP's page at once, with the user's own links
+  // and sign-out and what the user may read (a page drawn for one visitor is never served to another).
+  if (isSignedIn(cookie)) return pass(res, rid, 'signed in', url.pathname);
   try {
-    // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
-    // too, marked private; the editor then works in the browser with the visitor's own session.
     const entry = takesViewParameters(parsed.alias) ? await cachedSearch(parsed.alias, viewPath) : await cached(parsed.alias);
     if (entry.pass !== undefined) return pass(res, rid, entry.pass, url.pathname);
     // a buy form (product highlight): media writes the signed-in user's form token and wish list button into it
-    if (entry.userForm && isSignedIn(req.headers.cookie ?? '')) return pass(res, rid, 'session form', url.pathname);
+    if (entry.userForm && isSignedIn(cookie)) return pass(res, rid, 'session form', url.pathname);
     if (entry.redirect !== undefined) {
       // as media's redirect_to_site_root() answers: eZHTTPTool::redirect()'s 302 and its body
       const body = redirectBody(entry.redirect);
@@ -211,6 +221,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         'X-Request-Id': rid,
         'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '),
         'Cache-Control': signedIn ? 'private, no-store' : 'public, max-age=300',
+        // a browser must not reuse a copy for the same address once its cookies changed (a sign-in)
+        Vary: 'Cookie',
         'Content-Language': entry.language ?? 'en-US',
       });
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -227,6 +239,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '),
       // an error page as media sends it: never kept by a browser or a shared cache
       'Cache-Control': status !== 200 ? 'no-cache, must-revalidate' : signedIn ? 'private, no-store' : 'public, max-age=60',
+      // a browser must not reuse a copy for the same address once its cookies changed (a sign-in)
+      Vary: 'Cookie',
       ...(status !== 200 ? { Expires: 'Mon, 26 Jul 1997 05:00:00 GMT', Pragma: 'no-cache' } : {}),
       'Content-Language': entry.language ?? 'en-US',
     });

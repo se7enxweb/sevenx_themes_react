@@ -21,8 +21,10 @@ if (!page.module && /(?:^|;\s*)is_logged_in=true/.test(document.cookie)) {
   darf, entscheidet der Kernel bei jedem Request.
 - Modulseiten (Passwort vergessen, Sitemap, Schlagwortwolke) bekommen keinen Editor.
 
-Die Seite selbst bleibt die gecachte öffentliche Seite: Der SSR liest die API anonym; ein angemeldeter Besucher bekommt
-also dasselbe HTML, markiert mit `Cache-Control: private, no-store`.
+Seit 0.0.1.9 wird die gecachte öffentliche Seite nur für Besucher gezeichnet, die nicht angemeldet sind: Ein
+angemeldeter Besucher bekommt die PHP-Seite (`X-Exp-SSR-Reason: signed in`), deren Kopf seine eigenen Links trägt;
+der Inline-Editor lädt auf Inhaltsseiten deshalb vorerst nicht. Er kommt zurück, wenn der Dienst Inhaltsseiten pro
+Session zeichnet ([Anmeldung und Sessions](anmeldung-und-sessions.md)).
 
 ## Wie er sich anmeldet
 

@@ -1,6 +1,7 @@
 // A signed-in user with the editor sidebar (extension expwt, expwt/use) gets media's PHP pages: React does not draw the
-// sidebar yet. The service asks the session end point once per session and ten minutes (waiting 1.5 s at most) (dist/lib.js, dist/server.js against a
-// stand-in site and API).
+// sidebar yet. Shared pages go to PHP for every signed-in visitor without a check; on the session pages the service
+// asks the session end point once per session and ten minutes, and never holds a request for it (dist/lib.js,
+// dist/server.js against a stand-in site and API).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
@@ -18,12 +19,12 @@ test('getsEditorSidebar: the admin sign-in stands for expwt/use; a kernel flag w
   for (const broken of [null, undefined, [], 'x', { id: 1 }, { id: 1, menu: null }]) assert.equal(getsEditorSidebar(broken), true, JSON.stringify(broken));
 });
 
-test('the answer is kept ten minutes; a request waits 1.5 s at most (EXP_SSR_SIDEBAR_WAIT_MS for tests)', () => {
+test('the answer is kept ten minutes; a request does not wait for it (EXP_SSR_SIDEBAR_WAIT_MS for tests)', () => {
   assert.equal(SIDEBAR_TTL_MS, 600_000);
-  assert.equal(SIDEBAR_WAIT_MS, 1500);
-  assert.equal(sidebarWaitMs({}), 1500);
+  assert.equal(SIDEBAR_WAIT_MS, 0);
+  assert.equal(sidebarWaitMs({}), 0);
   assert.equal(sidebarWaitMs({ EXP_SSR_SIDEBAR_WAIT_MS: '200' }), 200);
-  for (const v of ['', 'x', '-1', '10001', '1.5']) assert.equal(sidebarWaitMs({ EXP_SSR_SIDEBAR_WAIT_MS: v }), 1500, v);
+  for (const v of ['', 'x', '-1', '10001', '1.5']) assert.equal(sidebarWaitMs({ EXP_SSR_SIDEBAR_WAIT_MS: v }), 0, v);
 });
 
 test('sessionCookieKey: the session cookie only', () => {
@@ -95,7 +96,9 @@ test('an editor (admin sign-in) gets PHP for every page, asked once per session 
   const s = await site('admin');
   await withService(s, async (base) => {
     const cookie = 'eZSESSID=editor1; is_logged_in=true';
-    assert.equal(await reason(base, '/react/fitness', cookie), 'editor sidebar');
+    assert.equal(await reason(base, '/react/fitness', cookie), 'signed in');
+    assert.equal(await reason(base, '/react/user/edit', cookie), 'editor sidebar: pending');
+    await new Promise((r) => setTimeout(r, 300));
     assert.equal(await reason(base, '/react/user/edit', cookie), 'editor sidebar');
     assert.equal(await reason(base, '/react/shop/basket', cookie), 'editor sidebar');
     const queries = s.seen.filter((x) => x.body.includes('ReactMediaEditorSidebar'));
@@ -105,10 +108,11 @@ test('an editor (admin sign-in) gets PHP for every page, asked once per session 
   });
 });
 
-test('a member without admin sign-in is drawn as before; a visitor without a session is never asked', async () => {
+test('a member without admin sign-in gets the session pages drawn for the session; a visitor without a session is never asked', async () => {
   const s = await site(null);
   await withService(s, async (base) => {
-    assert.notEqual(await reason(base, '/react/fitness/(offset)/2', 'eZSESSID=member1; is_logged_in=true'), 'editor sidebar');
+    assert.notEqual(await reason(base, '/react/user/edit', 'eZSESSID=member1; is_logged_in=true'), 'editor sidebar');
+    await new Promise((r) => setTimeout(r, 300));
     assert.equal(s.seen.filter((x) => x.body.includes('ReactMediaEditorSidebar')).length, 1);
     s.seen.length = 0;
     assert.notEqual(await reason(base, '/react/fitness/(offset)/2', ''), 'editor sidebar');
@@ -120,8 +124,10 @@ test('a member without admin sign-in is drawn as before; a visitor without a ses
 test('the API cannot tell (no form token): PHP, never React', async () => {
   const s = await site(null, 403);
   await withService(s, async (base) => {
-    assert.equal(await reason(base, '/react/fitness', 'eZSESSID=x; is_logged_in=true'), 'editor sidebar: unknown');
-    assert.equal(await reason(base, '/react/fitness', 'is_logged_in=true'), 'editor sidebar: unknown');
+    assert.equal(await reason(base, '/react/user/edit', 'eZSESSID=x; is_logged_in=true'), 'editor sidebar: pending');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await reason(base, '/react/user/edit', 'eZSESSID=x; is_logged_in=true'), 'editor sidebar: pending', 'a failed check is not kept: asked again');
+    assert.equal(await reason(base, '/react/user/edit', 'is_logged_in=true'), 'editor sidebar: unknown');
   });
 });
 
@@ -130,23 +136,23 @@ test('a slow answer: the request goes to PHP as pending at once, the check goes 
   await withService(s, async (base) => {
     const cookie = 'eZSESSID=slow1; is_logged_in=true';
     const t0 = Date.now();
-    assert.equal(await reason(base, '/react/fitness', cookie), 'editor sidebar: pending');
+    assert.equal(await reason(base, '/react/user/edit', cookie), 'editor sidebar: pending');
     assert.ok(Date.now() - t0 < 1000, `waited ${Date.now() - t0} ms`);
     // a second request while the check runs: pending too, and no second check
-    assert.equal(await reason(base, '/react/recipes', cookie), 'editor sidebar: pending');
+    assert.equal(await reason(base, '/react/shop/wishlist', cookie), 'editor sidebar: pending');
     await new Promise((r) => setTimeout(r, 1500));
-    assert.equal(await reason(base, '/react/fitness', cookie), 'editor sidebar');
+    assert.equal(await reason(base, '/react/user/edit', cookie), 'editor sidebar');
     assert.equal(s.seen.filter((x) => x.body.includes('ReactMediaEditorSidebar')).length, 1, 'one check, its late answer kept');
-  }, { EXP_SSR_SIDEBAR_WAIT_MS: '300' });
+  });
 });
 
-test('a slow answer for a member: pending once, then drawn as before', async () => {
+test('a slow answer for a member: pending once, then drawn for the session', async () => {
   const s = await site(null, 200, 800);
   await withService(s, async (base) => {
     const cookie = 'eZSESSID=slow2; is_logged_in=true';
-    assert.equal(await reason(base, '/react/fitness/(offset)/2', cookie), 'editor sidebar: pending');
+    assert.equal(await reason(base, '/react/user/edit', cookie), 'editor sidebar: pending');
     await new Promise((r) => setTimeout(r, 1200));
-    const r2 = await reason(base, '/react/fitness/(offset)/2', cookie);
-    assert.ok(r2 !== null && !r2.startsWith('editor sidebar'), String(r2));
-  }, { EXP_SSR_SIDEBAR_WAIT_MS: '300' });
+    const r2 = await reason(base, '/react/user/edit', cookie);
+    assert.ok(r2 === null || !r2.startsWith('editor sidebar'), String(r2));
+  });
 });

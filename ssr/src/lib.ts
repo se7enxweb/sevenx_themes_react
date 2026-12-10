@@ -812,6 +812,27 @@ export function isSignedIn(cookie: string): boolean {
 }
 
 /**
+ * An address of the kernel's end points under the siteaccess prefix, never a page (pure): the API (graphql/token,
+ * graphql/query, api/...), the editor sidebar's API (expwt/...), ezjscore and the layout editor's API. PHP answers them
+ * at once, before any session check: the service's own session calls go through this prefix, and a check that waited
+ * for itself held such a call until the front's timeout.
+ */
+export function isServiceAddress(alias: string): boolean {
+  return /^(graphql|api|expwt|ezjscore|explayouts_ui_api)(\/|$)/.test(alias);
+}
+
+/**
+ * Whether a page in the browser was drawn for another kind of visitor than the one looking at it now (pure). A page of
+ * the shared cache (no account) is drawn for visitors who are not signed in; a signed-in visitor's page (one drawn for
+ * the session, with the account) is never kept. So: signed in now and no account on the page (a copy from before the
+ * sign-in, from the browser's cache or its back-forward cache), or signed out now and an account on it.
+ */
+export function drawnForOtherVisitor(page: { account?: unknown }, cookie: string): boolean {
+  const hasAccount = page.account !== null && page.account !== undefined;
+  return isSignedIn(cookie) !== hasAccount;
+}
+
+/**
  * The address the header's "Administration" opens for a siteaccess (siteaccess_href() of media under URI matching:
  * the siteaccess's name as the first element, from the installation's root).
  */
@@ -1432,8 +1453,11 @@ export function getsEditorSidebar(profile: unknown): boolean {
 /** How long a session's sidebar answer is kept: a role change shows within this time. */
 export const SIDEBAR_TTL_MS = 600_000;
 
-/** How long a request waits for the sidebar answer at most; then it is PHP's ("editor sidebar: pending"). */
-export const SIDEBAR_WAIT_MS = 1500;
+/**
+ * How long a request waits for the sidebar answer: not at all. Without a kept answer the page is PHP's at once
+ * ("editor sidebar: pending") while the check runs on; its answer serves the session's next requests.
+ */
+export const SIDEBAR_WAIT_MS = 0;
 
 /** The wait of the sidebar check from the environment (EXP_SSR_SIDEBAR_WAIT_MS, 0..10000), else SIDEBAR_WAIT_MS (pure). */
 export function sidebarWaitMs(env: Record<string, string | undefined>): number {

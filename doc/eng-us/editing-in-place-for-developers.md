@@ -21,8 +21,10 @@ if (!page.module && /(?:^|;\s*)is_logged_in=true/.test(document.cookie)) {
   decided by the kernel on every request.
 - Module pages (forgotten password, sitemap, tag cloud) get no editor.
 
-The page itself stays the cached public page: the SSR reads the API anonymously, so a signed-in visitor gets the same
-HTML, marked `Cache-Control: private, no-store`.
+Since 0.0.1.9 the cached public page is drawn for visitors who are not signed in only: a signed-in visitor gets the
+PHP page (`X-Exp-SSR-Reason: signed in`), whose header carries the user's own links, so the in-place editor does not
+load on content pages for now. It comes back when the service draws content pages per session
+([Auth and sessions](auth-and-sessions.md)).
 
 ## How it authenticates
 
