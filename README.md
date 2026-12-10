@@ -69,6 +69,16 @@ your own.
 - English: [doc/eng-us/index.md](doc/eng-us/index.md)
 - Deutsch: [doc/ger-de/index.md](doc/ger-de/index.md)
 
+## Credits
+
+The footer's page formats line (Print, OPML, Outline of the page, as media draws it) uses these icons, drawn inline:
+the OPML icon in one color, adapted from "OPML icon" by Ken Rossi, The OPML Icon Project, via
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Opml-icon.svg), licensed
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (the original and the adaptation are in
+sevenx_themes_media, `design/media/images/icons/`, with their README); and
+[Bootstrap Icons](https://icons.getbootstrap.com/) "printer" and "list-nested", MIT License, Copyright (c) 2019-2024
+The Bootstrap Authors.
+
 ## License
 
 Available under the MIT License, the GNU Lesser General Public License v2.1 (or any later version) or the GNU

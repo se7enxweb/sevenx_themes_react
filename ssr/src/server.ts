@@ -293,6 +293,8 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
     const found = await searchPromise;
     const theme = await themePromise;
     const { page, cacheTags } = loaded;
+    // the footer's Print, OPML and Outline links: the address as asked for (the search page keeps its view parameters)
+    page.requestPath = `${alias}${viewPath}`.replace(/^\/+|\/+$/g, '');
     if (found && page.module) {
       page.module.search = found.search;
       cacheTags.push(...found.cacheTags.filter((t) => !cacheTags.includes(t)));
@@ -398,7 +400,7 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
           ...(forms.shopStep !== undefined ? { shopStep: forms.shopStep } : {}),
         }
       : null;
-    const html = renderDocument(alias, { ...page, module, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
+    const html = renderDocument(alias, { ...page, requestPath: alias.replace(/^\/+|\/+$/g, ''), module, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
     stats.rendered++;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
