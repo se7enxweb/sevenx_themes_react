@@ -52,8 +52,7 @@ export async function themeAssets(siteUrl: string, prefix: string, siteaccessHos
   try {
     return await inflight;
   } catch (e) {
-    // the last good head is still media's head: keep using it until a fetch succeeds again
-    if (cached) return cached.assets;
+    // no head was ever read (a kept one is returned above, also while a read fails)
     throw new ThemeUnavailable(e instanceof Error ? e.message : String(e));
   }
 }
