@@ -1208,7 +1208,11 @@ export async function loadEditorSidebarMarkup(config: ServiceConfig, path: strin
   if (self) headers['X-Exp-Self'] = self;
   const res = await fetchImpl(url, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
   if (res.status !== 200) throw new NotMine(`editor sidebar: kernel page ${res.status}`);
-  return sidebarMarkup(await res.text());
+  const html = await res.text();
+  const markup = sidebarMarkup(html);
+  // a sidebar in a shape this service does not know: the kernel draws the form, never one without its sidebar
+  if (markup === '' && html.includes('<exp-wt')) throw new NotMine('editor sidebar: unknown markup');
+  return markup;
 }
 
 export async function loadEditForm(config: ServiceConfig, address: EditFormAddress, cookie: string, fetchImpl: typeof fetch = fetch): Promise<EditFormAnswer> {

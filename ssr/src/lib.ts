@@ -1522,10 +1522,13 @@ export class ExpiringMap<V> {
 /**
  * The editor sidebar (extension expwt) of a page the kernel drew for a signed-in user, as expwtHook::markup() writes
  * it before </body>: the <exp-wt data-config="..."></exp-wt> element and its packed script, byte for byte (pure).
- * '' when the page has none (a user without expwt/use, or a siteaccess where the sidebar is off).
+ * The data-render attribute expwtPerformance adds for a user with expwt/performance describes the kernel's render of
+ * its own copy, not this page, so it is left out. '' when the page has none (a user without expwt/use, or a
+ * siteaccess where the sidebar is off).
  */
 export function sidebarMarkup(html: string): string {
-  return /<exp-wt\s+data-config="[^"]*"\s*><\/exp-wt><script\s+src="[^"<>]+"\s+defer><\/script>/.exec(html)?.[0] ?? '';
+  const m = /<exp-wt(?:\s+data-render="[^"]*")?(\s+data-config="[^"]*"\s*><\/exp-wt><script\s+src="[^"<>]+"\s+defer><\/script>)/.exec(html);
+  return m ? `<exp-wt${m[1]}` : '';
 }
 
 /** The page with the sidebar's markup before its last </body>, as expwtHook::inject() puts it (pure). */

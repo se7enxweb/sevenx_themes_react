@@ -19,7 +19,9 @@ of, a translation and any visitor without a session get media's PHP form, with t
 ported`, `edit form: locked`, ...). An editor with the editor sidebar (expwt, policy `expwt/use`) gets it on the
 React form: the service reads the kernel's own copy of the same form with the editor's session and puts its sidebar
 element and script into the page byte for byte, before </body> as the kernel does (the form goes to PHP when that copy
-cannot be read, reason `editor sidebar: kernel page <status>`).
+cannot be read or its sidebar has a shape the service does not know, reasons `editor sidebar: kernel page <status>`,
+`editor sidebar: unknown markup`). The `data-render` timings expwt adds for `expwt/performance` belong to the kernel's
+own render and are left out.
 
 ## Editing in place
 

@@ -20,7 +20,9 @@ Besucher ohne Sitzung bekommen das PHP-Formular von media, mit dem Grund (`edit 
 `edit form: locked`, ...). Ein Redakteur mit der Redaktionsleiste (expwt, Richtlinie `expwt/use`) bekommt sie
 auch im React-Formular: der Dienst liest die Kopie desselben Formulars beim Kernel mit der Sitzung des Redakteurs und
 setzt Element und Skript der Leiste Byte für Byte vor </body> ein, wie der Kernel (kann die Kopie nicht gelesen werden,
-bekommt PHP das Formular, Grund `editor sidebar: kernel page <Status>`).
+oder hat die Leiste eine Form, die der Dienst nicht kennt, bekommt PHP das Formular, Gründe `editor sidebar: kernel page
+<Status>`, `editor sidebar: unknown markup`). Die `data-render`-Zeiten, die expwt für `expwt/performance` anhängt,
+gehören zum Rendern beim Kernel und werden weggelassen.
 
 ## Direkt auf der Seite bearbeiten
 

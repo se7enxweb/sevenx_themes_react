@@ -230,3 +230,19 @@ test('sidebarMarkup and withSidebar: the element and script as expwt writes them
   assert.equal(withSidebar(`<html><body>${SIDEBAR}</body></html>`, SIDEBAR), `<html><body>${SIDEBAR}</body></html>`);
   assert.equal(withSidebar('<html><body></body></html>', ''), '<html><body></body></html>');
 });
+
+test("sidebarMarkup: the kernel's data-render (its own render's timings) is left out; an unknown shape is no sidebar", async () => {
+  const { sidebarMarkup } = await import('../dist/lib.js');
+  const withRender = SIDEBAR.replace('<exp-wt ', '<exp-wt data-render="{&quot;total_ms&quot;:1076.1}" ');
+  assert.equal(sidebarMarkup(`<body>${withRender}</body>`), SIDEBAR);
+  assert.equal(sidebarMarkup('<body><exp-wt data-other="1"></exp-wt></body>'), '');
+});
+
+test('a sidebar the service cannot read leaves the form to PHP', async () => {
+  const site = await editSite(200, '<exp-wt data-other="1"></exp-wt>');
+  await withEditService(site, async (base) => {
+    const res = await fetch(`${base}/react/content/edit/62039/2/eng-US`, { headers: { Cookie: 'eZSESSID=abc; is_logged_in=true' }, redirect: 'manual' });
+    await res.text();
+    assert.equal(res.headers.get('x-exp-ssr-reason'), 'editor sidebar: unknown markup');
+  });
+});
