@@ -836,6 +836,27 @@ export function isSignedIn(cookie: string): boolean {
 }
 
 /**
+ * An address of the kernel's end points under the siteaccess prefix, never a page (pure): the API (graphql/token,
+ * graphql/query, api/...), the editor sidebar's API (expwt/...), ezjscore and the layout editor's API. PHP answers them
+ * at once, before any session check: the service's own session calls go through this prefix, and a check that waited
+ * for itself held such a call until the front's timeout.
+ */
+export function isServiceAddress(alias: string): boolean {
+  return /^(graphql|api|expwt|ezjscore|explayouts_ui_api)(\/|$)/.test(alias);
+}
+
+/**
+ * Whether a page in the browser was drawn for another kind of visitor than the one looking at it now (pure). A page of
+ * the shared cache (no account) is drawn for visitors who are not signed in; a signed-in visitor's page (one drawn for
+ * the session, with the account) is never kept. So: signed in now and no account on the page (a copy from before the
+ * sign-in, from the browser's cache or its back-forward cache), or signed out now and an account on it.
+ */
+export function drawnForOtherVisitor(page: { account?: unknown }, cookie: string): boolean {
+  const hasAccount = page.account !== null && page.account !== undefined;
+  return isSignedIn(cookie) !== hasAccount;
+}
+
+/**
  * The address the header's "Administration" opens for a siteaccess (siteaccess_href() of media under URI matching:
  * the siteaccess's name as the first element, from the installation's root).
  */
@@ -1426,3 +1447,74 @@ export function fileAnswer(status: number, contentType: string): 'found' | 'miss
   return 'unknown';
 }
 
+
+/**
+ * The key of a signed-in visitor's session for the sidebar check (pure): the eZSESSID cookie's name and value, or
+ * null without one. The value is hashed by the caller before it is kept.
+ */
+export function sessionCookieKey(cookie: string): string | null {
+  const m = /(?:^|;\s*)(eZSESSID[^=;]*)=([^;]*)/.exec(cookie);
+  return m && m[2] !== '' ? `${m[1]}=${m[2]}` : null;
+}
+
+/**
+ * Whether the signed-in user gets the editor sidebar (extension expwt, policy expwt/use) on media's PHP pages, from the
+ * session end point's account answer (pure). React does not draw the sidebar yet, so such a visitor's pages are PHP's.
+ * Until the kernel names the policy itself, the header's "Administration" entry (menu.adminSiteAccess: the user may
+ * sign in to an admin siteaccess) stands for it: on the demo every user with expwt/use may sign in to admin and no
+ * other user may. A missing answer counts as "gets it", so the page stays PHP's.
+ */
+export function getsEditorSidebar(profile: unknown): boolean {
+  if (profile === null || typeof profile !== 'object' || Array.isArray(profile)) return true;
+  const p = profile as Record<string, unknown>;
+  if (typeof p['sidebar'] === 'boolean') return p['sidebar'];
+  const menu = p['menu'];
+  if (menu === null || typeof menu !== 'object' || Array.isArray(menu)) return true;
+  const admin = (menu as Record<string, unknown>)['adminSiteAccess'];
+  return admin !== null && admin !== undefined;
+}
+
+/** How long a session's sidebar answer is kept: a role change shows within this time. */
+export const SIDEBAR_TTL_MS = 600_000;
+
+/**
+ * How long a request waits for the sidebar answer: not at all. Without a kept answer the page is PHP's at once
+ * ("editor sidebar: pending") while the check runs on; its answer serves the session's next requests.
+ */
+export const SIDEBAR_WAIT_MS = 0;
+
+/** The wait of the sidebar check from the environment (EXP_SSR_SIDEBAR_WAIT_MS, 0..10000), else SIDEBAR_WAIT_MS (pure). */
+export function sidebarWaitMs(env: Record<string, string | undefined>): number {
+  const v = Number(env['EXP_SSR_SIDEBAR_WAIT_MS']);
+  return Number.isInteger(v) && v >= 0 && v <= 10_000 && env['EXP_SSR_SIDEBAR_WAIT_MS'] !== '' && env['EXP_SSR_SIDEBAR_WAIT_MS'] !== undefined ? v : SIDEBAR_WAIT_MS;
+}
+
+/** A small map whose entries expire (the sidebar answer of a session, for ten minutes): the oldest go first when full. */
+export class ExpiringMap<V> {
+  private readonly items = new Map<string, { value: V; until: number }>();
+  constructor(private readonly ttlMs: number, private readonly max: number) {}
+  get(key: string, now = Date.now()): V | undefined {
+    const e = this.items.get(key);
+    if (!e) return undefined;
+    if (e.until <= now) {
+      this.items.delete(key);
+      return undefined;
+    }
+    return e.value;
+  }
+  set(key: string, value: V, now = Date.now()): void {
+    this.items.delete(key);
+    while (this.items.size >= this.max) {
+      const oldest = this.items.keys().next().value;
+      if (oldest === undefined) break;
+      this.items.delete(oldest);
+    }
+    this.items.set(key, { value, until: now + this.ttlMs });
+  }
+  delete(key: string): void {
+    this.items.delete(key);
+  }
+  get size(): number {
+    return this.items.size;
+  }
+}

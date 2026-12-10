@@ -151,6 +151,11 @@ export interface PageData {
   prefix: string;
   /** The page's own address in the siteaccess. */
   href: string;
+  /**
+   * The address as it was asked for, without the siteaccess prefix and its slashes, view parameters included (media's
+   * $requested_uri_string): the footer's Print, OPML and Outline links name it. Set by server.ts for each request.
+   */
+  requestPath?: string;
   /** A node's view (sitemap, tag cloud): the node's own address, which media's share_metadata() names (og:url). */
   nodeHref?: string;
   siteName: string;

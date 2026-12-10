@@ -18,14 +18,15 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { cachingFetch, makeStore, newStats, purgesAll, readApiCacheConfig } from './apicache.js';
-import { loadEditForm, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
+import { sessionReader, loadEditorSidebar, loadEditForm, loadModulePage, loadNodeViewPage, loadPage, loadSessionForms, makeClient, NotMine, Redirect, ErrorPage, forgetChrome, type PageChrome } from './data.js';
 import { editFormDecline } from './module/editform/api.js';
 import { editFormWrapperHtml } from './module/editform/markup.js';
 import { Document } from './Document.js';
-import { editFormAddress, hasSession, isEditAddress, isSignedIn, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
+import { ExpiringMap, SIDEBAR_TTL_MS, sidebarWaitMs, editFormAddress, hasSession, isEditAddress, isServiceAddress, isSignedIn, sessionCookieKey, metaDescription, moduleRoute, moduleSwitchedOff, nodeViewRoute, parseRequestPath, otherSiteaccess, readConfig, redirectBody, searchViewPath, SESSION_KINDS, CHECKOUT_KINDS, takesViewParameters, type ModuleRoute, hasUserForm, stripImagePreloads } from './lib.js';
 import { loadSearch, SearchDeclined } from './module/search.js';
 import { themeAssets, ThemeUnavailable } from './theme.js';
-import type { DocumentData, PageData } from './types.js';
+import type { AccountChrome, DocumentData, PageData } from './types.js';
+import type { ExponentialClient } from '@exponentialcms/client';
 import { makeWebhookHandler } from './webhook.js';
 
 /** The extension's version (ezinfo.php), put in at build time by vite.server.config.ts. */
@@ -70,6 +71,46 @@ function declineReason(req: IncomingMessage, url: URL): string | null {
 function isSearchPath(pathname: string): boolean {
   const p = parseRequestPath(pathname, config.prefix);
   return p !== null && takesViewParameters(p.alias);
+}
+
+/** The sidebar answer of each signed-in session for ten minutes (keyed by a hash of its session cookie, never the cookie). */
+const sidebarAnswers = new ExpiringMap<boolean>(SIDEBAR_TTL_MS, 5000);
+/** The checks under way, by the same key: a request that comes while one runs waits for it instead of asking again. */
+const sidebarChecks = new Map<string, Promise<boolean | null>>();
+const SIDEBAR_WAIT = sidebarWaitMs(process.env);
+
+/**
+ * Whether the signed-in visitor gets the editor sidebar: true, false, null when the API could not tell, or 'pending'
+ * when no answer is kept yet (SIDEBAR_WAIT 0, the default: at once; the check goes on, and its answer serves the
+ * session's next requests).
+ */
+async function editorSidebar(cookie: string): Promise<boolean | null | 'pending'> {
+  const key = sessionCookieKey(cookie);
+  if (key === null) return null;
+  const hashed = createHash('sha256').update(key).digest('hex');
+  const known = sidebarAnswers.get(hashed);
+  if (known !== undefined) return known;
+  let check = sidebarChecks.get(hashed);
+  if (!check) {
+    check = loadEditorSidebar(config, cookie, fetch).then(
+      (value) => {
+        sidebarAnswers.set(hashed, value);
+        return value;
+      },
+      () => null,
+    ).finally(() => sidebarChecks.delete(hashed));
+    sidebarChecks.set(hashed, check);
+  }
+  if (SIDEBAR_WAIT <= 0) return 'pending';
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<'pending'>((resolve) => {
+    timer = setTimeout(() => resolve('pending'), SIDEBAR_WAIT);
+  });
+  try {
+    return await Promise.race([check, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function pass(res: ServerResponse, rid: string, reason: string, path: string): void {
@@ -144,6 +185,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (!address || Object.keys(parsed.viewParameters).length > 0) return pass(res, rid, 'edit form', url.pathname);
     return renderEditForm(req, res, rid, url.pathname, parsed.alias, address);
   }
+  // the kernel's end points (graphql/token, the API, expwt): never a page, PHP at once, before any session check
+  if (isServiceAddress(parsed.alias)) return pass(res, rid, 'not a page', url.pathname);
+  const cookie = req.headers.cookie ?? '';
   // the search page carries its search as view parameters (/content/search/(text)/easter/(offset)/10)
   const viewPath = takesViewParameters(parsed.alias) ? searchViewPath(parsed.viewParameters) : '';
   if (Object.keys(parsed.viewParameters).length > 0 && !takesViewParameters(parsed.alias)) return pass(res, rid, 'view parameters', url.pathname);
@@ -155,15 +199,25 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const route = moduleRoute(parsed.alias, getSiteConfig().enabledModules);
   // the basket without the kernel's session cookie: there is no basket, so media's empty basket, cached like any page
   const noBasket = route?.kind === 'basket' && !/(?:^|;\s*)eZSESSID[^=]*=/.test(req.headers.cookie ?? '');
-  if (route && SESSION_KINDS.includes(route.kind) && !noBasket) return renderSession(req, res, rid, url.pathname, parsed.alias, route);
+  if (route && SESSION_KINDS.includes(route.kind) && !noBasket) {
+    // a signed-in user with the editor sidebar (expwt/use) gets media's PHP pages: React does not draw the sidebar yet.
+    // The answer is kept per session; until it is in, PHP answers at once (never held: "editor sidebar: pending").
+    if (isSignedIn(cookie)) {
+      const sidebar = await editorSidebar(cookie);
+      if (sidebar !== false) return pass(res, rid, sidebar === true ? 'editor sidebar' : sidebar === 'pending' ? 'editor sidebar: pending' : 'editor sidebar: unknown', url.pathname);
+    }
+    return renderSession(req, res, rid, url.pathname, parsed.alias, route);
+  }
   if (signedIn && route) return pass(res, rid, 'session form', url.pathname);
+  // The pages below come from one cache shared by every visitor, drawn from the API read anonymously: they are served
+  // to visitors who are not signed in only. A signed-in visitor's page is drawn for that visitor on every request, with
+  // the visitor's cookie on the API reads (the user's header and what the user may read), and never kept.
+  if (isSignedIn(cookie)) return renderSignedIn(req, res, rid, url.pathname, parsed.alias, cookie);
   try {
-    // The page shows public content only (the API is read anonymously), so a signed-in visitor gets the cached page
-    // too, marked private; the editor then works in the browser with the visitor's own session.
     const entry = takesViewParameters(parsed.alias) ? await cachedSearch(parsed.alias, viewPath) : await cached(parsed.alias);
     if (entry.pass !== undefined) return pass(res, rid, entry.pass, url.pathname);
     // a buy form (product highlight): media writes the signed-in user's form token and wish list button into it
-    if (entry.userForm && isSignedIn(req.headers.cookie ?? '')) return pass(res, rid, 'session form', url.pathname);
+    if (entry.userForm && isSignedIn(cookie)) return pass(res, rid, 'session form', url.pathname);
     if (entry.redirect !== undefined) {
       // as media's redirect_to_site_root() answers: eZHTTPTool::redirect()'s 302 and its body
       const body = redirectBody(entry.redirect);
@@ -175,6 +229,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         'X-Request-Id': rid,
         'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '),
         'Cache-Control': signedIn ? 'private, no-store' : 'public, max-age=300',
+        // a browser must not reuse a copy for the same address once its cookies changed (a sign-in)
+        Vary: 'Cookie',
         'Content-Language': entry.language ?? 'en-US',
       });
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -191,6 +247,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '),
       // an error page as media sends it: never kept by a browser or a shared cache
       'Cache-Control': status !== 200 ? 'no-cache, must-revalidate' : signedIn ? 'private, no-store' : 'public, max-age=60',
+      // a browser must not reuse a copy for the same address once its cookies changed (a sign-in)
+      Vary: 'Cookie',
       ...(status !== 200 ? { Expires: 'Mon, 26 Jul 1997 05:00:00 GMT', Pragma: 'no-cache' } : {}),
       'Content-Language': entry.language ?? 'en-US',
     });
@@ -231,19 +289,52 @@ const MAX_ENTRIES = 2000;
 const pageCache = new Map<string, Entry>();
 const inflight = new Map<string, Promise<Entry>>();
 
-async function produce(alias: string, viewPath = ''): Promise<Entry> {
+/** A page drawn for one signed-in visitor: the API read with the visitor's session, the user's header. */
+interface SessionRender {
+  client: ExponentialClient;
+  account: Promise<AccountChrome>;
+  /** the session's key (a hash of its cookie) for its own page data, or null: nothing kept */
+  key: string | null;
+}
+
+/**
+ * A signed-in session's reader and its pages' data (never HTML, never shared): kept SESSION_DATA_MS (45 s, env
+ * EXP_SSR_SESSION_DATA_SECONDS) by a hash of the session cookie, so the session's next pages skip the form token, the
+ * account and the reads of a page it saw just now. Each request still draws its own HTML.
+ */
+const SESSION_DATA_MS = Number(process.env['EXP_SSR_SESSION_DATA_SECONDS'] ?? 45) * 1000;
+const sessionReaders = new ExpiringMap<Promise<SessionRender>>(SESSION_DATA_MS, 2000);
+const sessionPages = new ExpiringMap<Promise<Awaited<ReturnType<typeof loadPage>>>>(SESSION_DATA_MS, 5000);
+/** How long a signed-in visitor's page may take before PHP answers (EXP_SSR_SIGNED_IN_WAIT_MS, default 8000). */
+const SIGNED_IN_WAIT_MS = Number(process.env['EXP_SSR_SIGNED_IN_WAIT_MS'] ?? 8000);
+
+function sessionRender(cookie: string): Promise<SessionRender> {
+  const raw = sessionCookieKey(cookie);
+  const key = raw === null ? null : createHash('sha256').update(`${raw}|${cookie.includes('is_logged_in=true') ? 1 : 0}`).digest('hex');
+  const kept = key === null ? undefined : sessionReaders.get(key);
+  if (kept) return kept;
+  const p = sessionReader(config, cookie, fetch).then((r) => ({ ...r, key }));
+  if (key !== null) {
+    sessionReaders.set(key, p);
+    // a failed reader or account is not kept: the next request asks again
+    p.then((r) => r.account).catch(() => sessionReaders.delete(key));
+  }
+  return p;
+}
+
+async function produce(alias: string, viewPath = '', session?: SessionRender): Promise<Entry> {
   try {
-    return await renderPage(alias, null, viewPath);
+    return await renderPage(alias, null, viewPath, undefined, session);
   } catch (e) {
     // an address media answers with one of its error pages: the same page, with its status
     // (with the chrome the page's own question already brought, so the error page asks nothing more)
-    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error }, viewPath, e.chrome);
+    if (e instanceof ErrorPage) return renderPage(alias, { kind: 'error', title: e.error.title, error: e.error }, viewPath, e.chrome, session);
     throw e;
   }
 }
 
 /** The page of the address; `error`: media's error page for it instead (ErrorPage), with its status. */
-async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '', chrome?: PageChrome): Promise<Entry> {
+async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '', chrome?: PageChrome, session?: SessionRender): Promise<Entry> {
   try {
     const enabledModules = getSiteConfig().enabledModules;
     const route = error ?? moduleRoute(alias, enabledModules);
@@ -253,10 +344,26 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
     themePromise.catch(() => undefined);
     const searchPromise = route?.kind === 'search' ? loadSearch(client, config, viewPath) : Promise.resolve(null);
     searchPromise.catch(() => undefined);
-    const loaded = await (route ? loadModulePage(client, config, alias, route, chrome) : nodeView ? loadNodeViewPage(client, config, alias, nodeView) : loadPage(client, config, alias));
+    const reader = session?.client ?? client;
+    const loadSessionPage = (s: SessionRender): ReturnType<typeof loadPage> => {
+      const k = s.key === null ? null : `${s.key}|${alias}`;
+      const kept = k === null ? undefined : sessionPages.get(k);
+      if (kept) return kept;
+      const p = loadPage(s.client, config, alias, client);
+      if (k !== null) {
+        sessionPages.set(k, p);
+        p.catch(() => sessionPages.delete(k));
+      }
+      return p;
+    };
+    const loaded = await (route ? loadModulePage(client, config, alias, route, chrome) : nodeView ? loadNodeViewPage(reader, config, alias, nodeView) : session ? loadSessionPage(session) : loadPage(reader, config, alias, client));
     const found = await searchPromise;
     const theme = await themePromise;
     const { page, cacheTags } = loaded;
+    // the footer's Print, OPML and Outline links: the address as asked for (the search page keeps its view parameters)
+    page.requestPath = `${alias}${viewPath}`.replace(/^\/+|\/+$/g, '');
+    // the signed-in visitor's header (name, sign-out, account links); hydration reads the same data
+    if (session) page.account = await session.account;
     if (found && page.module) {
       page.module.search = found.search;
       cacheTags.push(...found.cacheTags.filter((t) => !cacheTags.includes(t)));
@@ -303,6 +410,47 @@ function renderDocument(alias: string, page: PageData, isModule: boolean, theme:
     clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
   };
   return stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`);
+}
+
+/**
+ * A content page for a signed-in visitor: drawn on every request with the visitor's own session on the API reads
+ * (sessionReader: the user's header, what the user may read; the shared chrome stays anonymous), never kept in the page
+ * cache (private, no-store, X-Exp-SSR-Cache: BYPASS); the session's page data is kept a short while (sessionRender).
+ * At most SIGNED_IN_WAIT_MS, then PHP answers this request.
+ */
+async function renderSignedIn(req: IncomingMessage, res: ServerResponse, rid: string, path: string, alias: string, cookie: string): Promise<void> {
+  const t0 = performance.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const work = sessionRender(cookie).then((session) => produce(alias, '', session));
+    work.catch(() => undefined);
+    const late = new Promise<Entry>((resolve) => {
+      timer = setTimeout(() => resolve({ at: Date.now(), pass: `render takes longer than ${SIGNED_IN_WAIT_MS} ms` }), SIGNED_IN_WAIT_MS);
+    });
+    const entry = await Promise.race([work, late]);
+    if (entry.pass !== undefined) return pass(res, rid, entry.pass, path);
+    const headers = { 'X-Exp-Render': 'react-ssr', 'X-Exp-SSR-Cache': 'BYPASS', 'X-Request-Id': rid, 'X-Exponential-Cache-Tags': (entry.tags ?? []).join(' '), 'Cache-Control': 'private, no-store', Vary: 'Cookie', 'Content-Language': entry.language ?? 'en-US' };
+    if (entry.redirect !== undefined) {
+      res.writeHead(302, { ...headers, 'Content-Type': 'text/html; charset=utf-8', Location: entry.redirect });
+      res.end(req.method === 'HEAD' ? undefined : redirectBody(entry.redirect));
+      line({ rid, path, status: 302, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
+      return;
+    }
+    stats.rendered++;
+    const status = entry.status ?? 200;
+    res.writeHead(status, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(req.method === 'HEAD' ? undefined : entry.html);
+    line({ rid, path, status, ms: Math.round(performance.now() - t0), cache: 'BYPASS' });
+  } catch (e) {
+    if (e instanceof NotMine) return pass(res, rid, e.message, path);
+    if (e instanceof ThemeUnavailable) return pass(res, rid, `media head unavailable: ${e.message}`, path);
+    stats.errors++;
+    line({ rid, path, status: 503, error: e instanceof Error ? e.message : String(e) });
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'X-Exp-SSR': 'pass', 'X-Accel-Redirect': '@exp_ssr_php', 'X-Exp-SSR-Reason': 'error', 'X-Request-Id': rid, 'Cache-Control': 'no-store' });
+    res.end('error\n');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -362,7 +510,7 @@ async function renderSession(req: IncomingMessage, res: ServerResponse, rid: str
           ...(forms.shopStep !== undefined ? { shopStep: forms.shopStep } : {}),
         }
       : null;
-    const html = renderDocument(alias, { ...page, module, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
+    const html = renderDocument(alias, { ...page, requestPath: alias.replace(/^\/+|\/+$/g, ''), module, login: forms.login, profile: forms.profile, register: forms.register, account: forms.account }, true, theme);
     stats.rendered++;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',

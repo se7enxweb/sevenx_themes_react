@@ -4,7 +4,7 @@ import { apiKey, createClient, ExponentialGraphQLError, type ExponentialClient, 
 import { fetchLayout, type LayoutBlock } from '@exponentialcms/layouts';
 import { getSiteConfig } from './siteconfig.js';
 import { PHP_MODULES } from './lib.js';
-import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader, type EditFormAddress } from './lib.js';
+import { adminHref, aliasHref, firstWithText, metaIntroQueries, fullPageTags, hasText, siteRootUrl, stripTags, tocAnchors, topicPaths, blockLink, blockTotals, linkHref, linkReference, classSlug, formatDate, layoutDeclineReason, optionalField, isSchemaMismatch, blockItemView, itemExtraNeed, type ItemExtraNeed, localizeHtml, siteHref, stripOrigin, videoType, withBlockTotals, type ServiceConfig, type ModuleKind, type ModuleRoute, type NodeViewRoute, basketViewName, basketView, wishlistView, checkoutAnswer, type CheckoutForms, type ApiBasket, type ApiWishlist, type BasketView, type WishlistView, kernelErrorPage, withoutRoutingTags, type SiteError, formTokenHeader, getsEditorSidebar, type EditFormAddress } from './lib.js';
 import { FULL_VIEWS } from './content/full.js';
 import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
@@ -772,7 +772,7 @@ async function askPage(client: ExponentialClient, alias: string): Promise<{ data
   return client.execute<Raw>(pageQuery(false), { alias });
 }
 
-export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string): Promise<{ page: PageData; cacheTags: string[] }> {
+export async function loadPage(client: ExponentialClient, config: ServiceConfig, alias: string, chromeClient: ExponentialClient = client): Promise<{ page: PageData; cacheTags: string[] }> {
   const siteConfig = getSiteConfig();
   const menuIds = [...siteConfig.mainMenu, ...siteConfig.footerMenu].map((m) => m.nodeId);
   if (siteConfig.privacyPolicyNodeId) menuIds.push(siteConfig.privacyPolicyNodeId);
@@ -785,7 +785,8 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   const topicsPromise = alias === '' ? Promise.resolve(null) : client.execute<Raw>(TOPICS_QUERY(siteConfig.homeNodeId));
   topicsPromise.catch(() => undefined);
   // the chrome, kept in this process (loadChrome), next to the page's own question
-  const chromePromise = loadChrome(client, menuIds, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId);
+  // (a signed-in visitor's page reads the chrome anonymously: it is kept in this process and shared by everyone)
+  const chromePromise = loadChrome(chromeClient, menuIds, siteConfig.siteInfoRemoteId, siteConfig.footerLinksRemoteId);
   chromePromise.catch(() => undefined);
   const base = await askPage(client, alias);
   const data = base.data ?? {};
@@ -1026,6 +1027,73 @@ function checkoutForms(kind: ModuleKind, shop: Raw | null, prefix: string): Chec
   const answer = checkoutAnswer(kind, shop, prefix);
   if ('pass' in answer) throw new NotMine(answer.pass);
   return answer;
+}
+
+/**
+ * Whether the signed-in visitor gets the editor sidebar on media's PHP pages (lib.ts getsEditorSidebar), read from the
+ * session end point with the visitor's cookie and the session's form token. Not signed in (no profile in the answer):
+ * false. A refusal or an error throws: the caller leaves the page to PHP.
+ */
+export async function loadEditorSidebar(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: cookie };
+  const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
+  const self = ownRequestSignature(endpoint, 'POST');
+  if (self) headers['X-Exp-Self'] = self;
+  Object.assign(headers, await sessionFormToken(config, cookie, fetchImpl));
+  const res = await fetchImpl(endpoint, { method: 'POST', headers, body: JSON.stringify({ query: 'query ReactMediaEditorSidebar { accountForms { profile { id menu { adminSiteAccess } } } }' }), redirect: 'manual', signal: AbortSignal.timeout(config.timeoutMs) });
+  if (res.status !== 200) throw new NotMine(`editor sidebar: session end point ${res.status}`);
+  const body = (await res.json()) as { data?: Raw; errors?: unknown[] };
+  const forms = obj(body.data?.['accountForms']);
+  if (!forms || (body.errors && body.errors.length > 0)) throw new NotMine(`editor sidebar: no accountForms${graphQLErrorNote(body.errors)}`);
+  const profile = forms['profile'];
+  return profile === null || profile === undefined ? false : getsEditorSidebar(profile);
+}
+
+/**
+ * The API as one signed-in visitor (pure of any cache): every query goes to the session end point
+ * (<prefix>/graphql/query) with the visitor's own cookie and the session's form token, so a page shows what the user
+ * may read; and the user's header (accountForms.profile: name, form token, menu). Never cached; NotMine when the
+ * session has no form token or no account (the page is then left to PHP).
+ */
+export async function sessionReader(config: ServiceConfig, cookie: string, fetchImpl: typeof fetch = fetch): Promise<{ client: ExponentialClient; account: Promise<AccountChrome> }> {
+  const token = await sessionFormToken(config, cookie, fetchImpl);
+  const endpoint = `${config.siteUrl}${config.prefix}/graphql/query`;
+  const sessionFetch: FetchLike = (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.delete('Authorization');
+    headers.set('Cookie', cookie);
+    for (const [k, v] of Object.entries(token)) headers.set(k, v);
+    const self = ownRequestSignature(endpoint, 'POST');
+    if (self) headers.set('X-Exp-Self', self);
+    // a query the client would send in the address (GET) goes to the session end point as a POST body
+    let body: BodyInit | null = init?.body ?? null;
+    if ((init?.method ?? 'GET').toUpperCase() === 'GET') {
+      const q = new URL(String(input)).searchParams;
+      const variables = q.get('variables');
+      body = JSON.stringify({ query: q.get('query') ?? '', ...(variables ? { variables: JSON.parse(variables) as unknown } : {}), ...(q.get('operationName') ? { operationName: q.get('operationName') } : {}) });
+      headers.set('Content-Type', 'application/json');
+    }
+    return fetchImpl(endpoint, { ...init, method: 'POST', body, headers, redirect: 'manual' });
+  };
+  const client = createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, fetch: sessionFetch });
+  // the account is asked next to the page's own questions (the caller awaits it when it draws the header)
+  const account = client.execute<Raw>(`query ReactMediaAccount { accountForms { profile { ${ACCOUNT_CHROME} } } }`).then((answer) => accountChrome(obj(obj(answer.data?.['accountForms'])?.['profile'])));
+  account.catch(() => undefined);
+  return { client, account };
+}
+
+/** accountForms.profile as the header's account (pure); NotMine without one. */
+function accountChrome(profile: Raw | null): AccountChrome {
+  if (!profile) throw new NotMine('no account');
+  const menu = obj(profile['menu']);
+  const account: AccountChrome = {
+    name: str(profile['name']) ?? '',
+    contentId: num(profile['id']) ?? 0,
+    formToken: str(profile['formToken']),
+    formTokenField: str(profile['formTokenField']) ?? 'ezxform_token',
+    menu: { profile: menu?.['profile'] === true, edit: menu?.['edit'] === true, password: menu?.['password'] === true, basket: menu?.['basket'] === true, adminHref: adminHref(str(menu?.['adminSiteAccess'])) },
+  };
+  return account;
 }
 
 /**

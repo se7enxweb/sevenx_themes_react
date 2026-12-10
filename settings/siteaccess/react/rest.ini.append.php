@@ -10,8 +10,8 @@
 # A page whose set is missing is not drawn by the service: PHP serves it with the media design.
 [ApiOperationSettings]
 EnabledSetList[]=commerce
+EnabledSetList[]=editorial
 EnabledSetList[]=search
 EnabledSetList[]=view
-EnabledSetList[]=editorial
 
 */ ?>

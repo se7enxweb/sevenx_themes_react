@@ -13,7 +13,7 @@ The design **`react_media`** for Exponential 6: the `media` design of
 - **Completely optional.** A site switches between `media` and `react_media` at any time. When the Node.js service
   is down, the site renders with the PHP `media` design automatically.
 
-Status: **0.0.1.7, early development.** React renders the front page, landing and topic pages, articles, blog posts,
+Status: **0.0.1.11, early development.** React renders the front page, landing and topic pages, articles, blog posts,
 news, categories, recipes, galleries, videos, the contact form, the showcase and its blocks, the site map and tag
 cloud, search, the 404 page, the sign-in, registration and profile pages, the basket, wish list and checkout (each
 switched on by name in `ssr/site.config.json`); the edit form and every other page come from `media` through the
@@ -68,6 +68,16 @@ your own.
 
 - English: [doc/eng-us/index.md](doc/eng-us/index.md)
 - Deutsch: [doc/ger-de/index.md](doc/ger-de/index.md)
+
+## Credits
+
+The footer's page formats line (Print, OPML, Outline of the page, as media draws it) uses these icons, drawn inline:
+the OPML icon in one color, adapted from "OPML icon" by Ken Rossi, The OPML Icon Project, via
+[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Opml-icon.svg), licensed
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (the original and the adaptation are in
+sevenx_themes_media, `design/media/images/icons/`, with their README); and
+[Bootstrap Icons](https://icons.getbootstrap.com/) "printer" and "list-nested", MIT License, Copyright (c) 2019-2024
+The Bootstrap Authors.
 
 ## License
 

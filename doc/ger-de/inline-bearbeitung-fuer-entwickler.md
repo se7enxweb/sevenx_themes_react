@@ -21,8 +21,8 @@ if (!page.module && /(?:^|;\s*)is_logged_in=true/.test(document.cookie)) {
   darf, entscheidet der Kernel bei jedem Request.
 - Modulseiten (Passwort vergessen, Sitemap, Schlagwortwolke) bekommen keinen Editor.
 
-Die Seite selbst bleibt die gecachte öffentliche Seite: Der SSR liest die API anonym; ein angemeldeter Besucher bekommt
-also dasselbe HTML, markiert mit `Cache-Control: private, no-store`.
+Die Seite eines angemeldeten Besuchers zeichnet React bei jeder Anfrage für ihn, mit seiner Session beim Lesen der
+API, und behält sie nie (`Cache-Control: private, no-store`); siehe [Anmeldung und Sessions](anmeldung-und-sessions.md).
 
 ## Wie er sich anmeldet
 

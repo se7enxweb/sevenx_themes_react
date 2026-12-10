@@ -21,8 +21,8 @@ if (!page.module && /(?:^|;\s*)is_logged_in=true/.test(document.cookie)) {
   decided by the kernel on every request.
 - Module pages (forgotten password, sitemap, tag cloud) get no editor.
 
-The page itself stays the cached public page: the SSR reads the API anonymously, so a signed-in visitor gets the same
-HTML, marked `Cache-Control: private, no-store`.
+A signed-in visitor's page is drawn by React for that visitor on every request, with the visitor's session on the
+API reads, and never kept (`Cache-Control: private, no-store`); see [Auth and sessions](auth-and-sessions.md).
 
 ## How it authenticates
 

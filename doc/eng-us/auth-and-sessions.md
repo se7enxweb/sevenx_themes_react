@@ -27,8 +27,24 @@ The kernel signs people in. React draws its sign-in form (`user/login`), but the
 media's does, and every answer after the submit (a wrong password, the second sign-in step, the redirect) is the PHP
 page. After that, the browser sends the session cookie with every request:
 
-- **Content pages** are still served by React, from the same cache, but marked `Cache-Control: private, no-store`
-  so no shared cache keeps the copy.
+- **Content pages** come from one cache shared by every visitor, drawn from the API read anonymously, and are served
+  from it to visitors who are **not signed in** only (an anonymous session, such as a basket, included; marked
+  `private, no-store`). For a signed-in visitor (the kernel's `is_logged_in=true` cookie) React draws the page on
+  every request (`renderSignedIn()` in `ssr/src/server.ts`): the API is read through `<prefix>/graphql/query` with
+  the visitor's own cookie and form token (`sessionReader()` in `ssr/src/data.ts`), so the header shows the user's
+  name, Sign out and account links, and the page shows what the user may read. The menus stay the shared anonymous
+  ones. That render is never kept (`Cache-Control: private, no-store`, `X-Exp-SSR-Cache: BYPASS`, `Vary: Cookie`);
+  the browser hydrates it with the same account. The session's form token, account and page data (never HTML,
+  never shared) are kept 45 s by a hash of its cookie (`EXP_SSR_SESSION_DATA_SECONDS`), so its next views ask the
+  API nothing; a signed-in render may take up to 8 s (`EXP_SSR_SIGNED_IN_WAIT_MS`) before PHP answers it. Signed-in editors get the in-place editor on these pages.
+- **In the browser**, the hydrating script compares the page with the visitor (`drawnForOtherVisitor()` in
+  `ssr/src/lib.ts`): a page without an account in a signed-in browser, or with one after a sign-out (a copy from the
+  browser's cache or its back-forward cache), is loaded again once, at most once per address and half minute.
+- **Editors** (the editor sidebar, expwt) get the React content pages above with the in-place editor; on the session
+  pages the sidebar check (`accountForms.profile`) is started in the
+  background and the request goes to PHP at once (`editor sidebar: pending`) until its answer is kept. Requests are
+  never held for it. The kernel's end points under the prefix (`graphql/`, `api/`, `expwt/` ...) go to PHP before
+  any session check (`not a page`), so the check's own calls are never held either.
 - **The forgotten password form and the search page** go to PHP for a visitor with a session
   (`X-Exp-SSR-Reason: session form`): the form carries the session's form token, and the hits follow the visitor's
   read rights.
