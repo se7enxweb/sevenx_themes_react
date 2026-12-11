@@ -16,12 +16,12 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@exponentialcms/client": "github:se7enxweb/exponentialcms-client",
-    "@exponentialcms/layouts": "github:se7enxweb/exponentialcms-layouts",
-    "@exponentialcms/query": "github:se7enxweb/exponentialcms-query",
-    "@exponentialcms/react": "github:se7enxweb/exponentialcms-react",
-    "@exponentialcms/richtext": "github:se7enxweb/exponentialcms-richtext",
-    "@exponentialcms/write": "github:se7enxweb/exponentialcms-write",
+    "@exponentialcms/client": "^1.0.2",
+    "@exponentialcms/layouts": "^1.0.2",
+    "@exponentialcms/query": "^1.0.2",
+    "@exponentialcms/react": "^1.0.2",
+    "@exponentialcms/richtext": "^1.0.2",
+    "@exponentialcms/write": "^1.0.2",
     "bootstrap": "5.2.3",
     "photoswipe": "5.4.4",
     "react": "^19.2.0",
