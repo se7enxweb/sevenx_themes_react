@@ -10,6 +10,7 @@ import { resolveVideoThumbs, videoThumb, youtubeId } from './videothumb.js';
 import { resolveShowcase, ShowcaseDeclined } from './showcase-data.js';
 import { EDIT_FORM_FIELDS, type ApiForm } from './module/editform/api.js';
 import { ownRequestSignature } from './selfsign.js';
+import { persistedFetch } from './persisted.js';
 import { loadTour, TOUR_REMOTE_ID } from './tourdata.js';
 import { loadComponents } from './explayouts/component-data.js';
 import type { ShopAccountForm, ShopStepView, AccountChrome, BlockData, FullData, ImageData, Item, ItemExtra, LoginForm, MenuItem, PageData, Person, ProfileData, RegisterForm, SitemapData, TagCloudData, ZoneData, ContactFormData, FormInput } from './types.js';
@@ -82,7 +83,7 @@ export const API_RETRY = { attempts: 3, baseDelayMs: 300, maxDelayMs: 3000 };
 
 /** The API client; `fetch` puts the cache of API answers (apicache.ts) in front of the API. */
 export function makeClient(config: ServiceConfig, fetch?: FetchLike): ExponentialClient {
-  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n))) });
+  return createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, ...(config.apiKey ? { auth: apiKey(config.apiKey) } : {}), fetch: signedFetch(persistedFetch(fetch ?? ((i, n) => globalThis.fetch(i, n)))) });
 }
 
 /**
@@ -257,7 +258,7 @@ export const REDIRECT_TO_ROOT = new Set(['ng_person']);
 
 /** ngsite_topic_path(): the ng_topic pages of the site with their topic keywords (lib.ts topicPaths reads them). */
 const TOPICS_QUERY = (home: number) =>
-  `{ topics: node(id: ${Math.trunc(home)}) { children(classes: ["ng_topic"], limit: 50) { edges { node { urlAlias location { id } ... on ng_topic { topic { keyword } } } } } } }`;
+  `query ReactMediaTopics { topics: node(id: ${Math.trunc(home)}) { children(classes: ["ng_topic"], limit: 50) { edges { node { urlAlias location { id } ... on ng_topic { topic { keyword } } } } } } }`;
 
 /** Every block of a layout, containers' children included. */
 function allBlocks(blocks: BlockData[]): BlockData[] {
@@ -705,15 +706,25 @@ export async function loadNodeViewPage(client: ExponentialClient, config: Servic
  * layout.tpl's hidden description: the page's teaser_intro, asked on its own for the page's class, because not every
  * installation's class has that field (a query naming a missing field fails whole); a class without it has none.
  */
+const PAGE_EXTRAS_FIELDS = ['teaser_intro { html } sponsored_content_disclosure', 'teaser_intro { html }'];
+/** Which of PAGE_EXTRAS_FIELDS each class answered, kept ten minutes (a class that gains a field is asked again). */
+const extrasFieldsOf = new Map<string, { fields: string; at: number }>();
+const EXTRAS_FIELDS_MS = 10 * 60_000;
+
 async function pageExtras(client: ExponentialClient, config: ServiceConfig, alias: string, cls: string): Promise<{ intro: string | null; sponsored: string | null }> {
   const none = { intro: null, sponsored: null };
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return none;
   // content/parts/main_topic.tpl: a sponsored article shows its disclosure instead of the main topic; not every class
   // has that field (nor teaser_intro), so the fuller question falls back to the smaller one
-  for (const fields of ['teaser_intro { html } sponsored_content_disclosure', 'teaser_intro { html }']) {
+  // the question a class answered last time is asked first (a class without the disclosure: one question, not two)
+  const kept = extrasFieldsOf.get(cls);
+  const known = kept && Date.now() - kept.at < EXTRAS_FIELDS_MS ? kept.fields : undefined;
+  for (const fields of known !== undefined ? [known, ...PAGE_EXTRAS_FIELDS.filter((f) => f !== known)] : PAGE_EXTRAS_FIELDS) {
     // a class without these fields: the next, smaller question; any other failure is thrown (no page without its parts)
     const r = await optionalField(client.execute<Raw>(`query ReactMediaPageExtras($alias: String!) { node(urlAlias: $alias) { ... on ${cls} { ${fields} } } }`, { alias }), null);
+    // the class changed since (a field removed): the other questions follow
     if (r === null) continue;
+    if (fields !== known) extrasFieldsOf.set(cls, { fields, at: Date.now() });
     const n = obj(r.data?.['node']);
     const sponsored = (str(n?.['sponsored_content_disclosure']) ?? '').trim();
     return { intro: html(obj(n?.['teaser_intro'])?.['html'], config), sponsored: sponsored === '' ? null : sponsored };
@@ -804,6 +815,16 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   if (enabled && !enabled.includes(cls)) throw new NotMine(`switched off: ${cls || '?'}`);
   if (alias !== '' && REDIRECT_TO_ROOT.has(cls)) throw new Redirect(siteRootUrl(config));
   if (alias !== '' && !FULL_VIEWS[str(node['classIdentifier']) ?? ''] && !LAYOUT_PAGES.has(str(node['classIdentifier']) ?? '')) throw new NotMine(`not ported: ${str(node['classIdentifier']) ?? '?'}`);
+  // What depends on the node alone starts now, next to the layout's question (each was a step of its own after it):
+  // the page's intro, its breadcrumb and the showcase tour.
+  const loc = obj(node['location']);
+  const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
+  const extrasPromise = pageExtras(client, config, alias, cls);
+  extrasPromise.catch(() => undefined);
+  const breadcrumbPromise = alias === '' ? Promise.resolve([]) : loadBreadcrumb(client, config, pathArray, node);
+  breadcrumbPromise.catch(() => undefined);
+  const tourPromise = str(node['remoteId']) === TOUR_REMOTE_ID ? loadTour(client, config, alias, siteConfig.exponentialVersion ?? '') : Promise.resolve(null);
+  tourPromise.catch(() => undefined);
   // A category's children: a query of their own (the API's complexity limit), only when the category shows them.
   if (node['classIdentifier'] === 'ng_category' && node['show_children'] === true) {
     const kids = await client.execute<Raw>(CHILDREN_QUERY, { alias });
@@ -832,7 +853,7 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
   // the topic paths of the tags: a failed question is no answer (thrown), only a schema without topics counts as none
   const topics = await optionalField(topicsPromise, null);
   if (topics) extraTags.push(...topics.cacheTags);
-  const extras = await pageExtras(client, config, alias, str(node['classIdentifier']) ?? '');
+  const extras = await extrasPromise;
   // youtube_player.tpl links the privacy policy with site_url: the main siteaccess's address, no prefix
   const around = await chromePromise;
   const privacy = siteConfig.privacyPolicyNodeId ? obj(around.data[`m${siteConfig.privacyPolicyNodeId}`]) : null;
@@ -843,22 +864,26 @@ export async function loadPage(client: ExponentialClient, config: ServiceConfig,
     full.title = str(node['title']) ?? form.title ?? full.title;
   }
   if (full) full.sponsored = extras.sponsored;
-  if (full?.video) full.video.thumb = await videoThumb(full.video.id, config.siteUrl, Date.now(), ownRequestSignature, 'hqdefault');
   const zones: ZoneData[] = layout.layout.zones.map((z) => ({ identifier: z.identifier, blocks: z.blocks.map((b) => toBlock(b, config, totals)) }));
   // the showcase tour: a landing page with a full view of its own (content/tour.tsx)
-  const tour = str(node['remoteId']) === TOUR_REMOTE_ID ? await loadTour(client, config, alias, siteConfig.exponentialVersion ?? '') : null;
+  const tour = await tourPromise;
   const declined = layoutDeclineReason(zones, full !== null || tour !== null);
   if (declined) throw new NotMine(declined);
-  // the product highlight, zigzag, accordion, slider, thumb and grid gallery blocks (showcase-data.ts)
-  await resolveShowcase(client, config, zones.flatMap((z) => z.blocks), ownRequestSignature).catch((e: unknown) => { throw e instanceof ShowcaseDeclined ? new NotMine(e.message) : e; });
-  // what media's item views read beyond the layout query's items (intros, dates, an audio's image)
-  await resolveItemExtras(client, config, zones.flatMap((z) => z.blocks));
-  const loc = obj(node['location']);
-  const pathArray = (str(loc?.['pathString']) ?? '').split('/').filter((s) => s !== '').map(Number);
+  const blocks = zones.flatMap((z) => z.blocks);
+  // The parts of the blocks, all at once (each sets its own fields): the product highlight, zigzag, accordion, slider,
+  // thumb and grid gallery blocks (showcase-data.ts); what media's item views read beyond the layout query's items
+  // (intros, dates, an audio's image); the video thumbnails; the button and title links; the components.
+  await Promise.all([
+    full?.video ? videoThumb(full.video.id, config.siteUrl, Date.now(), ownRequestSignature, 'hqdefault').then((t) => { if (full.video) full.video.thumb = t; }) : null,
+    resolveShowcase(client, config, blocks, ownRequestSignature).catch((e: unknown) => { throw e instanceof ShowcaseDeclined ? new NotMine(e.message) : e; }),
+    resolveItemExtras(client, config, blocks),
+    resolveVideoThumbs(blocks, config.siteUrl, ownRequestSignature),
+    resolveBlockLinks(client, config, allBlocks(blocks)),
+    loadComponents(client, config, blocks, ownRequestSignature),
+  ]);
   const contentId = num(node['id']) ?? 0;
   const chrome = buildChrome(around.data, config, menuIds, pathArray, contentId);
-  const breadcrumb = alias === '' ? [] : await loadBreadcrumb(client, config, pathArray, node);
-  await Promise.all([resolveVideoThumbs(zones.flatMap((z) => z.blocks), config.siteUrl, ownRequestSignature), resolveBlockLinks(client, config, allBlocks(zones.flatMap((z) => z.blocks))), loadComponents(client, config, zones.flatMap((z) => z.blocks), ownRequestSignature)]);
+  const breadcrumb = await breadcrumbPromise;
   return {
     page: {
       prefix: config.prefix,
@@ -1075,7 +1100,8 @@ export async function sessionReader(config: ServiceConfig, cookie: string, fetch
     }
     return fetchImpl(endpoint, { ...init, method: 'POST', body, headers, redirect: 'manual' });
   };
-  const client = createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, fetch: sessionFetch });
+  // the page's questions are persisted queries here too: the kernel keeps their answers for the visitor's roles
+  const client = createClient({ url: config.apiUrl, siteaccess: config.siteaccess, timeoutMs: config.timeoutMs, retry: API_RETRY, fetch: persistedFetch(sessionFetch) });
   // the account is asked next to the page's own questions (the caller awaits it when it draws the header)
   const account = client.execute<Raw>(`query ReactMediaAccount { accountForms { profile { ${ACCOUNT_CHROME} } } }`).then((answer) => accountChrome(obj(obj(answer.data?.['accountForms'])?.['profile'])));
   account.catch(() => undefined);

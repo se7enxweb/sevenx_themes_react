@@ -1,7 +1,8 @@
 /**
  * The stylesheets of the media design, as the PHP media design links them (the ezjscore packer's bundle). P0 reads
- * them from media's own page head (the same siteaccess rendered by PHP, `X-Exp-SSR: off`) and keeps them five
- * minutes, so react_media links exactly the files media links, unchanged. P1 replaces this with an API operation.
+ * them from media's own page head (the same siteaccess rendered by PHP, `X-Exp-SSR: off`) and reads them again after
+ * EXP_SSR_THEME_SECONDS (the old ones serve while it does), so react_media links exactly the files media links,
+ * unchanged. P1 replaces this with an API operation.
  */
 
 import { stripOrigin } from './lib.js';
@@ -130,12 +131,15 @@ export async function themeAssets(siteUrl: string, prefix: string, siteaccessHos
     inflight = fetchThemeAssets(siteUrl, prefix, siteaccessHost, fetchImpl, sign, timeoutMs)
       .then((assets) => { cached = { at: Date.now(), assets, key: themeKey(assets) }; return assets; })
       .finally(() => { inflight = null; });
+    inflight.catch(() => undefined);
   }
+  // an older head is used at once while the new one is read (it is media's PHP page: 1-3 s, which no page waits for
+  // once a head is known); a failed read keeps the old one and is tried again by the next page
+  if (cached) return cached.assets;
   try {
     return await inflight;
   } catch (e) {
-    // the last good head is still media's head: keep using it until a fetch succeeds again
-    if (cached) return cached.assets;
+    // no head was ever read (a kept one is returned above, also while a read fails)
     throw new ThemeUnavailable(e instanceof Error ? e.message : String(e));
   }
 }
@@ -158,4 +162,9 @@ async function fetchThemeAssets(siteUrl: string, prefix: string, siteaccessHost:
 export function resetThemeCache(): void {
   cached = null;
   inflight = null;
+}
+
+/** For tests: make the kept head older by `ms`. */
+export function ageThemeCache(ms: number): void {
+  if (cached) cached = { ...cached, at: cached.at - ms };
 }

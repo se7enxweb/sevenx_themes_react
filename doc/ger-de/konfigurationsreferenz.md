@@ -45,6 +45,7 @@ Werden beim Start gelesen; nach einer Änderung den Dienst neu starten. Mit syst
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `EXP_SSR_API_CACHE` | `on` | `off` schickt jede Abfrage an die API |
+| `EXP_SSR_PERSISTED_QUERIES` | `on` | `off` schickt die seitenunabhängigen Abfragen als einfache, nicht als automatische persistierte Abfragen (der Antwort-Cache des Kernels) |
 | `EXP_SSR_VALKEY_URL` | keine (im Prozess) | `redis://`, `rediss://`, `valkey://`, `valkeys://` oder `unix:///pfad?db=N` |
 | `EXP_SSR_VALKEY_PREFIX` | `expssr:<siteaccess>:` | Schlüsselpräfix; eines je Site |
 | `EXP_SSR_API_CACHE_TTL` | `3600` mit Webhook-Secret, sonst `60` | Sekunden, die eine Antwort bleibt, wenn sie nicht vorher geleert wird |

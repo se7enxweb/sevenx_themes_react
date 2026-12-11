@@ -21,11 +21,26 @@ and the page is rendered from the API; a Valkey outage never fails a page.
 With Valkey the answer cache is shared by every service that uses the same address and key prefix, on every node:
 an answer fetched on one node is a hit on the others, and a purge on one node drops it everywhere.
 
+## The kernel's response cache (persisted queries)
+
+The questions whose text is the same for every page (the page, its layout, the shared header and footer layout, the
+chrome, the topics) are sent as automatic persisted queries: with their SHA-256 (`extensions.persistedQuery`). The
+kernel stores each once and then answers it from its own response cache (graphql.ini `ResponseCache`), kept per
+siteaccess, schema, the reader's rights and the variables, until content or a layout is published. A layout that took
+1.5-2 s to build is then answered in a few dozen milliseconds, for anonymous pages and for signed-in visitors alike
+(their reads are kept for their roles, never for one visitor). Questions built for one page (the items of a block, a
+breadcrumb) are sent as they are, so they never fill the kernel's store.
+
+An installation that does not take persisted queries (`PersistedQueries=disabled`) gets the plain query again, and
+none for five minutes. On a cluster, give every node the same `ResponseCacheSharedDirectory` (graphql.ini) so a
+publish on one node expires the answers on all of them. `EXP_SSR_PERSISTED_QUERIES=off` sends every query as it is.
+
 ## Settings
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `EXP_SSR_API_CACHE` | `on` | `off` sends every query to the API |
+| `EXP_SSR_PERSISTED_QUERIES` | `on` | `off` sends the page-independent questions as plain queries instead of persisted ones |
 | `EXP_SSR_VALKEY_URL` | none (in process) | `redis://[user:password@]host[:port][/db]`, `rediss://` with TLS (`valkey://`, `valkeys://` the same), `unix:///path/to/socket?db=N` |
 | `EXP_SSR_VALKEY_PREFIX` | `expssr:<siteaccess>:` | the key prefix; give each site its own |
 | `EXP_SSR_API_CACHE_TTL` | `3600` with a webhook secret, else `60` | seconds an answer is kept unless a purge drops it sooner |
