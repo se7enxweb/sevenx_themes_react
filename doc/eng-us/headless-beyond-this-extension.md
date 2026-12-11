@@ -20,7 +20,7 @@ All are MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later, installed from GitHub unti
 | `@exponentialcms/richtext` | `parseRichText`, `toHtml`, `toMarkdown`, `toText` | installed, not imported |
 
 ```bash
-npm i github:se7enxweb/exponentialcms-client github:se7enxweb/exponentialcms-react github:se7enxweb/exponentialcms-richtext
+npm i @exponentialcms/client @exponentialcms/react @exponentialcms/richtext
 ```
 
 ## Start a new app in five minutes

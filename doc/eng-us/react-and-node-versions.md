@@ -16,7 +16,7 @@ From `ssr/package.json` of version 0.0.1.7:
 | TypeScript | `^5.9.0` | strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` |
 | Vite | `^7.2.0` | two builds: browser bundle and server |
 | Node.js | `>=22` (`engines`) | CI builds and tests on 22 and 24; 24 recommended |
-| SDK packages | `github:se7enxweb/exponentialcms-*` | from GitHub until they are on npm |
+| SDK packages | `@exponentialcms/*` `^1.0.2` | from npm |
 | Bootstrap | `5.2.3` (exact) | only its Modal, in the browser: the video and form modals of the component blocks, as media's script uses it |
 | Swiper | `11.2.10` (exact) | in the browser, loaded on the first slider, thumb gallery or quote swiper that needs it; media's version |
 | PhotoSwipe | `5.4.4` (exact) | in the browser, the lightbox of the grid gallery; media's version |

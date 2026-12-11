@@ -21,7 +21,7 @@ liegen.
 | `@exponentialcms/richtext` | `parseRichText`, `toHtml`, `toMarkdown`, `toText` | installiert, nicht importiert |
 
 ```bash
-npm i github:se7enxweb/exponentialcms-client github:se7enxweb/exponentialcms-react github:se7enxweb/exponentialcms-richtext
+npm i @exponentialcms/client @exponentialcms/react @exponentialcms/richtext
 ```
 
 ## Eine neue App in fünf Minuten
