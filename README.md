@@ -84,3 +84,7 @@ The Bootstrap Authors.
 Available under the MIT License, the GNU Lesser General Public License v2.1 (or any later version) or the GNU
 General Public License v2.0 (or any later version), at your choice: `MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later`.
 See [LICENSING.md](LICENSING.md).
+
+## Copyright
+
+Copyright (C) 1998 - 2026 Exponential Foundation and 7x; All rights reserved.
