@@ -32,7 +32,8 @@ export interface AnswerStore {
 
 export const ALL_TAG = 'ez-all';
 const TAG_HEADER = 'X-Exponential-Cache-Tags';
-const KEPT_HEADERS = ['Content-Type', TAG_HEADER, 'X-GraphQL-Schema', 'X-Request-Id'];
+/** The last two say why a 429 came and when to ask again; the client reads them (only answers with 200 are kept). */
+const KEPT_HEADERS = ['Content-Type', TAG_HEADER, 'X-GraphQL-Schema', 'X-Request-Id', 'Retry-After', 'Request-Shield-Challenge'];
 
 export function purgesAll(tags: readonly string[]): boolean {
   return tags.length === 0 || tags.includes(ALL_TAG);

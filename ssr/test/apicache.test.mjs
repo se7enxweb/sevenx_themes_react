@@ -81,6 +81,17 @@ test('cachingFetch: mutations, errors and failures go to the API every time', as
   assert.equal(failing.calls.length, 2);
 });
 
+test('cachingFetch: a refusal keeps what says why and when to ask again, and is never kept itself', async () => {
+  const store = new MemoryStore();
+  const refused = { 'Content-Type': 'application/json', 'Retry-After': '2', 'Request-Shield-Challenge': '1' };
+  const f = cachingFetch({ store, ttlSeconds: 60, fetch: async () => new Response('{}', { status: 429, headers: refused }) });
+  const r = await f(API, post('{ a }'));
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get('Retry-After'), '2');
+  assert.equal(r.headers.get('Request-Shield-Challenge'), '1');
+  assert.equal(await store.size(), 0);
+});
+
 test('cachingFetch: a store that fails is a miss, never a failed page', async () => {
   const api = fakeApi();
   const broken = { kind: 'valkey', get: async () => { throw new Error('down'); }, set: async () => { throw new Error('down'); }, purge: async () => 0, size: async () => 0 };
