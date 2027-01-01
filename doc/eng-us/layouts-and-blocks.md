@@ -66,7 +66,7 @@ parameter names. `ssr/src/explayouts/component-data.ts` reads them as media's op
   a link to the contact page is `/contact`, as media writes it. A video target becomes a video modal trigger with
   media's `data-video-options` (PHP `json_encode()`, key for key), a form target an embedded lead form or a form
   modal trigger.
-- **Behaviour** after hydration, loaded only on pages that need it: the quote swiper with Swiper 11.2 and media's
+- **Behaviour** after hydration, loaded only on pages that need it: the quote swiper with Swiper 12.2 and media's
   options, the video and form modals with Bootstrap 5.2's `Modal` (only the modal, no other data API), YouTube in the
   modal through media's own `exp-youtube-consent.js`. The embedded lead form sends itself as the contact form does.
 
@@ -116,7 +116,7 @@ description, first image and price) comes from one more query, only on a page th
 (`ssr/src/showcase-data.ts`, `showcaseQuery()` and `toShowcaseItem()` in `lib.ts`).
 
 The server writes media's markup; once hydrated, the browser does what media's scripts do with it, with the same
-options: Swiper 11 for the slider and the thumb gallery (`SwiperBase`, `SwiperThumb` of media's
+options: Swiper 12 for the slider and the thumb gallery (`SwiperBase`, `SwiperThumb` of media's
 `index-noncritical.js`), PhotoSwipe 5 for the grid gallery's lightbox (`GalleryBlock`), and Bootstrap 5.2's collapse
 for the accordion. Swiper and PhotoSwipe are loaded only on a page that needs them.
 

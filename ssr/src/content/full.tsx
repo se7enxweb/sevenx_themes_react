@@ -276,7 +276,7 @@ export function gallerySlideClass(i: number, index: number): string {
 }
 
 /**
- * The gallery's swiper: Swiper 11 with media's SwiperBase options for .related-multimedia.swiper (index-noncritical.js):
+ * The gallery's swiper: Swiper with media's SwiperBase options for .related-multimedia.swiper (index-noncritical.js):
  * navigation, the fraction pagination, one slide per view. The server writes media's plain markup.
  */
 function GallerySwiper({ images }: { images: FullData['gallery'] }): ReactElement {
@@ -284,7 +284,7 @@ function GallerySwiper({ images }: { images: FullData['gallery'] }): ReactElemen
   useMediaSwiper(
     ref,
     (el) => ({
-      navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev') },
+      navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev'), addIcons: false },
       pagination: { el: el.querySelector('.swiper-pagination'), clickable: true, type: 'fraction' },
       loop: el.dataset['loop'],
       effect: el.dataset['effect'],

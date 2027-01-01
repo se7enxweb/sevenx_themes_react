@@ -66,7 +66,7 @@ Blocks nennt. `ssr/src/explayouts/component-data.ts` liest sie wie die Operatore
   `/react/` ist ein Link auf die Kontaktseite also `/contact`, wie media ihn schreibt. Ein Video-Ziel wird zum Auslöser
   des Video-Modals mit den `data-video-options` von media (PHP `json_encode()`, Schlüssel für Schlüssel), ein
   Formular-Ziel zum eingebetteten Lead-Formular oder zum Auslöser des Formular-Modals.
-- **Verhalten** nach der Hydration, nur auf Seiten geladen, die es brauchen: der Zitat-Swiper mit Swiper 11.2 und den
+- **Verhalten** nach der Hydration, nur auf Seiten geladen, die es brauchen: der Zitat-Swiper mit Swiper 12.2 und den
   Optionen von media, Video- und Formular-Modal mit dem `Modal` von Bootstrap 5.2 (nur das Modal, keine andere
   Data-API), YouTube im Modal über das `exp-youtube-consent.js` von media selbst. Das eingebettete Lead-Formular sendet
   sich wie das Kontaktformular.
@@ -117,7 +117,7 @@ Banners, Nummer, Beschreibung, erstes Bild und Preis eines Produkts), kommt aus 
 Seite mit einem solchen Block (`ssr/src/showcase-data.ts`, `showcaseQuery()` und `toShowcaseItem()` in `lib.ts`).
 
 Der Server schreibt das Markup von media; nach der Hydration tut der Browser damit, was die Skripte von media tun, mit
-denselben Optionen: Swiper 11 für Slider und Thumb-Galerie (`SwiperBase`, `SwiperThumb` aus `index-noncritical.js`
+denselben Optionen: Swiper 12 für Slider und Thumb-Galerie (`SwiperBase`, `SwiperThumb` aus `index-noncritical.js`
 von media), PhotoSwipe 5 für die Lightbox der Raster-Galerie (`GalleryBlock`) und das Collapse von Bootstrap 5.2 für
 das Akkordeon. Swiper und PhotoSwipe werden nur auf einer Seite geladen, die sie braucht.
 

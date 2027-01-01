@@ -4,7 +4,7 @@
  * list/list_accordion.tpl (content/views/accordion/ng_accordion_item.tpl) and gallery/{slider,thumb_gallery,
  * grid_gallery}.tpl (content/views/slide/_slide.tpl, gallery/_thumb_slide.tpl).
  *
- * The server writes media's markup; once hydrated, the browser does what media's scripts do with it: Swiper 11
+ * The server writes media's markup; once hydrated, the browser does what media's scripts do with it: Swiper
  * (SwiperBase, SwiperThumb), PhotoSwipe 5 (GalleryBlock) and Bootstrap's collapse, with the same options.
  */
 
@@ -315,7 +315,10 @@ function Slide({ item }: { item: Item }): ReactElement {
   );
 }
 
-/* Swiper is loaded in the browser only, on the first gallery that needs it (media's swiper/bundle, 11.2.10). */
+/*
+ * Swiper is loaded in the browser only, on the first gallery that needs it (swiper/bundle, 12.2). Its addIcons is off
+ * everywhere: the theme's stylesheet draws the arrows.
+ */
 type SwiperInstance = { destroy: (deleteInstance?: boolean, cleanStyles?: boolean) => void; update: () => void; controller: { control: unknown } };
 
 /**
@@ -334,7 +337,7 @@ const AUTO_HEIGHT_ON = {
   },
 };
 
-/** Starts Swiper 11 on the element once hydrated, with the options media's script gives it; destroyed on unmount. */
+/** Starts Swiper on the element once hydrated, with the options media's script gives it; destroyed on unmount. */
 export function useMediaSwiper(ref: { current: HTMLElement | null }, options: (el: HTMLElement) => Record<string, unknown>, what: string): void {
   useEffect(() => {
     const el = ref.current;
@@ -387,7 +390,7 @@ export function GallerySlider({ block }: { block: BlockData }): ReactElement | n
         if (gone) return;
         const base = defaultSwiperOptions(el.dataset);
         swiper = new Swiper(el, {
-          navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev') },
+          navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev'), addIcons: false },
           pagination: { el: el.querySelector('.swiper-pagination'), clickable: true, type: 'fraction' },
           ...base,
           on: AUTO_HEIGHT_ON,
@@ -450,7 +453,7 @@ export function SushiBarSwiper({ block }: { block: BlockData }): ReactElement | 
         if (gone) return;
         const base = defaultSwiperOptions(el.dataset);
         const s = new Swiper(el, {
-          navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev') },
+          navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev'), addIcons: false },
           pagination: { el: el.querySelector('.swiper-pagination'), clickable: true, type: 'bullets' },
           loop: base['loop'],
           effect: base['effect'],
@@ -547,7 +550,7 @@ export function ThumbGallery({ block }: { block: BlockData }): ReactElement | nu
         if (gone) return;
         const { loop, autoplay, effect, length } = top.dataset;
         const galleryTop = new Swiper(top, {
-          navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev') },
+          navigation: { nextEl: el.querySelector('.swiper-button-next'), prevEl: el.querySelector('.swiper-button-prev'), addIcons: false },
           loop,
           effect,
           autoplay: autoplay ? { delay: Number(autoplay) * 1000 } : false,

@@ -2,7 +2,7 @@
  * What media's script (index-noncritical.js) does with the component blocks, for the browser only, loaded when a
  * page has them: the quote swiper (SwiperBase with the quote options), the video modal (VideoModal,
  * utilities/video-modal/templates.js, utilities/bootstrap-modal-dynamic) and the form modal (FormModal,
- * utilities/form/submit.js). The same libraries as media's: Swiper 11.2 and Bootstrap 5.2's Modal (only the modal:
+ * utilities/form/submit.js). The libraries media's script uses: Swiper (12.2 here) and Bootstrap 5.2's Modal (only the modal:
  * no data API of other Bootstrap plugins is switched on).
  */
 
@@ -31,7 +31,7 @@ export async function startQuoteSwiper(el: HTMLElement): Promise<{ destroy: (a?:
   const { default: Swiper } = await import('swiper/bundle');
   const { loop, autoplay, effect, slidesPerView, slidesPerGroup } = el.dataset;
   return new Swiper(el, {
-    navigation: { nextEl: el.querySelector<HTMLElement>('.swiper-button-next'), prevEl: el.querySelector<HTMLElement>('.swiper-button-prev') },
+    navigation: { nextEl: el.querySelector<HTMLElement>('.swiper-button-next'), prevEl: el.querySelector<HTMLElement>('.swiper-button-prev'), addIcons: false },
     pagination: { el: el.querySelector<HTMLElement>('.swiper-pagination'), clickable: true, type: 'fraction' },
     // media's SwiperBase passes the data attributes as they are (the string "true", "slide")
     loop: loop as unknown as boolean,
