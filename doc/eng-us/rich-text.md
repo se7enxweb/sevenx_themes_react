@@ -68,6 +68,10 @@ const excerpt = toText(tree).slice(0, 160);
 media's `pagelayout/head/meta.tpl` does: tags become spaces, whitespace collapses, and text over 160 characters is cut
 to 157 and ends with `...`.
 
+The site map and the tag cloud of a node ask for the node's description next to their content. When that question fails
+or its answer comes too late, the page is drawn with the site's description (`siteDescription`). Such a page is not
+written to the cache folder and never replaces a complete copy, and the next render asks again.
+
 ## Embeds and custom tags
 
 Embedded objects and custom tags inside rich text are rendered by the kernel into the `html` field, with media's

@@ -1,5 +1,5 @@
-// A sub-query of a page (meta intro, page extras, topics, item extras, showcase items, video thumbnails) that fails
-// for any reason but a schema without the field must not let the page be drawn without that part (dist/lib.js).
+// A sub-query of a page (page extras, topics, item extras, showcase items, video thumbnails) that fails
+// for any reason but a schema without the field must not let the page be drawn without that part (dist/lib.js). The one exception: metaintro.test.mjs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileAnswer, isSchemaMismatch, optionalField } from '../dist/lib.js';

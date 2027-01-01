@@ -69,6 +69,10 @@ const excerpt = toText(tree).slice(0, 160);
 `pagelayout/head/meta.tpl` von media: Tags werden zu Leerzeichen, Leerraum wird zusammengefasst, und Text über 160
 Zeichen wird auf 157 gekürzt und endet mit `...`.
 
+Sitemap und Tag-Cloud eines Knotens fragen dessen Beschreibung neben ihrem Inhalt ab. Scheitert diese Abfrage oder kommt
+ihre Antwort zu spät, wird die Seite mit der Beschreibung der Site (`siteDescription`) gezeichnet. Eine solche Seite wird
+nicht in den Cache-Ordner geschrieben und ersetzt nie eine vollständige Kopie, und der nächste Aufbau fragt erneut.
+
 ## Eingebettete Objekte und Custom Tags
 
 Eingebettete Objekte und Custom Tags im Rich Text rendert der Kernel mit den Templates von media in das Feld `html`.
