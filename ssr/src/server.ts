@@ -278,6 +278,8 @@ interface Entry {
   status?: number;
   /** the page has a form media writes for each signed-in user (lib.ts hasUserForm) */
   userForm?: boolean;
+  /** drawn without the node's description, which the API did not give: never takes the place of a whole copy */
+  partial?: boolean;
   /** themeKey() of the head the page was drawn with (media's files with their pack stamps) */
   theme?: string;
   state?: 'HIT' | 'STALE' | 'MISS';
@@ -387,7 +389,7 @@ async function renderPage(alias: string, error: ModuleRoute | null, viewPath = '
       clientScript: CLIENT ? `${ASSET_PREFIX}${CLIENT}` : null,
     };
     const html = formTokenMetasFirst(stripImagePreloads(`<!DOCTYPE html>${renderToString(createElement(Document, { doc, page }))}`));
-    return { at: Date.now(), html, tags: cacheTags, language: page.language, theme: themeKey(theme), ...(error?.error ? { status: error.error.status } : {}), ...(hasUserForm(page.zones.flatMap((z) => z.blocks)) ? { userForm: true } : {}) };
+    return { at: Date.now(), html, tags: cacheTags, language: page.language, theme: themeKey(theme), ...(error?.error ? { status: error.error.status } : {}), ...(hasUserForm(page.zones.flatMap((z) => z.blocks)) ? { userForm: true } : {}), ...('partial' in loaded && loaded.partial ? { partial: true } : {}) };
   } catch (e) {
     if (e instanceof NotMine || e instanceof SearchDeclined) return { at: Date.now(), pass: e.message };
     if (e instanceof Redirect) return { at: Date.now(), redirect: e.location };
@@ -602,7 +604,7 @@ function cacheFile(alias: string): string {
 }
 function persist(alias: string, entry: Entry): void {
   // error pages stay in memory only: any address can ask for one, and the folder must not grow with them
-  if (entry.status !== undefined && entry.status !== 200) return;
+  if ((entry.status !== undefined && entry.status !== 200) || entry.partial) return;
   const { pending: _p, state: _s, ...data } = entry;
   writeFile(cacheFile(alias), JSON.stringify({ alias, ...data }), () => undefined);
 }
@@ -634,6 +636,8 @@ function render(alias: string): Promise<Entry> {
   let p = inflight.get(alias);
   if (!p) {
     p = produce(alias).then((entry) => {
+      const kept = entry.partial ? pageCache.get(alias) : undefined;
+      if (kept?.html && !kept.partial && !drawnWithOldTheme(kept)) return kept;
       pageCache.delete(alias);
       pageCache.set(alias, entry);
       if (pageCache.size > MAX_ENTRIES) pageCache.delete(pageCache.keys().next().value as string);

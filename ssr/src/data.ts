@@ -587,14 +587,18 @@ function nodeViewQuery(menuIds: number[]): string {
 /**
  * The meta description's source of a node's own page, as meta.tpl picks it: the first of teaser_intro, intro and
  * description that the node's class has and that holds text. Each field is asked on its own, because a question naming
- * a field the class lacks (or one that is not rich text) fails whole; such a field counts as empty.
+ * a field the class lacks (or one that is not rich text) fails whole; such a field counts as empty. Undefined when a
+ * question failed or its answer came too late: never an error, for the page is asked and awaited apart from it.
  */
-async function metaIntro(client: ExponentialClient, config: ServiceConfig, id: number, cls: string): Promise<string | null> {
+async function metaIntro(client: ExponentialClient, config: ServiceConfig, id: number, cls: string): Promise<string | null | undefined> {
   const queries = metaIntroQueries(cls);
-  // a field the class lacks counts as empty; any other failure (rate limited, a node down) is no answer: thrown
-  const answers = await Promise.all(queries.map((query) =>
-    optionalField(client.execute<Raw>(query, { id }).then((r) => html(obj(obj(r.data?.['node'])?.['field'])?.['html'], config)), null)));
-  return firstWithText(answers);
+  try {
+    const answers = await Promise.all(queries.map((query) =>
+      optionalField(client.execute<Raw>(query, { id }).then((r) => html(obj(obj(r.data?.['node'])?.['field'])?.['html'], config)), null)));
+    return firstWithText(answers);
+  } catch {
+    return undefined;
+  }
 }
 
 /** The sections and their first pages: a query of its own (with the page around it, over the API's complexity limit). */
@@ -649,7 +653,7 @@ async function loadTagCloud(client: ExponentialClient, config: ServiceConfig, no
  * content/view/sitemap/<node> and content/view/tagcloud/<node>: media's node views without a layout, inside the
  * pagelayout of that node (its menus, its edit link, its title and canonical address).
  */
-export async function loadNodeViewPage(client: ExponentialClient, config: ServiceConfig, alias: string, route: NodeViewRoute): Promise<{ page: PageData; cacheTags: string[]; nodeAlias: string }> {
+export async function loadNodeViewPage(client: ExponentialClient, config: ServiceConfig, alias: string, route: NodeViewRoute): Promise<{ page: PageData; cacheTags: string[]; nodeAlias: string; partial: boolean }> {
   const siteConfig = getSiteConfig();
   const held = siteConfig.holdAliases?.[alias];
   if (held !== undefined) throw new NotMine(`held back: ${held}`);
@@ -679,6 +683,7 @@ export async function loadNodeViewPage(client: ExponentialClient, config: Servic
     cacheTags.push(...cloudTags);
     module = { kind: 'tagcloud', title: name, tagCloud: cloud };
   }
+  const intro = await metaIntroPromise;
   return {
     page: {
       prefix: config.prefix,
@@ -690,7 +695,7 @@ export async function loadNodeViewPage(client: ExponentialClient, config: Servic
       layoutType: '',
       breadcrumb: [],
       descriptionHtml: null,
-      metaIntroHtml: await metaIntroPromise,
+      metaIntroHtml: intro ?? null,
       full: null,
       zones: [],
       ...buildChrome(data, config, menuIds, pathArray, contentId),
@@ -698,6 +703,7 @@ export async function loadNodeViewPage(client: ExponentialClient, config: Servic
     },
     cacheTags: [...new Set(cacheTags)],
     nodeAlias,
+    partial: intro === undefined,
   };
 }
 
