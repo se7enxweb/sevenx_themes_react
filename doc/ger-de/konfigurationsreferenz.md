@@ -35,6 +35,7 @@ Werden beim Start gelesen; nach einer Änderung den Dienst neu starten. Mit syst
 | `EXP_SSR_CACHE_TTL` | `60` | Sekunden, die eine gerenderte Seite frisch ist; danach wird sie veraltet ausgeliefert, während ein Rendering sie erneuert |
 | `EXP_SSR_CACHE_DIR` | `<Installation>/var/react-ssr-cache` | wohin gerenderte Seiten geschrieben und woraus sie beim Start gelesen werden |
 | `EXP_SSR_REWARM_SECONDS` | `1800` | wie oft das Vorwärmen die bekannten Adressen erneut durchläuft |
+| `EXP_SSR_WARM_REQUESTS` | `60`; mit `EXP_SSR_API_KEY` `600` | die Anfragen pro Minute an die API, bis zu denen das Vorwärmen Seiten zeichnet; die Anfragen der Besucher zählen mit und warten nie; der Wert gehört unter die Grenze der API je Adresse (`RateLimitAnonymous` in `graphql.ini`, `120`); `0`: keine Grenze |
 | `EXP_SSR_FRONT_SECONDS` | `60` | wie oft die Startseite neu gerendert wird |
 | `EXP_SSR_WARM` | an | `off`: kein Vorwärmen und kein Zeitgeber für die Startseite; der Dienst rendert nur die Seiten, nach denen gefragt wird (eine Testinstanz) |
 | `EXP_SSR_RENDER_WAIT_MS` | `3500` | wie lange eine Anfrage nach einer Seite ohne Kopie auf ihr Rendering wartet; danach antwortet PHP diesem Besucher (`render takes longer than <n> ms`), während das Rendering weiterläuft und für den nächsten aufbewahrt wird |
