@@ -3,7 +3,7 @@
  * features 1-7, about 1-5, each drawn as media's block/component/<view>.tpl draws it, with its partials
  * (_header, _picture, _link, _features_header, _feature_item, _logo_grid, _about_*, _lead_action, _lead_form).
  * What media's scripts do with them (the quote swiper, the video and form modals, the embedded form) is done once
- * hydrated: the swiper and the modals with the libraries media's script uses (Swiper 11, Bootstrap 5.2 Modal),
+ * hydrated: the swiper and the modals with the libraries media's script uses (Swiper, Bootstrap 5.2 Modal),
  * loaded only when a page has them.
  */
 

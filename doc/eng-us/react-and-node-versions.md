@@ -18,7 +18,7 @@ From `ssr/package.json` of version 0.0.1.7:
 | Node.js | `>=22` (`engines`) | CI builds and tests on 22 and 24; 24 recommended |
 | SDK packages | `@exponentialcms/*` `^1.0.2` | from npm |
 | Bootstrap | `5.2.3` (exact) | only its Modal, in the browser: the video and form modals of the component blocks, as media's script uses it |
-| Swiper | `11.2.10` (exact) | in the browser, loaded on the first slider, thumb gallery or quote swiper that needs it; media's version |
+| Swiper | `12.2.0` (exact) | in the browser, loaded on the first slider, thumb gallery or quote swiper that needs it; the theme's stylesheet draws the arrows |
 | PhotoSwipe | `5.4.4` (exact) | in the browser, the lightbox of the grid gallery; media's version |
 
 The SDK's React bindings accept React 18 or later, but this extension is written, built and tested for React 19 only.
