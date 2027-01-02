@@ -74,6 +74,12 @@ front page links to, and the links of those pages, two at a time. It repeats thi
 system views (`content/`, `user/`, `shop/`, `tags/` ...) are not crawled: they mostly go to PHP, and every render
 costs several API requests.
 
+The warm-up keeps a pace (`src/pace.ts`): it draws a page only when the service sent fewer than
+`EXP_SSR_WARM_REQUESTS` requests (60) in the last minute, counting those of visitors' pages, which never wait. The API
+answers 120 a minute per address without a key, so half of that stays free for visitors. When the API refuses all the
+same (429), the warm-up rests as long as `Retry-After` says (five minutes at most) and then draws the refused page once more. A first round
+over many pages therefore takes minutes; pages a purge marked come first.
+
 ## 6. Failure modes
 
 | What fails | What the visitor gets |

@@ -27,6 +27,7 @@ import { loadSearch, SearchDeclined } from './module/search.js';
 import { keptThemeKey, themeAssets, themeKey, ThemeUnavailable } from './theme.js';
 import type { AccountChrome, DocumentData, PageData } from './types.js';
 import type { ExponentialClient } from '@exponentialcms/client';
+import { WarmPace, warmRequests } from './pace.js';
 import { makeWebhookHandler } from './webhook.js';
 
 /** The extension's version (ezinfo.php), put in at build time by vite.server.config.ts. */
@@ -37,7 +38,10 @@ const config = readConfig(process.env);
 const apiCache = readApiCacheConfig(process.env, config.siteaccess);
 const apiStore = apiCache.enabled ? makeStore(apiCache) : null;
 const apiStats = newStats();
-const client = makeClient(config, apiStore ? cachingFetch({ store: apiStore, ttlSeconds: apiCache.ttlSeconds, stats: apiStats }) : undefined);
+/** What the warm-up may ask of the API per minute (pace.ts); every anonymous request to the API is counted. */
+const pace = new WarmPace(warmRequests(process.env['EXP_SSR_WARM_REQUESTS'], config.apiKey !== null && config.apiKey !== ''));
+const apiFetch = pace.counted((input, init) => fetch(input, init));
+const client = makeClient(config, apiStore ? cachingFetch({ store: apiStore, ttlSeconds: apiCache.ttlSeconds, stats: apiStats, fetch: apiFetch }) : apiFetch);
 const webhookSecret = process.env['EXP_SSR_WEBHOOK_SECRET'] ?? '';
 const log: WriteStream | NodeJS.WriteStream = config.logFile ? createWriteStream(config.logFile, { flags: 'a' }) : process.stdout;
 const stats = { started: new Date().toISOString(), rendered: 0, passed: 0, errors: 0 };
@@ -740,6 +744,7 @@ function purge(tags: string[]): number {
     if (all || (entry.tags ?? []).some((t) => tags.includes(t))) {
       // only marked: the bounded refresh (warmUp, two at a time) renders them again; never all at once
       entry.at = 0;
+      marked.add(alias);
       n++;
     }
   }
@@ -787,7 +792,8 @@ function linkedAliases(html: string): string[] {
  * again every EXP_SSR_REWARM_SECONDS (1800) for the addresses known by then, so visitors rarely wait for a render.
  * Only pages without a copy or with an old one are rendered (a restart restores its copies and renders none of the
  * fresh ones), and addresses of modules and system views (content/, user/, shop/ ...), which the service mostly hands
- * to PHP, are not crawled: every render costs the API several requests.
+ * to PHP, are not crawled: every render costs the API several requests. The pages take turns with the visitors'
+ * (EXP_SSR_WARM_REQUESTS, pace.ts), purged ones first.
  */
 const REWARM_MS = Number(process.env['EXP_SSR_REWARM_SECONDS'] ?? 1800) * 1000;
 const NOT_CRAWLED = /^(content|tags|user|shop|notification|ezinfo|layout|search|explayouts_ui_api|graphql|api)(\/|$)/;
@@ -797,13 +803,26 @@ function needsRender(alias: string): boolean {
   return !e || e.at === 0 || Date.now() - e.at >= REWARM_MS;
 }
 let warming = false;
+/** Pages a purge marked: the warm-up draws them before the others, also those marked while it runs. */
+const marked = new Set<string>();
+function nextToWarm(queue: string[]): string | undefined {
+  for (const a of marked) {
+    marked.delete(a);
+    if (pageCache.get(a)?.at === 0 && !NOT_CRAWLED.test(a)) return a;
+  }
+  return queue.shift();
+}
+/** A page of the warm-up, when it has its turn; one a visitor had drawn meanwhile is not drawn again. */
+function warmPage(alias: string): Promise<Entry | null> {
+  return pace.draw(alias, async () => (needsRender(alias) ? render(alias) : (pageCache.get(alias) ?? null))).catch(() => null);
+}
 async function warmUp(): Promise<void> {
   // EXP_SSR_WARM=off: no warm-up (a test instance that renders only the pages it is asked for)
   if (warming || process.env['EXP_SSR_WARM'] === 'off') return;
   warming = true;
   const t0 = performance.now();
   try {
-    const front = needsRender('') ? await render('').catch(() => null) : (pageCache.get('') ?? null);
+    const front = needsRender('') ? await warmPage('') : (pageCache.get('') ?? null);
     const crawl = (a: string) => !NOT_CRAWLED.test(a);
     // error pages are not kept warm: any address can ask for one, and the next visit renders it again anyway
     const known = [...pageCache].filter(([, e]) => e.status === undefined || e.status === 200).map(([k]) => k);
@@ -812,8 +831,8 @@ async function warmUp(): Promise<void> {
     const queue = [...aliases];
     let rendered = 0;
     const worker = async (): Promise<void> => {
-      for (let a = queue.shift(); a !== undefined; a = queue.shift()) {
-        const e = needsRender(a) ? (rendered++, await render(a).catch(() => null)) : (pageCache.get(a) ?? null);
+      for (let a = nextToWarm(queue); a !== undefined; a = nextToWarm(queue)) {
+        const e = needsRender(a) ? (rendered++, await warmPage(a)) : (pageCache.get(a) ?? null);
         if (e?.html) for (const more of linkedAliases(e.html)) if (crawl(more) && !aliases.has(more) && aliases.size < MAX_ENTRIES) { aliases.add(more); queue.push(more); }
       }
     };
@@ -827,7 +846,7 @@ async function warmUp(): Promise<void> {
 }
 setInterval(() => warmUp().catch(() => undefined), REWARM_MS).unref();
 // the front page of the siteaccess every 60 seconds (EXP_SSR_FRONT_SECONDS), whatever else happens
-if (process.env['EXP_SSR_WARM'] !== 'off') setInterval(() => render('').catch(() => undefined), Number(process.env['EXP_SSR_FRONT_SECONDS'] ?? 60) * 1000).unref();
+if (process.env['EXP_SSR_WARM'] !== 'off') setInterval(() => void (pace.paused || render('').catch(() => undefined)), Number(process.env['EXP_SSR_FRONT_SECONDS'] ?? 60) * 1000).unref();
 
 const server = createServer((req, res) => {
   handle(req, res).catch((e: unknown) => {

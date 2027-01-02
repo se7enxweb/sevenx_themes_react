@@ -79,6 +79,13 @@ Siteaccess, auf die sie verlinkt, und die Links dieser Seiten, je zwei gleichzei
 Systemansichten (`content/`, `user/`, `shop/`, `tags/` ...) werden nicht durchlaufen: Sie gehen meist an PHP, und jedes
 Rendering kostet mehrere API-Anfragen.
 
+Das Vorwärmen hält ein Tempo ein (`src/pace.ts`): Es zeichnet eine Seite nur, wenn der Dienst in der letzten Minute
+weniger als `EXP_SSR_WARM_REQUESTS` Anfragen (60) gestellt hat; die der Besucherseiten zählen mit und warten nie. Ohne
+Schlüssel beantwortet die API 120 je Minute und Adresse, die Hälfte bleibt also für Besucher frei. Weist die API
+trotzdem ab (429), ruht das Vorwärmen so lange, wie `Retry-After` angibt (höchstens fünf Minuten), und zeichnet die abgewiesene Seite danach
+noch einmal. Ein erster Durchlauf über viele Seiten dauert deshalb Minuten; Seiten, die ein Leeren markiert hat,
+kommen zuerst.
+
 ## 6. Fehlerfälle
 
 | Was ausfällt | Was Besucher bekommen |

@@ -35,6 +35,7 @@ Read at start; change them and restart the service. With systemd they live in `/
 | `EXP_SSR_CACHE_TTL` | `60` | seconds a rendered page is fresh; later it is served stale while one render refreshes it |
 | `EXP_SSR_CACHE_DIR` | `<installation>/var/react-ssr-cache` | where rendered pages are written and restored from at start |
 | `EXP_SSR_REWARM_SECONDS` | `1800` | how often the warm-up crawls the known addresses again |
+| `EXP_SSR_WARM_REQUESTS` | `60`; with `EXP_SSR_API_KEY` `600` | the requests per minute to the API up to which the warm-up draws pages; visitors' requests count too and never wait; keep it below the API's limit per address (`RateLimitAnonymous` of `graphql.ini`, `120`); `0`: no limit |
 | `EXP_SSR_FRONT_SECONDS` | `60` | how often the front page is rendered again |
 | `EXP_SSR_WARM` | on | `off`: no warm-up and no front page timer; the service renders only the pages it is asked for (a test instance) |
 | `EXP_SSR_RENDER_WAIT_MS` | `3500` | how long a request for a page with no copy yet waits for its render; after that PHP answers this visitor (`render takes longer than <n> ms`) while the render goes on and is kept for the next one |
